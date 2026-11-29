@@ -187,7 +187,12 @@ class SemanticConverter:
                 identity["aliasTarget"] = {"name": canonical_name}
             unwrap = self.registry.unwraps.get(name) or self.registry.unwraps.get(canonical_name)
             if unwrap is not None:
-                if len(args) == unwrap.arity:
+                # Lean's expression graph omits synthesized implicit arguments
+                # (most notably the instance argument of OfNat.ofNat).  A
+                # wrapper therefore cannot require the native telescope to be
+                # fully applied: it is enough that the configured raw slot is
+                # present, while overapplication is still a fallback.
+                if unwrap.argument < len(args) <= unwrap.arity:
                     child = self._convert(args[unwrap.argument], path + (unwrap.argument,), bindings)
                     return DisplayNode(name, "wrapper", [child], metadata={
                         **identity, "traits": (*identity["traits"], "wrapper"),

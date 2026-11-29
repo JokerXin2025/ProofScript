@@ -5,6 +5,9 @@ from __future__ import annotations
 from .model import DisplayTemplate, Macro, TemplateInstruction, Unwrap, visible_node
 
 
+MAX_PRECEDENCE = 1024
+
+
 DISPLAY_KINDS = frozenset({"concept", "relation", "operator"})
 BUILTIN_LABELS = frozenset({"$relation", "$prefix", "$infix", "$infixl", "$infixr", "$postfix"})
 MODES = frozenset({"formula", "text"})
@@ -140,7 +143,7 @@ def _parse_template(name: str, raw: dict, infos: tuple[str, ...]) -> DisplayTemp
             (language is not None and (not isinstance(language, str) or not language)) or
             not isinstance(mode, str) or mode not in MODES or not isinstance(raw["content"], str) or not raw["content"] or
             type(raw["auto_arity"]) is not bool or type(raw["precedence"]) is not int or
-             not 0 <= raw["precedence"] <= 100):
+             not 0 <= raw["precedence"] <= MAX_PRECEDENCE):
         raise ValueError(f"L2T008: invalid frozen template for {name}")
     indices = raw["argument_indices"]
     expected = [i for i, info in enumerate(infos) if info == "explicit"] if raw["auto_arity"] else list(range(len(infos)))
@@ -174,13 +177,43 @@ def _parse_instruction(name, raw, arity, mode, allow_switch=True) -> TemplateIns
             return TemplateInstruction(kind, mode=raw["mode"], instructions=tuple(
                 _parse_instruction(name, item, arity, raw["mode"], False)
                 for item in raw["instructions"]))
-        fields = {"kind", "index", "mode", "max_precedence"} | ({"depth"} if kind in ("binder", "body") else set())
-        if (kind in ("argument", "binder", "body") and set(raw) == fields and
-                type(raw["index"]) is int and 0 <= raw["index"] < arity and
-                raw["mode"] == mode and type(raw["max_precedence"]) is bool):
+        # The instruction wire format gained an optional per-occurrence
+        # precedence override.  Completed exports are deliberately read-only,
+        # so accept the previous shape and normalize it instead of making a
+        # user rebuild every already-published library just to render it.
+        common = {"kind", "index", "mode"}
+        if (kind in ("argument", "binder", "body") and
+                type(raw.get("index")) is int and 0 <= raw["index"] < arity and
+                raw.get("mode") == mode):
             if kind == "argument":
-                return TemplateInstruction(kind, index=raw["index"], mode=raw["mode"], max_precedence=raw["max_precedence"])
-            if (type(raw["depth"]) is int and raw["depth"] >= (1 if kind == "binder" else 0)):
-                return TemplateInstruction(kind, index=raw["index"], depth=raw["depth"], mode=raw["mode"],
-                                           max_precedence=raw["max_precedence"])
+                fields = common | {"max_precedence", "precedence"}
+                legacy_fields = common | {"max_precedence"}
+                if set(raw) in (fields, legacy_fields) and type(raw["max_precedence"]) is bool:
+                    precedence = raw.get("precedence")
+                    if (set(raw) == legacy_fields or precedence is None or
+                            type(precedence) is int and 0 <= precedence <= MAX_PRECEDENCE):
+                        return TemplateInstruction(
+                            kind, index=raw["index"], mode=raw["mode"],
+                            max_precedence=raw["max_precedence"],
+                            precedence=None if set(raw) == legacy_fields else precedence)
+            elif kind == "binder":
+                fields = common | {"depth"}
+                legacy_fields = fields | {"max_precedence"}
+                if (set(raw) in (fields, legacy_fields) and type(raw["depth"]) is int and
+                        raw["depth"] >= 1 and
+                        (set(raw) == fields or type(raw["max_precedence"]) is bool)):
+                    return TemplateInstruction(kind, index=raw["index"], depth=raw["depth"],
+                                               mode=raw["mode"])
+            else:
+                fields = common | {"depth", "max_precedence", "precedence"}
+                legacy_fields = common | {"depth", "max_precedence"}
+                if (set(raw) in (fields, legacy_fields) and type(raw["depth"]) is int and
+                        raw["depth"] >= 0 and type(raw["max_precedence"]) is bool):
+                    precedence = raw.get("precedence")
+                    if (set(raw) == legacy_fields or precedence is None or
+                            type(precedence) is int and 0 <= precedence <= MAX_PRECEDENCE):
+                        return TemplateInstruction(
+                            kind, index=raw["index"], depth=raw["depth"], mode=raw["mode"],
+                            max_precedence=raw["max_precedence"],
+                            precedence=None if set(raw) == legacy_fields else precedence)
     raise ValueError(f"L2T004: invalid frozen template instruction for {name}")

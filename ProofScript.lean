@@ -10,3 +10,6 @@ import ProofScript.Builtin.Scripts
 import ProofScript.Builtin.Symbols
 import ProofScript.Builtin.Types
 import ProofScript.Builtin.Wrappers
+
+/-- 3  -/
+#page theorem h : True := trivial

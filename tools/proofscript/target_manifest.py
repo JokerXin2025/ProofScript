@@ -9,6 +9,34 @@ import tempfile
 from pathlib import Path
 
 
+_DECLARATION_KINDS = frozenset({
+    "axiom", "definition", "theorem", "opaque", "quotient",
+    "inductive", "constructor", "recursor",
+})
+_FACT_FIELDS = frozenset({"declarationKind", "declarationType"})
+_MAX_DECLARATION_TYPE_LENGTH = 4096
+
+
+def _validate_declaration_facts(record, *, index):
+    """Validate optional native facts attached to one declaration record."""
+    identity = record.get("identity")
+    kind = identity.get("kind") if isinstance(identity, dict) else None
+    if "facts" not in record:
+        return
+    facts = record["facts"]
+    if kind != "decl":
+        raise ValueError(f"invalid library Info facts at record {index}")
+    if not isinstance(facts, dict) or set(facts) - _FACT_FIELDS:
+        raise ValueError(f"invalid declaration facts at record {index}")
+    declaration_kind = facts.get("declarationKind")
+    if declaration_kind not in _DECLARATION_KINDS:
+        raise ValueError(f"invalid declaration facts at record {index}")
+    if "declarationType" in facts and (
+            not isinstance(facts["declarationType"], str) or
+            len(facts["declarationType"]) > _MAX_DECLARATION_TYPE_LENGTH):
+        raise ValueError(f"invalid declaration facts at record {index}")
+
+
 def _encoded_name(parts):
     return "/".join(f"%N{part}" if type(part) is int else "".join(
         chr(byte) if byte < 128 and (chr(byte).isalnum() or chr(byte) == "_")
@@ -71,6 +99,8 @@ def publish(root: Path, package: str, library: str, kind: str, target: str,
                     or not item["identity"]["target"] for item in records
                 ):
                     raise ValueError("invalid library Info identities")
+                for index, record in enumerate(records):
+                    _validate_declaration_facts(record, index=index)
                 destination_info = root / snapshot["path"]
                 if destination_info.is_symlink() or destination_info.parent.is_symlink():
                     raise ValueError("library Info path is a symlink")

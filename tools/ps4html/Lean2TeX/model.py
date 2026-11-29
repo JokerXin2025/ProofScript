@@ -59,6 +59,7 @@ class TemplateInstruction:
     depth: int = 0
     mode: str = "formula"
     max_precedence: bool = False
+    precedence: int | None = None
     instructions: tuple["TemplateInstruction", ...] = ()
 
     def as_dict(self) -> dict:
@@ -67,8 +68,10 @@ class TemplateInstruction:
         if self.kind == "mode_switch":
             return {"kind": self.kind, "mode": self.mode,
                     "instructions": [item.as_dict() for item in self.instructions]}
-        result = {"kind": self.kind, "index": self.index, "mode": self.mode,
-                  "max_precedence": self.max_precedence}
+        result = {"kind": self.kind, "index": self.index, "mode": self.mode}
+        if self.kind in ("argument", "body"):
+            result["max_precedence"] = self.max_precedence
+            result["precedence"] = self.precedence
         if self.kind in ("binder", "body"):
             result["depth"] = self.depth
         return result

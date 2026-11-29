@@ -88,13 +88,13 @@ private def attachField (kind : String) (target : Name) (result : Except String 
 /-- Intermediate merge state: each declaration field retains its own typed candidates. -/
 private structure DeclMergeState where
   target : Name
-  names : InfoSlot (List InternationalName) := #[]
-  tags : InfoSlot (List InternationalName) := #[]
+  names : InfoSlot InternationalNames := #[]
+  tags : InfoSlot InternationalNames := #[]
   varName : InfoSlot String := #[]
   kind : InfoSlot DeclKind := #[]
   wrapperIndex : InfoSlot (Option Nat) := #[]
   aliasTarget : InfoSlot (Option DeclarationRef) := #[]
-  templates : InfoSlot (Array DefinitionTemplate) := #[]
+  templates : InfoSlot DefinitionTemplates := #[]
   defaultTemplate : InfoSlot (Option String) := #[]
   calcSymbol : InfoSlot (Option String) := #[]
   parameterTemplate : InfoSlot (Option String) := #[]
@@ -130,14 +130,14 @@ private def DeclMergeState.apply (state : DeclMergeState) (graph : ModuleGraph)
 | ⟨.extra key, value⟩ => { state with extra := state.extra.write graph module key value }
 
 /-- Template list commands consume this slot without resolving unrelated conflicts. -/
-def DeclMergeState.readTemplates (state : DeclMergeState) : Except String (Array DefinitionTemplate) :=
-  attachField "decl" state.target <| readField state.templates "templates" #[]
+def DeclMergeState.readTemplates (state : DeclMergeState) : Except String DefinitionTemplates :=
+  attachField "decl" state.target <| readField state.templates "templates" {}
 
-def DeclMergeState.readNames (state : DeclMergeState) : Except String (List InternationalName) :=
-  attachField "decl" state.target <| readField state.names "names" []
+def DeclMergeState.readNames (state : DeclMergeState) : Except String InternationalNames :=
+  attachField "decl" state.target <| readField state.names "names" {}
 
-def DeclMergeState.readTags (state : DeclMergeState) : Except String (List InternationalName) :=
-  attachField "decl" state.target <| readField state.tags "tags" []
+def DeclMergeState.readTags (state : DeclMergeState) : Except String InternationalNames :=
+  attachField "decl" state.target <| readField state.tags "tags" {}
 
 private def DeclMergeState.conflicts (state : DeclMergeState) : Array String :=
   let builtin := #[state.names.conflict? "names", state.tags.conflict? "tags",
@@ -151,13 +151,13 @@ def DeclMergeState.materialize (state : DeclMergeState) : Except String DeclInfo
   if let some conflict := state.conflicts[0]? then throw conflict
   attachField "decl" state.target do
     let value : DeclInfo := {
-      names := ← readField state.names "names" []
-      tags := ← readField state.tags "tags" []
+      names := ← readField state.names "names" {}
+      tags := ← readField state.tags "tags" {}
       var_name := ← readField state.varName "var_name" ""
       kind := ← readField state.kind "kind" .concept
       wrapper_index := ← readField state.wrapperIndex "wrapper_index" none
       alias_target := ← readField state.aliasTarget "alias_target" none
-      templates := ← readField state.templates "templates" #[]
+      templates := ← readField state.templates "templates" {}
       default_template := ← readField state.defaultTemplate "default_template" none
       calc_symbol := ← readField state.calcSymbol "calc_symbol" none
       parameter_template := ← readField state.parameterTemplate "parameter_template" none

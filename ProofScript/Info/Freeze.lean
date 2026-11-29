@@ -54,6 +54,23 @@ def FrozenInfos.toRecords (infos : FrozenInfos) : Array Json :=
     identity: { kind: "script", target: $target }, schemaId: $( ``ScriptInfo),
     value: $value })
 
+/-- Export records with native declaration facts for the completed-library snapshot.
+    Module exports keep using `toRecords`; only the library snapshot needs the facts
+    consumed by the declaration search Tooltip. -/
+def FrozenInfos.toRecordsWithFacts (infos : FrozenInfos) : CoreM (Array Json) := do
+  let decls ← infos.decls.mapM fun (target, value) => do
+    let fields := [
+      ("identity", json% { kind: "decl", target: $target }),
+      ("schemaId", toJson ``DeclInfo),
+      ("value", toJson value)]
+    match ← declarationFacts target with
+    | some facts => pure <| Json.mkObj (fields ++ [("facts", facts)])
+    | none => pure <| Json.mkObj fields
+  let scripts := infos.scripts.map (fun (target, value) => json% {
+    identity: { kind: "script", target: $target }, schemaId: $( ``ScriptInfo),
+    value: $value })
+  return decls ++ scripts
+
 /-- Check whether an already discovered dependency path reaches a target. -/
 private partial def dependencyReaches (edges : Array (Name × Name))
     (source target : Name) (seen : Array Name := #[]) : Bool :=

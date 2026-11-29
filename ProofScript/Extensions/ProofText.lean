@@ -1,7 +1,11 @@
 import ProofScript.Page.Component.Core
 import ProofScript.Extensions.ProofText.Inline
+import ProofScript.Core.ExpressionEncoding
+import ProofScript.Script.Expression
 
 open Lean
+open Lean.Elab Command
+open Lean.Elab.Tactic
 open ProofScript
 open ProofScript.ProofText
 
@@ -15,6 +19,7 @@ mutual
   | unorderedList (items : Array ListItem)
   | quote (content : Array Block)
   | displayMath (latex : String)
+  | elab (term : ProofScript.ProofText.ElabTerm)
   deriving ToJson
 
   private structure ListItem where
@@ -23,11 +28,6 @@ mutual
   deriving ToJson
 
 end
-
-private structure TextComponent where
-  source : String
-  blocks : Array Block
-deriving ToJson
 
 private def stripIndent (source : String) : String :=
   let lines := source.splitOn "\n"
@@ -99,6 +99,122 @@ private def startsBlock (line : String) : Bool :=
   line.startsWith "```" || line == "$$" || line.startsWith "- " || line.startsWith "+ " ||
     line.startsWith "> " || (orderedItem? line).isSome
 
+private def parseFenceElabOptions (header : String) : Except String ProofScript.ProofText.ElabOptions := do
+  let header := header.trimAscii.toString
+  if header.isEmpty then return default
+  let header := if header.startsWith "(" && header.endsWith ")" then
+    header.drop 1 |>.dropEnd 1 |>.toString
+  else header
+  parseElabOptions header
+
+private def elaborateElabTerm (term : ProofScript.ProofText.ElabTerm) : CommandElabM Expr := do
+  let stx ← ofExcept <| Parser.runParserCategory (← getEnv) `term term.source
+  let expectedSource? := term.options.expected
+  runTermElabM fun _ => do
+    let expected? ← match expectedSource? with
+      | none => pure none
+      | some expected => do
+          let expectedStx ← ofExcept <| Parser.runParserCategory (← getEnv) `term expected
+          some <$> Term.elabType expectedStx
+    let expr ← Term.elabTermAndSynthesize stx expected?
+    let type ← Meta.inferType expr
+    let holder ← Meta.mkFreshExprMVar (some type)
+    let _ ← Tactic.run holder.mvarId! do
+      let captured ← ProofScript.captureExpression expr
+      (← getMainGoal).assign captured
+      replaceMainGoal []
+    instantiateMVars holder
+
+private partial def elaborateInline (inline : Inline) : CommandElabM Inline := do
+  match inline with
+  | .text _ | .code _ | .reference _ _ | .math _ | .softBreak | .hardBreak => pure inline
+  | .elab term =>
+      let expr ← elaborateElabTerm term
+      pure <| .elab { term with expr := some expr }
+  | .strong content => return .strong (← content.mapM elaborateInline)
+  | .emphasis content => return .emphasis (← content.mapM elaborateInline)
+  | .strongEmphasis content => return .strongEmphasis (← content.mapM elaborateInline)
+  | .strike content => return .strike (← content.mapM elaborateInline)
+  | .underline content => return .underline (← content.mapM elaborateInline)
+  | .highlight content => return .highlight (← content.mapM elaborateInline)
+  | .superscript content => return .superscript (← content.mapM elaborateInline)
+  | .subscript content => return .subscript (← content.mapM elaborateInline)
+  | .link content url => return .link (← content.mapM elaborateInline) url
+
+private partial def elaborateBlock (block : Block) : CommandElabM Block := do
+  match block with
+  | .paragraph content => return .paragraph (← content.mapM elaborateInline)
+  | .code .. | .displayMath _ => pure block
+  | .elab term =>
+      let expr ← elaborateElabTerm term
+      pure <| .elab { term with expr := some expr }
+  | .orderedList start items =>
+      return .orderedList start (← items.mapM fun item => do
+        return { item with content := ← item.content.mapM elaborateBlock })
+  | .unorderedList items =>
+      return .unorderedList (← items.mapM fun item => do
+        return { item with content := ← item.content.mapM elaborateBlock })
+  | .quote content => return .quote (← content.mapM elaborateBlock)
+
+private def encodeElabTerm (path : JsonPath) (term : ElabTerm) : ExpressionEncodingM ElabTerm := do
+  match term.expr with
+  | none => return term
+  | some expr =>
+      let ref ← encodeNativeExpression expr path
+      return { term with ref := some ref }
+
+private partial def encodeInline (path : JsonPath) (inline : Inline) : ExpressionEncodingM Inline := do
+  match inline with
+  | .elab term => return .elab (← encodeElabTerm
+      (path ++ #[.key "elab", .key "term", .key "expr"]) term)
+  | .strong content => return .strong (← content.mapIdxM fun index item =>
+      encodeInline (path ++ #[.key "strong", .key "content", .index index]) item)
+  | .emphasis content => return .emphasis (← content.mapIdxM fun index item =>
+      encodeInline (path ++ #[.key "emphasis", .key "content", .index index]) item)
+  | .strongEmphasis content => return .strongEmphasis (← content.mapIdxM fun index item =>
+      encodeInline (path ++ #[.key "strongEmphasis", .key "content", .index index]) item)
+  | .strike content => return .strike (← content.mapIdxM fun index item =>
+      encodeInline (path ++ #[.key "strike", .key "content", .index index]) item)
+  | .underline content => return .underline (← content.mapIdxM fun index item =>
+      encodeInline (path ++ #[.key "underline", .key "content", .index index]) item)
+  | .highlight content => return .highlight (← content.mapIdxM fun index item =>
+      encodeInline (path ++ #[.key "highlight", .key "content", .index index]) item)
+  | .superscript content => return .superscript (← content.mapIdxM fun index item =>
+      encodeInline (path ++ #[.key "superscript", .key "content", .index index]) item)
+  | .subscript content => return .subscript (← content.mapIdxM fun index item =>
+      encodeInline (path ++ #[.key "subscript", .key "content", .index index]) item)
+  | .link content url => return .link (← content.mapIdxM fun index item =>
+      encodeInline (path ++ #[.key "link", .key "content", .index index]) item) url
+  | _ => return inline
+
+private partial def encodeBlock (path : JsonPath) (block : Block) : ExpressionEncodingM Block := do
+  match block with
+  | .paragraph content =>
+      return .paragraph (← content.mapIdxM fun index item =>
+        encodeInline (path ++ #[.key "paragraph", .key "content", .index index]) item)
+  | .elab term => return .elab (← encodeElabTerm
+      (path ++ #[.key "elab", .key "term", .key "expr"]) term)
+  | .orderedList start items =>
+      return .orderedList start (← items.mapIdxM fun itemIndex item => do
+        let content ← item.content.mapIdxM fun childIndex child =>
+          encodeBlock (path ++ #[.key "orderedList", .key "items", .index itemIndex,
+            .key "content", .index childIndex]) child
+        return { item with content })
+  | .unorderedList items =>
+      return .unorderedList (← items.mapIdxM fun itemIndex item => do
+        let content ← item.content.mapIdxM fun childIndex child =>
+          encodeBlock (path ++ #[.key "unorderedList", .key "items", .index itemIndex,
+            .key "content", .index childIndex]) child
+        return { item with content })
+  | .quote content => return .quote (← content.mapIdxM fun index child =>
+      encodeBlock (path ++ #[.key "quote", .key "content", .index index]) child)
+  | _ => return block
+
+private def encodeTextComponent (source : String) (blocks : Array Block) : Json :=
+  encodeExpressionDocument do
+    let blocks ← blocks.mapIdxM fun index block => encodeBlock #[.key "blocks", .index index] block
+    return [("source", toJson source), ("blocks", toJson blocks)]
+
 private partial def parse (rawSource : String) : Except String (Array Block) := do
   let source := stripIndent rawSource
   let lines := source.splitOn "\n" |>.toArray
@@ -149,8 +265,12 @@ private partial def parse (rawSource : String) : Except String (Array Block) := 
         else if lines[i]!.startsWith "```" then some i else findCodeClose (i + 1)
       let some closeAt := findCodeClose (index + 1) | throw "unclosed code block"
       let code := String.intercalate "\n" <| (lines.extract (index + 1) closeAt).toList
-      let language := if language.isEmpty then none else some language
-      return ← loop (closeAt + 1) (out.push (.code language code))
+      if language == "elab" || language.startsWith "elab " then
+        let options ← parseFenceElabOptions <| language.drop 4 |>.toString
+        return ← loop (closeAt + 1) (out.push (.elab { options, source := code }))
+      else
+        let language := if language.isEmpty then none else some language
+        return ← loop (closeAt + 1) (out.push (.code language code))
     if line == "$$" then
       let rec findMathClose (i : Nat) : Option Nat :=
         if i >= lines.size then none
@@ -184,9 +304,6 @@ page_component "text" source:str => do
     let raw := source.getString
     match parse raw with
     | .ok blocks =>
-        let value : TextComponent := {
-          source := raw
-          blocks := blocks
-        }
-        addPageComponent source.raw "text" (toJson value)
+        let blocks ← blocks.mapM elaborateBlock
+        addPageComponent source.raw "text" (encodeTextComponent raw blocks)
     | .error message => throwErrorAt source message

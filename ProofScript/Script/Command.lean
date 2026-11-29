@@ -81,7 +81,7 @@ private def validateAutoRecording (name : String) (args : Array (TSyntax ``macro
         "simpArgs", "rwRuleSeq", "location", "optConfig"]
       if structured.any (fun kind => (toString inputType.raw).contains kind) then
         throwErrorAt id m!"[script recorder] '{name}': 参数 '{id.getId}' 是结构化参数；请使用手写 script_recorder 捕获并逐字段写入"
-      let type ← `(term| ProofScript.RecordValue $inputType:term)
+      let type ← `(term| ProofScript.RecordParameter $inputType:term)
       let available ← Elab.Command.withScope
           (fun scope => { scope with openDecls := OpenDecl.simple `ProofScript.ParamRecorder [] :: scope.openDecls }) do
         Lean.Elab.Command.liftTermElabM do
@@ -95,7 +95,7 @@ private def validateAutoRecording (name : String) (args : Array (TSyntax ``macro
           finally
             Lean.popScope
       unless available do
-        throwErrorAt id m!"[script recorder] '{name}': 参数 '{id.getId}' 缺少 RecordValue 实例"
+        throwErrorAt id m!"[script recorder] '{name}': 参数 '{id.getId}' 缺少 RecordParameter 实例"
 
 open Lean.Parser.Syntax in
 /-- 从完整策略名构造 `macroArg`（str 字面量，含引号）。 -/
@@ -201,18 +201,18 @@ private def generateRecorderEntry
           $(quote sourceName) $(quote targetName) $(quote targetKind)
            $(quote isRecorder) $(quote isStrategy)
         Lean.Elab.Tactic.evalTactic execution)
-  let body ← `(term| do
+  let generatedBody ← `(term| do
     letI : ProofScript.RecorderPredecessor := ⟨$previous⟩
     $rhs)
-  let body ← if isInitial then `(term| do
-      step.markInitialExecuted
-      $body:term)
-    else pure body
+  let generatedBody ← if isInitial then `(term| do
+       step.markInitialExecuted
+       $generatedBody:term)
+    else pure generatedBody
   let bodyCmd ← `(command| def $bodyId (call : Syntax) (step : ProofScript.RecordingStep) : Elab.Tactic.TacticM Unit := do
     match (⟨call⟩ : TSyntax `tactic) with
     | `($recPat) =>
       letI : ProofScript.RecordingStep := step
-      $body
+      $generatedBody
     | _ => throwError "invalid recorder call of kind `{call.getKind}`; expected `{$(quote recKind)}`")
   elabCommand (eraseMacroScopes bodyCmd.raw)
   let invokeBody ← `(term| $bodyId call step)
@@ -577,13 +577,13 @@ elab "script_recorder" id:ident
   let autoCfg ← parseAutoCfg cfg registration
   validateAutoRecording registration.name registration.arguments
     registration.config.isStrategy autoCfg
-  let body ← autoRecorderBody registration autoCfg
+  let generatedBody ← autoRecorderBody registration autoCfg
   let labelSyntax := (← getRef)[2]
   let declaration ← if labelSyntax.getArgs.isEmpty then
-      `(command| script_recorder $id:ident => $body:term)
+      `(command| script_recorder $id:ident => $generatedBody:term)
     else
       let labelValue : TSyntax `str := ⟨labelSyntax[3]⟩
-      `(command| script_recorder $id:ident (label := $labelValue:str) => $body:term)
+      `(command| script_recorder $id:ident (label := $labelValue:str) => $generatedBody:term)
   elabCommand declaration
 
 end ProofScript

@@ -17,8 +17,7 @@ python3 -m pip install -e ./tools/ps4html
 每个 script 步骤对应一个对象：框架管理 `$ruleId` 和 `$branches`，录制器写入的 `$goal_before`、`$goal_after` 等字段使用带标记的单值协议。证明与计算函数产物要求 `"recordingProtocol": 2`；旧产物需重新运行 Lake 导出目标构建。
 详细使用说明见 [PS4HTML 文档](tools/ps4html/README.md)。
 
-普通 `lake build` 和 IDE 默认只检查证明。`#page theorem` / `#page lemma` 生成原生 Lean theorem，
-不录制步骤、不导出页面，也不启动 LaTeX 或计算资源构建。Info 命令仍校验字段和目标；`pageBuild = false` 区间不记录 Info、组件或请求，之后重新开启也不会补录。`lake build MyLibrary:ps4html`
+普通 `lake build` 和 IDE 默认只检查证明。`#page theorem` / `#page lemma` 生成原生 Lean theorem；普通 `term`、`by` 和 equation proof 不录制步骤，页面目标才会持久化页面证明、组件和依赖数据，也不会在普通构建中启动 LaTeX 或计算资源构建。Info 命令仍校验字段和目标；`pageBuild = false` 区间不记录 Info、组件或请求，之后重新开启也不会补录。`lake build MyLibrary:ps4html`
 自动启用页面模式，在 `.lake/proofscript/<包名>/<库名>/` 中编译所需源码，保留普通 `.lake/build/` 缓存。
 
 ## 目录
@@ -28,6 +27,7 @@ python3 -m pip install -e ./tools/ps4html
 - [ProofText](#prooftext)
 - [自动文献管理系统](#自动文献管理系统)
 - [其它页面组件](#其它页面组件)
+- [定义组件（阶段 0–7 已实现）](#定义组件阶段-0–7-已实现)
 - [统一 Info 配置](#统一-info-配置)
 - [页面导出](#页面导出)
 - [环境要求](#环境要求)
@@ -65,6 +65,47 @@ theorem_info mainResult { names := [{ lang := en, value := "Main Result" }] }
 
 
 ## 形式化证明
+
+### 原生页面定理与引理
+
+`#page theorem` 和 `#page lemma` 接受与 Lean 原生 `theorem`、`lemma` 相同的非
+`mutual` 声明语法，包括文档注释、attributes、可见性 modifier、显式 universe、
+普通/隐式/instance/匿名 binder、term proof、`by` proof、equation declaration、
+`where`、`termination_by` 和 `decreasing_by`：
+
+```lean
+/-- 页面定理可以保留完整的 Lean 原生声明头。 -/
+@[simp] protected #page theorem native_refl.{u} {α : Sort u}
+    (x : α) : x = x := by
+  rfl
+
+#page theorem equation_refl : (n : Nat) → n = n
+  | _ => rfl
+
+#page theorem with_where (n : Nat) : n = n := by
+  exact local_refl n
+where
+  local_refl (n : Nat) : n = n := by
+    rfl
+```
+
+native body 直接交给 Lean theorem elaborator，不会复制到 ProofScript helper。
+Equation compiler、递归调用、termination 检查以及原生 modifier 语义都由 Lean 处理；
+最终声明仍是普通 Lean theorem/lemma，公开名称、类型、universe、attributes 和可见性
+保持不变。
+
+原生 `term` 和 `by` proof 导出 **code-only** proof resource：保留 statement、源码、
+semantic code、expression table 和 expression roots，但不包含 recorded script steps。
+如果需要录制 ProofScript 步骤，必须显式使用 `:= script`：
+
+```lean
+#page theorem recorded (P : Prop) (h : P) : P := script
+  assumption
+```
+
+script 路径继续使用内部 helper 和 recorder，但公开 theorem/lemma 及页面元数据仍使用
+声明时的名称。`:= by` 是普通 Lean tactic mode，不会隐式启用 ProofScript script tactics。
+页面组件标签按命令分别为 `theorem` 或 `lemma`。
 
 ### 脚本模式
 
@@ -523,7 +564,7 @@ script_recorder snapshotThenClear => do
 
 `script_recorder` 支持手写 `script_recorder foo (label := "...") => do ...` 和 `script_recorder foo (label := "...") auto (intro := [...], clear := [...])`，标签可省略。生成器读取原始 script 注册的 `kind` 和 `continuation`，自动管理录制对象，并为 strategy 在 body 成功后准备分支。同一 ID 的标签不能重复，只能引用声明前已存在的版本（包括导入的版本）。
 
-`record_value` 支持 `RecordedValue`、`Json`、`String`、`Bool`、`Nat`、`Int` 和 `Expr`，数组、列表、optional 会组合其元素的实例。`RecordValue.record value context` 返回 `TacticM RecordedValue`，由实例决定记录哪些事实；容器把上下文传给元素，纯值实例可忽略它。`none` 保留调用处上下文，显式目标在转换期间成为当前目标；带名称的 `record_param` 宏先解析名称，再把目标传给内部写入函数。特殊需求由手写 `script_recorder` 选择捕获逻辑和时机。转换过程隔离执行，失败时必须报错。若需在执行前捕获、执行后写入，使用 `recordValueFrom` 保存完整值：
+`record_value` 支持 `RecordedValue`、`Json`、`String`、`Bool`、`Nat`、`Int` 和 `Expr`，数组、列表、optional 会组合其元素的实例。`RecordValue.record value` 返回 `TacticM RecordedValue`，由实例决定记录哪些事实。需要目标上下文的语法参数由 `RecordParameter.record value context` 读取。特殊需求由手写 `script_recorder` 选择捕获逻辑和时机。转换过程隔离执行，失败时必须报错。若需在执行前捕获、执行后写入，使用 `recordValueFrom` 保存完整值：
 
 ```lean
 -- 放在 script_recorder 的 do 块内：
@@ -585,7 +626,7 @@ script_recorder rememberTrue => do
 
 内置 `cases_by` 在执行前记录 `subject`，`contra` 在执行后记录 `hypothesis`。这两个展示值使用 `record_value`，其 `h` 参数使用 `record_param`。`embed` 记录实际参数和目标快照，回放时由内部 recorder 记录证明数据；这些录制操作都不收集文献引用。
 
-默认执行前捕获使用 `<参数名>_before` 字段名，内置模板相应使用 `change.equation_before`、`exact_proj.value_before` 和 `provide.data_before`。`let` 从新引入的局部定义读取 `value` 作为参数捕获，`name`、`type` 作为普通值写入；`calc` 和 `infer` 在各自时机捕获 `init` 及等长的 `chain_rhs` / `chain_proof`（calc 另有 `chain_relation`），并在同一个回滚范围内写入。当前字段映射见[录制值协议](docs/Recording-Value-Refactor-Protocol-zh.md)；[第六阶段说明](docs/Script-Binding-Phase6-zh.md)记录的是此前迁移。
+默认执行前捕获使用 `<参数名>_before` 字段名，内置模板相应使用 `change.equation_before`、`exact_proj.value_before` 和 `provide.data_before`。`let` 从新引入的局部定义读取 `value` 作为参数捕获，`name`、`type` 作为普通值写入；`calc` 和 `infer` 在各自时机捕获 `init` 及等长的 `chain_rhs` / `chain_proof`（calc 另有 `chain_relation`），并在同一个回滚范围内写入。当前字段映射见[录制值协议](docs/Recording-Value-Refactor-Protocol-zh.md)。
 
 普通自动录制器对普通参数在执行前后分别捕获；`intro` 参数只在执行后捕获，`clear` 参数只在执行前捕获。strategy 自动录制器在执行前捕获非 `intro` 参数，并跳过 `intro` 参数。手写 DSL 直接由语句位置决定时机。用户参数名和录制键名必须非空，且不能以 `$` 开头；其他自定义字段允许写入，展示所需字段及值结构由 PS4HTML 检查。同一步骤内后一次成功写入同名字段会覆盖前一次值；写入失败时保留此前的值。声明阶段检查无效名称以及 `intro` / `clear` 冲突。
 
@@ -605,9 +646,8 @@ script_recorder rememberTrue => do
 `:= script` 中直接使用无前缀 DSL 名称，框架会自动补全 `script_` 前缀并检查每一步，在页面构建时录制；`:= by` 接受普通 Lean
 策略，但不能使用 ProofScript 的脚本策略。后者仍导出定理陈述及其表达式图，但不输出步骤数组 `proof`。文献引用收集独立于录制，参见[自动文献采集](#自动文献采集)。
 
-`#page theorem` 和 `#page lemma` 保持为宏，显式展开原生 theorem，以保留 IDE 的编译通过标记。两种模式都先通过 `script_theorem_impl` / `script_lemma_impl` 生成不同名的内部 `def`，同步检查证明，再由原生 theorem 引用它；页面模式将录制数据持久化到 `.olean`。页面元数据、证明和依赖身份仍使用公开定理名。
-普通模式复用执行版 `script` 或原生 `by`，跳过录制和页面导出；两种模式都会检查 `cite` 指定的声明是否为命题证明，不要求预先配置 `theorem_info`。
-页面模式通过构建选项 `pageBuild` 在内部 `def` 中执行录制器，再按模块最终配置导出。
+原生 `term`、`by`、equation 和 `where` body 直接由 Lean elaborator 处理，完成后再执行与 script 声明相同的 ProofScript 页面后处理；其 proof resource 是 code-only，不包含录制步骤。只有显式 `:= script` 才通过 `script_theorem_impl` / `script_lemma_impl` 使用内部 helper 和 recorder，公开 theorem/lemma 仍是使用声明名称的原生声明。Lean 原生错误诊断、页面元数据、证明和依赖身份均保持在公开定理名边界上。
+普通模式会检查 native 与 script 声明并保留编辑器信息；页面模式额外持久化 proof resource、artifact、facts 和组件用于导出。两种模式都会检查 `cite` 指定的声明是否为命题证明，不要求预先配置 `theorem_info`。
 Info 命令在普通模式仍检查字段与目标，但不记录更新；两种模式都保留编辑器语义信息。显式调用底层 recorder API 仍可录制。
 
 定理依赖图的上半部分可以包含 `#page lemma`，每个 lemma 也有自己的依赖图；下半部分仅列出使用当前声明的 theorem，不列出 lemma。真实依赖数据仍完整保留。
@@ -676,6 +716,7 @@ theorem example : True := by
 | `[text](url)` | 链接 |
 | `@<label>` | 标题引用 |
 | `@thm:Lean.DeclarationName` | 定理引用（跨模块使用完整限定名） |
+| `@def:Lean.DeclarationName` | 定义或缩写定义引用（跨模块使用完整限定名） |
 | `@fig:label` | 图片或 LaTeX 组件引用 |
 
 ProofText 源代码和解析后的语义 AST 将由 ProofScript 统一导出至页面 JSON 文件中, 以下文档供参考:
@@ -758,7 +799,7 @@ set_option dependencyCollection false in
 输出, 此操作将清空文献暂存区. 该命令不接受文件名, 也不会单独写出 references JSON.
 没有配置定理元数据的引用仍会被收集，但不会出现在该展示组件中。
 
-[录制示例](examples/recording/README.md) 展示仅用于展示的定理参数和显式引用，[站点依赖页](examples/site/PS4HTMLDemo/Dependencies.lean) 展示自动引用与关闭自动收集后的手动文献。这里的文献引用与 Lean 编辑器的符号引用分别处理，参见 [IDE 支持](docs/IDE-Support-zh.md)。
+[录制示例](examples/recording/README.md) 展示仅用于展示的定理参数和显式引用，[站点依赖页](examples/site/PS4HTMLDemo/Dependencies.lean) 展示自动引用与关闭自动收集后的手动文献。这里的文献引用与 Lean 编辑器的符号引用分别处理。
 
 ## 其它页面组件
 
@@ -826,6 +867,20 @@ page_component "myFigure" metadata:componentMeta path:str => do
 
 `figure`、`latex`、`text`、`references`、`#page computation`、`#page theorem` 和 `#page lemma`
 使用统一的组件登记入口，各自保留字段校验及证明/计算逻辑。自定义组件可向 `addPageComponent` 传入分别列出 `decls` 和 `scripts` 的 `InfoRequests`；模块编译完成后才固化请求。参见[组件接口](ProofScript/Page/Component/Core.lean)和 [Info 请求接口](ProofScript/Info/Freeze.lean)。
+
+### 定义组件（阶段 0–7 已实现）
+
+定义组件提供 `#page def` 和 `#page abbrev` 两个入口，页面 JSON 统一使用
+`"definition"` 标签，并用 `form := "def" | "abbrev"` 区分原生命令。它接受完整的 Lean
+`def`/`abbrev` 语法，直接交给 Lean 原生 elaborator 创建声明；方程式、递归、`where` 和结构体初始化
+统一导出编译后的 body 表达式，由 Lean2TeX 渲染。定义左侧的名称和模板由该声明的 `decl_info` 决定，组件
+会登记对应的 Info 请求，在模块导出时冻结最终配置。
+
+定义页面将沿用定理的 Verso 源码面板、双语切换、表达式交互和锚点设计，并新增 `@def:<声明名>`
+ProofText 引用。定义组件与 theorem/lemma 组件分开处理，不进入定理依赖图；第一版不支持 `mutual`。
+阶段 0 至阶段 7 已完成原生声明转发、compiled body 表达式图、组件和 `decl_info` 请求的 `.olean` 持久化，
+单模块和导入模块的页面导出，以及永久协议文档。PS4HTML 已支持定义组件的协议校验、Lean2TeX 渲染、Verso 源码面板、双语切换、锚点和交互隔离，ProofText `@def:` 也已支持跨页面跳转。
+导出协议见[定义组件 Schema](docs/schema/definition-component.schema.json)和[模块导出布局](docs/ProofScript-Export-Layout-zh.md)。
 
 需要嵌入式计算时，优先使用内置 `#page computation`：它接收组件元数据、下游 renderer ID、Lean 函数声明和
 renderer 专用的 JSON manifest：
@@ -921,7 +976,10 @@ dvisvgm --version
 
 ## 当前限制
 
+- 定义组件已完成 `#page def` / `#page abbrev` 的原生声明转发、compiled body 表达式图、组件和 `decl_info` 请求的 `.olean` 持久化、单模块和导入模块导出、PS4HTML 定义渲染、Verso 面板、锚点和表达式交互，以及 ProofText `@def:` 跨页面引用。
+- `#page theorem` 和 `#page lemma` 目前不为 `mutual` block 中的声明提供页面语义；请使用独立的非 mutual 声明。mutual 页面定理不在当前支持的语法边界内。
 - `script` 只允许带 `script_` 前缀的已注册策略，不支持任意 Lean tactic，也不支持 bullet `·`。
+- 原生 `:= by` 使用普通 Lean tactic mode，不会隐式启用 ProofScript script tactics；需要 recorded script steps 时必须使用 `:= script`。
 - `script_recorder <id> auto` 只支持有限的 parser 参数形式；不支持时命令立即报错，可改用手写 `script_recorder`。仅使用 V0 时不导出参数或目标快照。
 - `complete_induction` 当前是自然数强归纳模板。
 - 文献列表展示已注册 `theorem_info` 元数据的声明。自动引用来自完成后的证明；参数和值的录制不产生文献引用。
@@ -937,11 +995,10 @@ dvisvgm --version
 - [English README](README.md)
 - [ProofText 中文语法](docs/ProofText-Syntax-zh.md)
 - [ProofText English syntax](docs/ProofText-Syntax.md)
-- [录制 API 简化方案](docs/Recording-API-Simplification-Plan-zh.md)
-- [Recording 模块结构](docs/Recording-Architecture-zh.md)
-- [脚本绑定重构第五阶段](docs/Script-Binding-Phase5-zh.md)
 - [录制证明 JSON Schema](docs/schema/recording-proof.schema.json)
 - [录制函数 JSON Schema](docs/schema/recording-function.schema.json)
+- [定义组件 JSON Schema](docs/schema/definition-component.schema.json)
+- [模块导出布局](docs/ProofScript-Export-Layout-zh.md)
 - 当前导出按模块输出固化的 Info JSON，不再生成旧版快照 Schema。
 
 ## PS4HTML 站点生成器

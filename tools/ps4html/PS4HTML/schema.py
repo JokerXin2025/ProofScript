@@ -84,17 +84,6 @@ def _column(step, key, allowed, *, plain_type=str):
 def validate_recorded_columns(step, *, rule_id=None):
     """Check reserved state everywhere; check ordinary columns only for their owners."""
     for stage in ("before", "after"):
-        context_names = f"$context_names_{stage}"
-        context_types = f"$context_types_{stage}"
-        if context_names in step or context_types in step:
-            if context_names not in step or context_types not in step:
-                _fail("Incomplete recorded context columns")
-            if _column(step, context_names, {"plain": None}, plain_type=str) != _column(
-                    step, context_types, {"expression": None}):
-                _fail("Misaligned recorded context columns")
-            names = [item["value"] for item in step[context_names]["value"]]
-            if len(names) != len(set(names)):
-                _fail("Duplicate recorded context name")
         goal_key = f"$goal_{stage}"
         if goal_key in step:
             goal = step[goal_key]
@@ -472,6 +461,7 @@ def validate_document(document, *, module_protocol=False):
         _fail(str(error))
     resolver = ExpressionResolver(document["expressions"], document["expressionRoots"], document)
     statement_roots = set()
+    context_roots = set()
     if "statement" in document:
         statement = document["statement"]
         _keys(statement, {"parameters", "conditions", "conclusion"}, "theorem statement")
@@ -512,19 +502,44 @@ def validate_document(document, *, module_protocol=False):
                     validate_records(branch["proof"])
     validate_records(document.get("proof", []))
     admitted_roots = set()
+    def validate_context(value, resolver, path, admitted):
+        _keys(value, {"parameters", "conditions"}, "recorded context")
+        if not isinstance(value["parameters"], list) or not isinstance(value["conditions"], list):
+            _fail("Recorded context parameters and conditions must be arrays")
+        for index, parameter in enumerate(value["parameters"]):
+            _keys(parameter, {"variable", "type", "instance"}, "recorded context parameter")
+            if type(parameter["instance"]) is not bool:
+                _fail("Recorded context instance flag must be boolean")
+            for key in ("variable", "type"):
+                root = path + ("parameters", index, key)
+                resolver.require_root(root, json_path(document, root))
+                context_roots.add(root)
+            node = resolver.node(parameter["variable"])
+            while node["kind"] == "mdata":
+                node = node["expr"]
+            if node["kind"] != "fvar":
+                _fail("Recorded context parameter variable must be a free variable")
+        for index in range(len(value["conditions"])):
+            root = path + ("conditions", index)
+            resolver.require_root(root, json_path(document, root))
+            context_roots.add(root)
+
     def validate_step_values(steps, parent):
         for index, step in enumerate(steps):
             step_path = parent + (index,)
             for key, value in step.items():
                 if key not in {RULE_ID_FIELD, BRANCHES_FIELD}:
-                    validate_recorded_value(value, resolver, step_path + (key,), admitted_roots)
+                    if key in ("$context_before", "$context_after"):
+                        validate_context(value, resolver, step_path + (key,), admitted_roots)
+                    else:
+                        validate_recorded_value(value, resolver, step_path + (key,), admitted_roots)
             validate_recorded_columns(step, rule_id=step[RULE_ID_FIELD])
             if BRANCHES_FIELD in step:
                 for branch_index, branch in enumerate(step[BRANCHES_FIELD]):
                     validate_step_values(branch["proof"], step_path + (BRANCHES_FIELD, branch_index, "proof"))
     if "proof" in document:
         validate_step_values(document["proof"], ("proof",))
-    if resolver.roots != statement_roots | admitted_roots:
+    if resolver.roots != statement_roots | admitted_roots | context_roots:
         _fail("Expression roots must match the theorem statement and tagged recorder expressions")
     for path in resolver.roots:
         if path in statement_roots:
@@ -546,7 +561,7 @@ def validate_document(document, *, module_protocol=False):
             else:
                 break
         # Every root was admitted by validate_step_values; reject stray roots.
-        if path not in admitted_roots:
+        if path not in admitted_roots and path not in context_roots:
             _fail("Proof expression root is not a recorded expression leaf")
     return resolver
 
@@ -566,6 +581,47 @@ def validate_computation_function(function):
     for path in resolver.roots:
         if path[0] in {"expressions", "expressionRoots", "declaration", "type"}:
             _fail("Computation expression roots cannot target protocol metadata")
+    return resolver
+
+
+def validate_definition(value):
+    """Validate one exported definition component and return its graph resolver."""
+    required = {
+        "definitionProtocol", "recordingProtocol", "projectId", "declaration", "form",
+        "code", "semanticCode", "body", "head", "type", "expressions", "expressionRoots",
+    }
+    _keys(value, required, "definition component")
+    if type(value["definitionProtocol"]) is not int or value["definitionProtocol"] != 1:
+        _fail(f"Unsupported definition protocol; {REBUILD_HINT}")
+    if type(value["recordingProtocol"]) is not int or value["recordingProtocol"] != 2:
+        _fail(f"Unsupported recording protocol; {REBUILD_HINT}")
+    if not isinstance(value["projectId"], str) or not value["projectId"]:
+        _fail("Definition component requires a project identity")
+    if not isinstance(value["declaration"], str) or not value["declaration"]:
+        _fail("Definition component requires a declaration identity")
+    if value["form"] not in ("def", "abbrev"):
+        _fail("Definition component has an invalid form")
+    if not isinstance(value["code"], str):
+        _fail("Definition component requires source code")
+    reference = value["semanticCode"]
+    _keys(reference, {"$resource"}, "definition semantic reference")
+    resource = reference["$resource"]
+    _keys(resource, {"path", "hash", "mediaType", "encoding"},
+          "definition semantic resource")
+    if (not isinstance(resource["path"], str) or
+            not resource["path"].startswith(".ProofScript/resources/") or
+            not isinstance(resource["hash"], str) or
+            not re.fullmatch(r"[0-9a-f]{64}", resource["hash"]) or
+            resource["mediaType"] != "application/vnd.proofscript.verso-highlighted+json" or
+            resource["encoding"] != "utf-8"):
+        _fail("Invalid definition semantic resource reference")
+    roots = value["expressionRoots"]
+    expected_roots = [["body"], ["head"], ["type"]]
+    if roots != expected_roots:
+        _fail("Definition expression roots must be body, head, type in that order")
+    resolver = ExpressionResolver(value["expressions"], roots, value)
+    for path in (("body",), ("head",), ("type",)):
+        resolver.require_root(path, json_path(value, path))
     return resolver
 
 

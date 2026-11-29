@@ -5,6 +5,7 @@
 -/
 
 import ProofScript.Utils.Tactic
+import ProofScript.Info.Decl.Facts
 
 open Lean Elab Tactic
 
@@ -41,19 +42,9 @@ private def withOccurrenceDetails (data : MData) (expr : Expr)
       data.setString `ProofScript.exprText valueText else data
   catch _ => return data
 
-private def constantKind : ConstantInfo → String
-  | .axiomInfo _ => "axiom"
-  | .defnInfo _ => "definition"
-  | .thmInfo _ => "theorem"
-  | .opaqueInfo _ => "opaque"
-  | .quotInfo _ => "quotient"
-  | .inductInfo _ => "inductive"
-  | .ctorInfo _ => "constructor"
-  | .recInfo _ => "recursor"
-
 private def withConstantDetails (data : MData) (name : Name) : TacticM MData := do
   let some info := (← getEnv).find? name | return data
-  let mut data := data.setString `ProofScript.declarationKind (constantKind info)
+  let mut data := data.setString `ProofScript.declarationKind (declarationKind info)
   data := data.setString `ProofScript.levelParams
     (Json.compress <| toJson (info.levelParams.map toString))
   data := data.setBool `ProofScript.declarationUnsafe info.isUnsafe

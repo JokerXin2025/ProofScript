@@ -279,7 +279,7 @@ theorem_info lt_of_not_ge {
   names := [{ lang := zh, value := "不大于等于则严格小于" }, { lang := en, value := "Failure of a reverse weak inequality implies strict inequality" }]
 }
 
-#page title "二阶导数的中值等式与下界"
+#page title "ECNU-20260523-Problem22"
 
 #page theorem problem_1 (a : ℝ) (ha : a > 0) (f f' f'' : ℝ → ℝ)
     (h_deriv1 : IsDeriv f f')
@@ -338,7 +338,7 @@ theorem_info lt_of_not_ge {
                             := by rw [← hξ_eq]
 
 theorem_info problem_1 {
-  names := [{ lang := zh, value := "第一问：对称区间上的二阶导数中值等式" },
+  names := [{ lang := zh, value := "1" },
     { lang := en, value := "Part 1: A mean-value identity for the second derivative" }],
   tags := [{ lang := zh, value := "泰勒公式" }, { lang := zh, value := "介值定理" },
     { lang := en, value := "Taylor's theorem" }, { lang := en, value := "Intermediate value theorem" }]
@@ -431,7 +431,7 @@ theorem_info problem_1 {
           (div_le_iff₀ (by positivity)).mpr ?_
 
 theorem_info problem_2 {
-  names := [{ lang := zh, value := "第二问：内部极值给出的二阶导数绝对值下界" },
+  names := [{ lang := zh, value := "2" },
     { lang := en, value := "Part 2: A lower bound for the second derivative from an interior extremum" }],
   tags := [{ lang := zh, value := "泰勒公式" }, { lang := zh, value := "费马引理" },
     { lang := zh, value := "绝对值估计" }, { lang := en, value := "Taylor's theorem" },

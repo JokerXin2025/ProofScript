@@ -5,7 +5,7 @@
 -/
 
 import ProofScript.Script.Expression
-import ProofScript.Script.ExpressionEncoding
+import ProofScript.Core.ExpressionEncoding
 import ProofScript.Utils.Tactic
 
 namespace ProofScript

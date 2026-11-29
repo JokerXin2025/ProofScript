@@ -11,6 +11,7 @@ ProofScript also integrates page components such as ProofText body content, theo
 - [ProofText](#prooftext)
 - [Automatic Reference Management](#automatic-reference-management)
 - [Other Page Components](#other-page-components)
+- [Definition Components (Stages 0–7 implemented)](#definition-components-stages-07-implemented)
 - [Unified Info Configuration](#unified-info-configuration)
 - [Page Export](#page-export)
 - [Requirements](#requirements)
@@ -61,6 +62,53 @@ Assuming the Lean file above is `./Project/Module/Page.lean`, the proof and page
 ```
 
 ## Formal Proofs
+
+### Native Page Theorems and Lemmas
+
+`#page theorem` and `#page lemma` accept the same non-`mutual` declaration
+syntax as Lean's native `theorem` and `lemma` commands. This includes
+documentation comments, attributes, visibility modifiers, explicit universe
+parameters, ordinary/implicit/instance/anonymous binders, term proofs,
+`by` proofs, equation declarations, `where` declarations, `termination_by`,
+and `decreasing_by`:
+
+```lean
+/-- A page theorem can keep its native Lean declaration header. -/
+@[simp] protected #page theorem native_refl.{u} {α : Sort u}
+    (x : α) : x = x := by
+  rfl
+
+#page theorem equation_refl : (n : Nat) → n = n
+  | _ => rfl
+
+#page theorem with_where (n : Nat) : n = n := by
+  exact local_refl n
+where
+  local_refl (n : Nat) : n = n := by
+    rfl
+```
+
+Native bodies are elaborated by Lean's theorem elaborator without being copied
+into a ProofScript helper. Equation compilation, recursive calls, termination
+checking, and native modifier semantics therefore remain Lean's responsibility.
+The resulting declaration is an ordinary Lean theorem/lemma and keeps its
+public name, type, universe levels, attributes, and visibility.
+
+Native `term` and `by` proofs export a **code-only** proof resource: the
+statement, source, semantic code, expression table, and expression roots are
+available, but there is no recorded script-step array. To record ProofScript
+steps, use the explicit `:= script` form instead:
+
+```lean
+#page theorem recorded (P : Prop) (h : P) : P := script
+  assumption
+```
+
+The script path retains its internal helper and recorder implementation while
+the public theorem/lemma and all page metadata continue to use the declared
+name. `:= by` is ordinary Lean tactic mode; it does not implicitly enable
+ProofScript script tactics. The exported page component is tagged `theorem`
+or `lemma` according to the command.
 
 ### Script Mode
 
@@ -534,7 +582,7 @@ script_recorder snapshotThenClear => do
 
 Recorders use `script_recorder foo (label := "...") => do ...` or `script_recorder foo (label := "...") auto (intro := [...], clear := [...])`; labels are optional. The generator uses the script registration's `kind` and `continuation`, manages the recording destination, and prepares strategy branches after the body succeeds. Labels are unique per script ID and can refer only to versions already declared, including imported versions.
 
-`record_value` supports `RecordedValue`, `Json`, `String`, `Bool`, `Nat`, `Int` and `Expr`, with composing instances for arrays, lists and options. `RecordValue.record value context` returns `TacticM RecordedValue`; the instance decides which facts to capture, and containers propagate the context to their elements. Pure-value instances may ignore it. `none` preserves the caller's context; an explicit goal is focused during conversion. The named-target `record_param` macro resolves the name before passing that goal to the internal writer. Handwritten `script_recorder` code chooses custom capture logic and timing. Conversion is isolated and required. Use `recordValueFrom` to save a complete value before execution and commit it afterward:
+`record_value` supports `RecordedValue`, `Json`, `String`, `Bool`, `Nat`, `Int` and `Expr`, with composing instances for arrays, lists and options. `RecordValue.record value` returns `TacticM RecordedValue`; the instance decides which facts to capture. Syntax-level `record_param` readers use `RecordParameter.record value context` when a selected goal context is needed. Handwritten `script_recorder` code chooses custom capture logic and timing. Conversion is isolated and required. Use `recordValueFrom` to save a complete value before execution and commit it afterward:
 
 ```lean
 -- Inside a script_recorder do block:
@@ -596,7 +644,7 @@ Automatic ordinary recorders write `$goal_before` and `$goal_after`; automatic s
 
 The builtin `cases_by` records `subject` before execution, and `contra` records `hypothesis` afterward. Both are display values written with `record_value`; their `h` arguments use `record_param`. `embed` records its parameters and goal snapshots, and replays its inner recorders for proof data. These recording operations do not collect literature references.
 
-Default captures before execution use `<parameter>_before` field names. Builtin templates therefore use `change.equation_before`, `exact_proj.value_before` and `provide.data_before`. The `let` recorder reads `value` from the newly introduced local definition through parameter capture, and writes `name` and `type` as ordinary values. The `calc` and `infer` recorders capture their `init` and aligned `chain_rhs` / `chain_proof` fields (plus `chain_relation` for calc) at the appropriate point and commit the parallel fields in one rollback scope. See the [recording-value protocol](docs/Recording-Value-Refactor-Protocol-zh.md) for the current field layout; the [phase 6 notes](docs/Script-Binding-Phase6-zh.md) describe the earlier migration.
+Default captures before execution use `<parameter>_before` field names. Builtin templates therefore use `change.equation_before`, `exact_proj.value_before` and `provide.data_before`. The `let` recorder reads `value` from the newly introduced local definition through parameter capture, and writes `name` and `type` as ordinary values. The `calc` and `infer` recorders capture their `init` and aligned `chain_rhs` / `chain_proof` fields (plus `chain_relation` for calc) at the appropriate point and commit the parallel fields in one rollback scope. See the [recording-value protocol](docs/Recording-Value-Refactor-Protocol-zh.md) for the current field layout.
 
 Automatic ordinary recorders capture ordinary parameters before and after execution; `intro` parameters are captured only after execution and `clear` parameters only before it. Strategy recorders capture non-`intro` parameters before execution and skip `intro` parameters. Handwritten DSL code schedules captures by statement position. User parameter names and recording keys must be nonempty and cannot begin with `$`. Other keys and recordable values are accepted; PS4HTML checks rendering requirements. Within one step, a later successful write to the same field replaces the earlier value; a failed write leaves the previous value intact. Declaration checks reject invalid names and conflicting `intro`/`clear` configuration.
 
@@ -614,9 +662,9 @@ At the top level, every proof tree contains `"recordingProtocol": 2`, `module`, 
 
 Within `:= script`, use unprefixed DSL names directly; the framework automatically adds the `script_` prefix and checks every step, recording it during page builds. `:= by` accepts ordinary Lean tactics but cannot use ProofScript's script tactics. Its exported tree retains the statement and its expression graph but does not output the step array `proof`. Literature-reference collection is separate from recording; see [Automatic Reference Collection](#automatic-reference-collection).
 
-In every build mode, `#page theorem` and `#page lemma` expand to `script_theorem_impl` / `script_lemma_impl`, which check the proof synchronously in a differently named internal `def`, followed by a native theorem that directly references it. The proof runs once, while the native declaration provides the IDE completion checkmark. Proof failures report “证明存在错误”. Metadata, proof resources and dependency identities use the public theorem name.
+Native `term`, `by`, equation, and `where` declarations are elaborated directly by Lean, then receive the same ProofScript page post-processing as script declarations. Their proof resources are code-only and do not contain recorded script steps. Only `:= script` uses `script_theorem_impl` / `script_lemma_impl`, an internal helper, and the recorder; the public theorem/lemma remains a native declaration with the declared name. Proof failures preserve Lean's native diagnostics, while metadata, proof resources, and dependency identities use the public theorem name.
 
-Ordinary `lake build` and IDE checking use the execution version of `script` or native `by` and skip recording and page export. Page builds record within the internal `def`. In both modes, `cite` checks that the named declaration is a proof of a proposition; it does not require `theorem_info`. Info commands validate fields and targets in verification mode but do not persist their updates while `pageBuild` is off. Both modes retain editor references. Explicit low-level recorder APIs retain their recording capability.
+Ordinary `lake build` and IDE checking validate native and script declarations and retain editor information; page builds additionally persist proof resources, artifacts, facts, and components for export. In both modes, `cite` checks that the named declaration is a proof of a proposition; it does not require `theorem_info`. Info commands validate fields and targets in verification mode but do not persist their updates while `pageBuild` is off. Explicit low-level recorder APIs retain their recording capability.
 
 Lemmas can appear among a declaration's dependencies in the upper half of its graph and have their own graphs. The lower half lists theorems using the current declaration and excludes lemmas. The underlying proof dependency data remains complete.
 
@@ -685,6 +733,7 @@ theorem example : True := by
 | `[text](url)` | Link |
 | `@<label>` | Heading reference |
 | `@thm:Lean.DeclarationName` | Theorem reference (fully qualified across modules) |
+| `@def:Lean.DeclarationName` | Definition or abbreviation reference (fully qualified across modules) |
 | `@fig:label` | Image or LaTeX component reference |
 
 ProofScript exports both the ProofText source and the parsed semantic AST to the page JSON file. See the following documentation:
@@ -763,7 +812,7 @@ set_option dependencyCollection false in
 At any point on a page, use the `#page references` command to output all reference information in the current staging area as a page component. This operation clears the reference staging area. The command does not accept a filename and does not write a separate references JSON file.
 References without configured theorem metadata are collected but omitted from this display.
 
-The [recording example](examples/recording/README.md) records a theorem used only for display and then adds an explicit citation. The [dependency page](examples/site/PS4HTMLDemo/Dependencies.lean) shows both automatic references and citations collected with automatic collection disabled. These literature references are separate from Lean's editor symbol references; see [IDE support](docs/IDE-Support-zh.md).
+The [recording example](examples/recording/README.md) records a theorem used only for display and then adds an explicit citation. The [dependency page](examples/site/PS4HTMLDemo/Dependencies.lean) shows both automatic references and citations collected with automatic collection disabled. These literature references are separate from Lean's editor symbol references.
 
 ## Other Page Components
 
@@ -825,6 +874,24 @@ Put page-only validation and JSON construction inside `when_page_build`. Compone
 
 `figure`, `latex`, `text`, `references`, `#page computation`, `#page theorem` and `#page lemma` use the common component registration interface, with specialized validation where needed. Custom components may pass `InfoRequests` with separate `decls` and `scripts` lists to `addPageComponent`; requests are frozen only after the owner module compiles. See [the component API](ProofScript/Page/Component/Core.lean) and [the Info request API](ProofScript/Info/Freeze.lean).
 
+### Definition Components (Stages 0–7 implemented)
+
+The definition component provides `#page def` and `#page abbrev`. Both commands use the single
+`"definition"` page tag, with `form := "def" | "abbrev"` preserving the native command kind. They accept
+the complete native `def`/`abbrev` syntax and forward it to Lean's native elaborator. Equation, recursive,
+`where`, and structure-initializer definitions export their compiled body expression for Lean2TeX rendering.
+The declaration's `decl_info` controls the displayed head and templates through a frozen module Info request.
+
+Definition pages reuse theorem-style Verso source panels, bilingual switching, expression interactions,
+and anchors, with `@def:<declaration>` ProofText references. They remain separate from theorem/lemma components
+and theorem dependency graphs; the first version does not support `mutual`. Native declaration forwarding,
+compiled-body expression graphs, `.olean` persistence for components and `decl_info` requests, single-module or
+imported-module export, and PS4HTML definition rendering are implemented. The renderer validates the definition
+protocol, renders head/body/type with Lean2TeX, reuses the Verso source panel, and isolates definition expression
+owners. The `@def:` reference syntax and cross-page definition links are implemented. Stages 0 through 7 also
+publish the permanent protocol documentation in the [definition component schema](docs/schema/definition-component.schema.json)
+and the [module export layout](docs/ProofScript-Export-Layout-zh.md).
+
 For embedded computation, prefer the built-in `#page computation`: it accepts component metadata, a downstream renderer ID, a Lean function declaration, and a renderer-specific JSON manifest:
 
 ```lean
@@ -856,7 +923,7 @@ Frontend renderers can use the [Fibonacci example](examples/site/PS4HTMLDemo/Fib
 
 See the [Info command reference (Chinese)](docs/Info-Commands-zh.md) for all builtin fields, defaults, template syntax, and examples.
 
-Info commands validate known fields and targets even in ordinary builds and IDE checking. When `pageBuild = false`, no Info updates, components or page requests are recorded; switching it on later does not recover skipped data. `#preview theorem_info <name>`, `#preview decl_info <name>` and `#preview script_info <ID>` inspect the current environment without recording anything. See [IDE support (Chinese)](docs/IDE-Support-zh.md).
+Info commands validate known fields and targets even in ordinary builds and IDE checking. When `pageBuild = false`, no Info updates, components or page requests are recorded; switching it on later does not recover skipped data. `#preview theorem_info <name>`, `#preview decl_info <name>` and `#preview script_info <ID>` inspect the current environment without recording anything.
 
 During page builds, they use typed models in `ProofScript`, typed field updates and the same export protocol:
 
@@ -914,7 +981,10 @@ dvisvgm --version
 
 ## Current Limitations
 
+- Definition components currently include native `#page def` / `#page abbrev` forwarding, compiled-body expression graph encoding, `.olean` persistence for components and `decl_info` requests, module export for local and imported definitions, PS4HTML rendering with Verso panels, anchors, isolated expression interactions, and `@def:` cross-page links.
+- `#page theorem` and `#page lemma` do not provide page semantics for declarations inside a `mutual` block yet. Use separate non-mutual declarations; mutual page declarations are outside the supported syntax boundary.
 - `script` permits only registered tactics with the `script_` prefix, plus named and anonymous branches; it does not support arbitrary Lean tactics.
+- Native `:= by` proofs use ordinary Lean tactic mode and cannot use ProofScript script tactics implicitly. Use `:= script` when recorded script steps are required.
 - `script_recorder <id> auto` supports a limited set of parser argument forms and reports unsupported ones at declaration time; use a handwritten `script_recorder` for those cases. V0 alone exports no parameters or goal snapshots.
 - `complete_induction` is currently a strong-induction template for natural numbers.
 - Literature lists display declarations with registered `theorem_info` metadata. Automatic references come from completed proofs; parameter and value recording do not add literature references.
@@ -930,11 +1000,10 @@ dvisvgm --version
 - [Chinese README](README-zh.md)
 - [ProofText syntax in Chinese](docs/ProofText-Syntax-zh.md)
 - [ProofText English syntax](docs/ProofText-Syntax.md)
-- [Recording API simplification plan in Chinese](docs/Recording-API-Simplification-Plan-zh.md)
-- [Recording module architecture](docs/Recording-Architecture-zh.md)
-- [Script binding refactor: phase 5 in Chinese](docs/Script-Binding-Phase5-zh.md)
 - [Recording proof JSON Schema](docs/schema/recording-proof.schema.json)
 - [Recording function JSON Schema](docs/schema/recording-function.schema.json)
+- [Definition component JSON Schema](docs/schema/definition-component.schema.json)
+- [Module export layout](docs/ProofScript-Export-Layout-zh.md)
 - Info model and snapshot schemas are generated in `.ProofScript/info/schema/`.
 
 ## PS4HTML Site Generator

@@ -1,0 +1,92 @@
+.definition-card {
+    --definition-ink: #1e293b;
+    --definition-muted: #64748b;
+    --definition-line: #cbd5e1;
+    margin: 20px 8px 28px;
+    color: var(--definition-ink);
+    scroll-margin-top: 24px;
+}
+
+.definition-card h2 {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0 0 14px;
+    font-size: 1.3rem;
+}
+
+.definition-form-label {
+    color: var(--definition-muted);
+    font-size: .72em;
+    font-weight: 600;
+    letter-spacing: .08em;
+    text-transform: uppercase;
+}
+
+.definition-flip .proof-flip-front {
+    display: flow-root;
+    padding: 8px 0;
+}
+
+.definition-head,
+.definition-body,
+.definition-type-value {
+    min-width: 0;
+    padding: 16px 18px;
+    border: 1px solid transparent;
+    border-radius: 12px;
+    background: transparent;
+    font-size: 1.05em;
+    overflow-x: auto;
+    transition: border-color .25s, box-shadow .25s, background-color .25s;
+}
+
+.definition-head:hover,
+.definition-body:hover,
+.definition-type:hover {
+    border-color: var(--definition-line);
+    box-shadow: 0 0 2px rgba(0, 0, 0, .12);
+    background: rgba(255, 255, 255, .5);
+}
+
+.definition-head {
+    border-left: 4px solid #2563eb;
+}
+
+.definition-body-label {
+    margin: 18px 18px 4px;
+    color: var(--definition-muted);
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: .12em;
+    text-transform: uppercase;
+}
+
+.definition-card[data-language="zh"] .definition-body-label {
+    letter-spacing: .08em;
+}
+
+.definition-type {
+    margin: 14px 18px 0;
+    border: 1px solid transparent;
+    border-radius: 10px;
+    color: var(--definition-muted);
+}
+
+.definition-type summary {
+    padding: 8px 10px;
+    cursor: pointer;
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.definition-type-value {
+    margin: 0 6px 6px;
+    padding: 10px 12px;
+    color: var(--definition-ink);
+    font-size: .95em;
+}
+
+.definition-card .proof-flip-back {
+    border-color: transparent;
+}

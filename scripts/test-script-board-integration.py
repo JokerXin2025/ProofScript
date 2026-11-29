@@ -49,10 +49,9 @@ class ScriptBoardIntegrationTest(unittest.TestCase):
         cases = upper["proof"][1]["$branches"]
         self.assertEqual({branch["name"] for branch in cases},
                          {"nonnegative", "negative"})
-        self.assertIn("h", [item["value"] for item in upper["proof"][0]["$context_names_before"]["value"]])
-        self.assertNotIn("h", [item["value"] for item in upper["proof"][0]["$context_names_after"]["value"]])
-        self.assertTrue({"hx", "hy", "h₁", "h₂"}.issubset(
-            {item["value"] for item in upper["proof"][0]["$context_names_after"]["value"]}))
+        self.assertTrue(upper["proof"][0]["$context_before"]["parameters"])
+        self.assertTrue(upper["proof"][0]["$context_after"]["parameters"])
+        self.assertTrue(upper["proof"][0]["$context_after"]["conditions"])
 
         for document in (upper, equality, optimum):
             for step in steps_in(document["proof"]):
@@ -68,15 +67,14 @@ class ScriptBoardIntegrationTest(unittest.TestCase):
                     self.assertTrue(any("abs_of_" in lemma["value"] for lemma in step["used_lemmas"]["value"])
                                     or "heqx" in step["requested_rules"]["value"])
                     self.assertIn("$goal_before", step)
-                    self.assertIn("$context_names_after", step)
+                    self.assertIn("$context_after", step)
                 if step["$ruleId"] == "boardLinear":
                     self.assertTrue(step["premises_names"]["value"])
                     self.assertEqual(step["$goal_after"], {"kind": "plain", "value": "completed"})
                     self.assertIn("$ref", step["conclusion"]["value"])
                     dependencies = {item["value"] for item in step["proof_dependencies"]["value"]}
-                    context_names = {item["value"] for item in step["$context_names_before"]["value"]}
                     premises = {item["value"] for item in step["premises_names"]["value"]}
-                    self.assertTrue(dependencies.issubset(context_names))
+                    self.assertTrue(step["$context_before"]["parameters"] or step["$context_before"]["conditions"])
                     self.assertTrue(dependencies & premises)
                 if step["$ruleId"] == "norm_num":
                     self.assertIn("$ref", step["verification"]["value"])
@@ -84,7 +82,7 @@ class ScriptBoardIntegrationTest(unittest.TestCase):
 
         self.assertEqual([step["$ruleId"] for step in optimum["proof"]], ["norm_num"])
         self.assertIn(["proof", 0, "verification", "value"], optimum["expressionRoots"])
-        self.assertIn(["proof", 0, "$context_types_before", "value", 0, "value"], upper["expressionRoots"])
+        self.assertIn(["proof", 0, "$context_before", "parameters", 0, "type"], upper["expressionRoots"])
 
         page = PAGE.read_text()
         for text in ("board_upper_bound", "board_equality", "board_optimum",

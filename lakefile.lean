@@ -30,8 +30,9 @@ lean_lib Test where
     `Test.PageTheoremExpressionGallery,
     `Test.PageTheoremExpressionInteractions,
     `Test.PageTheoremExpressionBoundaries,
+    `Test.PageStrategyGallery,
+    `Test.PageDefinitionGallery,
     `Test.PageBetaReduction,
-    `Test.PageScriptBoard,
     `Test.TransientProofDependencies,
   ]
 

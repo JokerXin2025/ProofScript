@@ -5,6 +5,7 @@
 -/
 
 import Lean
+import ProofScript.Core.RecordedValue
 
 namespace ProofScript
 
@@ -17,9 +18,33 @@ structure RecordedTheoremParameter where
   typeExpr : Expr
   isInstance : Bool
 
+structure RecordedTheoremContext where
+  parameters : Array RecordedTheoremParameter
+  conditions : Array Expr
+  deriving Inhabited
+
 structure RecordedTheoremStatement where
   parameters : Array RecordedTheoremParameter
   conditions : Array Expr
   conclusion : Expr
+
+mutual
+
+/-- A proof step owns its fields and its child strategy proofs. -/
+structure RecordedProofStep where
+  ruleId : Name
+  fields : List (String × RecordedValue) := []
+  contextBefore : Option RecordedTheoremContext := none
+  contextAfter : Option RecordedTheoremContext := none
+  branches : Array RecordedProofBranch := #[]
+deriving Inhabited
+
+/-- A strategy branch owns a named sequence of child proof steps. -/
+structure RecordedProofBranch where
+  name : String
+  proof : Array RecordedProofStep
+deriving Inhabited
+
+end
 
 end ProofScript

@@ -22,22 +22,22 @@ decl_info HMul.hMul { names := [{ lang := zh, value := "乘法" }] }
 decl_info HSub.hSub { names := [{ lang := zh, value := "减法" }] }
 decl_info HPow.hPow { names := [{ lang := zh, value := "乘方" }] }
 
-decl_info Nat { names := [{ value := "ℕ" }], templates := [
+decl_info Nat { names := [{ lang := en, value := "ℕ" }], templates := [
   { label := "formula", content := template%:100 ${ "\\mathbb{N}" }$ },
   { label := "number-set", lang := zh, content := template%:100 ${ "\\mathbb{N}" }$ },
   { label := "number-set", lang := en, content := template%:100 ${ "\\mathbb{N}" }$ }
 ] }
-decl_info Int { names := [{ value := "ℤ" }], templates := [
+decl_info Int { names := [{ lang := en, value := "ℤ" }], templates := [
   { label := "formula", content := template%:100 ${ "\\mathbb{Z}" }$ },
   { label := "number-set", lang := zh, content := template%:100 ${ "\\mathbb{Z}" }$ },
   { label := "number-set", lang := en, content := template%:100 ${ "\\mathbb{Z}" }$ }
 ] }
-decl_info Real { names := [{ value := "ℝ" }], templates := [
+decl_info Real { names := [{ lang := en, value := "ℝ" }], templates := [
   { label := "formula", content := template%:100 ${ "\\mathbb{R}" }$ },
   { label := "number-set", lang := zh, content := template%:100 ${ "\\mathbb{R}" }$ },
   { label := "number-set", lang := en, content := template%:100 ${ "\\mathbb{R}" }$ }
 ] }
-decl_info Real.pi { names := [{ value := "π" }], templates := [
+decl_info Real.pi { names := [{ lang := en, value := "π" }], templates := [
   { label := "formula", content := template%:100 ${ "\\pi" }$ },
   { label := "name", lang := zh, content := template%:100 ${ "\\pi" }$ },
   { label := "name", lang := en, content := template%:100 ${ "\\pi" }$ }
@@ -79,12 +79,12 @@ decl_info Membership.mem { names := [{ lang := zh, value := "属于" }], default
   { label := "membership", lang := zh, content := template%:50 ${ arg(1) "\\in " arg(0) }$ },
   { label := "membership", lang := en, content := template%:50 ${ arg(1) "\\in " arg(0) }$ }
 ] }
-decl_info Complex { names := [{ value := "ℂ" }], default_template := "formula", templates := [
+decl_info Complex { names := [{ lang := en, value := "ℂ" }], default_template := "formula", templates := [
   { label := "formula", content := template%:100 ${ "\\mathbb{C}" }$ },
   { label := "number-set", lang := zh, content := template%:100 ${ "\\mathbb{C}" }$ },
   { label := "number-set", lang := en, content := template%:100 ${ "\\mathbb{C}" }$ }
 ] }
-decl_info Complex.I { names := [{ value := "i" }], default_template := "formula", templates := [
+decl_info Complex.I { names := [{ lang := en, value := "i" }], default_template := "formula", templates := [
   { label := "formula", content := template%:100 ${ "\\mathrm{i}" }$ },
   { label := "imaginary", lang := zh, content := template%:100 ${ "\\mathrm{i}" }$ },
   { label := "imaginary", lang := en, content := template%:100 ${ "\\mathrm{i}" }$ }
@@ -196,7 +196,7 @@ decl_info Set.inter { names := [{ lang := zh, value := "交集" }], templates :=
 ] }
 
 -- Number systems and instance-independent zero/one notation.
-decl_info Rat { names := [{ value := "ℚ" }], templates := [
+decl_info Rat { names := [{ lang := en, value := "ℚ" }], templates := [
   { label := "formula", content := template%:100 ${ "\\mathbb{Q}" }$ },
   { label := "number-set", lang := zh, content := template%:100 ${ "\\mathbb{Q}" }$ },
   { label := "number-set", lang := en, content := template%:100 ${ "\\mathbb{Q}" }$ }

@@ -16,7 +16,7 @@ from Lean2TeX.macros import MacroRegistry, macro_from_data
 from Lean2TeX.model import RenderTarget
 
 def argument(index, mode="formula"):
-    return {"kind": "argument", "index": index, "mode": mode, "max_precedence": False}
+    return {"kind": "argument", "index": index, "mode": mode, "max_precedence": False, "precedence": None}
 
 
 def template(*parts, indices=(), label="formula", lang=None, mode="formula", precedence=60,

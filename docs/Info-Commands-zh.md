@@ -74,9 +74,9 @@ theorem_info add_comm_example {
 }
 ```
 
-- `names`：每种语言最多一个名称；可省略 `lang`，表示与语言无关的名称。`value` 不能为空。
-- `tags`：同一语言可有多个甚至重复标签；目前只保存和导出，不在界面显示。
-- 找不到当前语言的名称时，依次尝试无语言名称、英文名称和 Lean 名称。原生定理/引理的 Lean 回退名称只显示末尾分量。
+- `names`：每种内置语言最多一个名称；必须显式写出语言。`value` 不能为空。
+- `tags`：同一语言可有多个甚至重复标签；语言也必须显式写出。目前只保存和导出，不在界面显示。
+- 找不到当前语言的名称时，依次尝试英文名称和 Lean 名称。原生定理/引理的 Lean 回退名称只显示末尾分量。
 
 字段块必须保留，`theorem_info add_comm_example {}` 也是合法写法。它只能用于原生 theorem，内部会设置 `kind := «theorem»`；因此不要在同一字段块再写 `kind`。它也接受下面介绍的 `decl_info` 字段，但原生定理不会使用普通声明的表达式模板。Info 不能改变定理所属模块或项目。
 
@@ -134,7 +134,7 @@ script_info snapshotRule {
 
 第二项是录制对象的完整字面键名，`"foo.bar"` 不表示嵌套路径。字段顺序就是展示顺序，允许重复展示名或重复引用同一字段；字段缺失显示“未记录”，录制值为字符串 `"completed"` 只在目标状态字段表示完成；其他 `plain` JSON（如 `null`）按 JSON 代码展示。`board := []` 清空并隐藏下方区域。手写录制器可用 `record_param "evidence" h`、`record_value "label" "captured"` 等记录对应值。
 
-仪表盘左右侧的上下文分别取 `$context_names_before` / `$context_types_before` 和 `$context_names_after` / `$context_types_after` 两组等长字段，目标取 `$goal_before` / `$goal_after`。自动录制器会在录制目标前后同步录制上下文；手写录制器仍使用 `record_context "$context_before"` 或 `record_context "$context_after"`（也可加 `(goal := `标签)`），写入时会自动拆为名称和类型两列。未记录上下文时不显示该侧上下文；空上下文是两列空数组。目标缺失显示“未记录”，目标值为 `"completed"` 才显示“✓目标已完成”。当前只有普通 script 的自动模板步骤支持仪表盘；`unknown`、`calc`、`infer`、`introducer` 等特殊步骤暂不支持，即使在相应配置上写了 `board` 也不会显示。
+仪表盘左右侧的上下文分别取 `$context_before` / `$context_after`，每个字段都是与定理表述相同形状的对象：`parameters` 保存变量、类型和 `instance` 标记，`conditions` 保存命题条件。参数通过统一的 `parameter_template` 渲染；条件只显示表达式，不显示 Lean 局部变量名。目标取 `$goal_before` / `$goal_after`。自动录制器会在录制目标前后同步录制上下文；手写录制器仍使用 `record_context "$context_before"` 或 `record_context "$context_after"`（也可加 `(goal := `标签)`）。未记录上下文时不显示该侧上下文；空上下文是两个空数组。目标缺失显示“未记录”，目标值为 `"completed"` 才显示“✓目标已完成”。当前只有普通 script 的自动模板步骤支持仪表盘；`unknown`、`calc`、`infer`、`introducer` 等特殊步骤暂不支持，即使在相应配置上写了 `board` 也不会显示。
 
 ### 分支策略模板（进阶）
 
@@ -212,20 +212,21 @@ decl_info interval {
 
 `template% { ... }` 是文本模板，`template% ${ ... }$` 是公式模板；示例中的 `arg(0)`、`arg(1)` 插入第一个和第二个**显式参数**。字符串片段原样输出，字符串外的空格和换行只为排版源码。文本模板内部用 `$ ... $` 暂时切换到公式模式，公式模板内也可反向切换；切换片段必须成对且非空，不能嵌套。目前字符串片段不接受美元符号。完整内容必须使用 `template%` 专属字面量，不能使用旧式字符串模板。
 
-每项模板都需要非空、可打印 ASCII 的 `label` 和非空 `content`；`lang` 可不写（表示语言无关），同一 `(label, lang)` 不能重复。`formula` 是普通 label，不是强制字段。`template%:70` 设置优先级（0–100，省略时为 60）；`template%:70 raw ${ ... }$` 将编号方式改为包含隐式、严格隐式和实例参数的**所有原始参数**。模板对象中不再填写 `precedence`、`auto_arity` 或旧的 `isolated_args`。
+每项模板都需要非空、可打印 ASCII 的 `label` 和非空 `content`；`lang` 可不写（表示语言无关），同一 `(label, lang)` 不能重复。`formula` 是普通 label，不是强制字段。`template%:70` 设置优先级（范围与 Lean parser 相同，为 0 到 `Lean.Parser.maxPrec`，当前最大值 1024，省略时为 60）；`template%:70 raw ${ ... }$` 将编号方式改为包含隐式、严格隐式和实例参数的**所有原始参数**。模板对象中不再填写 `precedence`、`auto_arity` 或旧的 `isolated_args`。
 
 | 片段 | 用途 |
 | --- | --- |
 | `arg(0)`、`arg(1)` | 插入本模板编号方式下的参数，可跳过或重复，不能越界 |
 | `binder(0, 1)` | 取参数 0 的第一层 lambda 绑定变量（层号从 1 开始） |
 | `body(0, 0)`、`body(0, 2)` | 取参数 0 的完整表达式，或去除前两层 lambda 后的正文（深度从 0 开始） |
-| `arg!(0)`、`binder!(0, 1)`、`body!(0, 1)` | 本次插入由模板自行处理括号，仍保留文本/公式模式转换 |
+| `arg!(0)`、`body!(0, 1)` | 本次插入由模板自行处理括号，仍保留文本/公式模式转换；`binder` 始终不添加括号 |
+| `arg:70(0)`、`body:70(0, 1)` | 为单个插入位置指定父环境优先级；不能与 `!` 同时使用 |
 
 `binder` / `body` 还决定模板所要求的最少连续 lambda 层数；条件不符时尝试其他模板。字符串中的 `#0`、`@0` 不代表参数。模板选择顺序是“用户选择的 label → `default_template` → 其余 label → 普通展示”；每个 label 依次试当前语言、无语言、英语，并检查对应版本的参数结构。原生 theorem/lemma 不使用这些模板。
 
 只有声明**完整应用**、参数数目与原生声明相符并且模板可用时，普通常量才会使用模板；缺参、多参会回退普通应用并保留全部参数。参数个数只数声明类型最外层连续绑定，不展开返回类型的别名；零参数常量可以使用零参数模板。裸函数和回退应用的头部也会按当前语言选择 `names`。
 
-优先级决定嵌套表达式是否加括号：原子表达式常取 100，函数调用常取 90；同级仅同一原始常量、同一实际模板的 `$infixl` 或 `$infixr` 可按对应结合性省略括号，`$infix` 等仍保留括号。跨文本/公式也比较优先级。无需另写 `associativity` 字段。
+优先级决定嵌套表达式是否加括号，并与 Lean parser 使用同一数值标尺；已有的 20、50、65、70、90、100 等数值保持不变。同级仅同一原始常量、同一实际模板的 `$infixl` 或 `$infixr` 可按对应结合性省略括号，`$infix` 等仍保留括号。跨文本/公式也比较优先级。无需另写 `associativity` 字段。
 
 ### wrapper、alias、变量和 calc
 
@@ -260,7 +261,7 @@ decl_info Nat {
 
 | `decl_info` 字段 | 默认值 / 说明 |
 | --- | --- |
-| `names` | `[]`；每种语言（含无语言）最多一个非空名称 |
+| `names` | `[]`；每种内置语言最多一个非空名称 |
 | `tags` | `[]`；允许同语言多个标签，目前不显示 UI |
 | `kind` | `concept`；还可为 `relation`、`operator`、`wrapper`、`«alias»`、`«theorem»`（最后一种仅适用于原生 theorem） |
 | `var_name` | `""`；匿名变量前缀 |

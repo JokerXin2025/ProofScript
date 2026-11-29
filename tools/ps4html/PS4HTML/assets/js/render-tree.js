@@ -4,6 +4,7 @@
         zh: "${body}对一切 $${binder}\\in ${type}$ 成立",
         en: "${body} holds for every $${binder}\\in ${type}$",
     };
+    const maxPrecedence = 1024;
     const visible = node => {
         while ((node.kind === "wrapper" || node.kind === "expression") && node.children.length) node = node.children[0];
         return node;
@@ -51,7 +52,7 @@
             const index = new Map();
             for (const template of catalog.templates) {
                 if (!Array.isArray(template.instructions) || !Array.isArray(template.argumentIndices)
-                        || !Number.isInteger(template.precedence) || template.precedence < 0 || template.precedence > 100
+                        || !Number.isInteger(template.precedence) || template.precedence < 0 || template.precedence > maxPrecedence
                           || !["text", "formula"].includes(template.mode)) throw Error("invalid frozen template");
                 templateRequirements.set(template, binderRequirements(template.instructions));
                 const key = JSON.stringify([template.label, template.lang]);
@@ -123,7 +124,7 @@
         const mixedRoot = rootNode.metadata.mixedRoot && parentMode === "text";
         const checkLength = size => { if (size > 1048576) throw Error("render output limit exceeded"); };
         const visit = () => { if (++visits > 32768) throw Error("render work limit exceeded"); };
-        const result = (tex, mode = "formula", fixity = "atom", precedence = 100, associativity = "none", identity = null) => {
+        const result = (tex, mode = "formula", fixity = "atom", precedence = maxPrecedence, associativity = "none", identity = null) => {
             length += tex.length;
             if (length > 8388608) throw Error("render work limit exceeded");
             checkLength(tex.length);
@@ -152,8 +153,8 @@
                 : node.kind === "metavariable" ? "metavariable"
                 : ["lambda", "let", "application"].includes(node.kind) ? node.kind : null;
             const builtinCatalog = builtinName && catalog[builtinKey(builtinName)];
-            const requestedStyle = selections[builtinKey(builtinName)]
-                ?? (node === rootNode ? node.metadata.requestedTemplate : null);
+            const requestedStyle = (node === rootNode ? node.metadata.requestedTemplate : null)
+                ?? selections[builtinKey(builtinName)];
             const builtinStyle = builtinCatalog && builtinCatalog.templates.some(template =>
                 template.label === requestedStyle && template.available !== false)
                 ? requestedStyle : builtinCatalog?.default;
@@ -165,8 +166,9 @@
                 const name = names[category]?.[original] || original;
                 output = result(`\\operatorname{${escapeText(name)}}`);
             } else if (macro) {
-                const template = selectTemplate(macro, selections[key]
-                    ?? (node === rootNode ? node.metadata.requestedTemplate : null), node, language);
+                const template = selectTemplate(macro,
+                    (node === rootNode ? node.metadata.requestedTemplate : null) ?? selections[key],
+                    node, language);
                 if (!template) {
                     const original = node.metadata.leanName || node.name;
                     const head = result(`\\operatorname{${escapeText(names.decl?.[original] || original)}}`);
@@ -194,7 +196,11 @@
                                 instruction.mode, mode);
                         }
                         else if (["argument", "binder", "body"].includes(instruction.kind)) {
-                            if (instruction.mode !== mode || typeof instruction.max_precedence !== "boolean")
+                            if (instruction.mode !== mode ||
+                                (instruction.kind !== "binder" && typeof instruction.max_precedence !== "boolean") ||
+                                (instruction.kind !== "binder" && instruction.precedence !== null &&
+                                 (!Number.isInteger(instruction.precedence) || instruction.precedence < 0 || instruction.precedence > maxPrecedence)) ||
+                                (instruction.kind === "binder" && ("max_precedence" in instruction || "precedence" in instruction)))
                                 throw Error("invalid insertion mode or precedence flag");
                             let child = node.children[template.argumentIndices[instruction.index]];
                             if (!child) throw Error("missing native argument");
@@ -210,9 +216,11 @@
                             // HTML atoms are split out at the page boundary;
                             // no TeX group may cross the atom's boundary.
                             value = child.metadata.htmlEligible && parentMode === "text" ? rendered.tex
+                                : instruction.kind === "binder" ? switchMode(rendered.tex, rendered.mode, instruction.mode)
                                 : instruction.max_precedence
                                     ? switchMode(rendered.tex, rendered.mode, instruction.mode)
-                                    : childTex(rendered, {...layout, mode: instruction.mode}, position);
+                                    : childTex(rendered, {...layout, mode: instruction.mode,
+                                        precedence: instruction.precedence === null ? layout.precedence : instruction.precedence}, position);
                             position++;
                         } else throw Error("invalid frozen instruction");
                         size += value.length;

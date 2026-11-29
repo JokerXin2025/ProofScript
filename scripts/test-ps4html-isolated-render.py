@@ -53,6 +53,11 @@ class IsolatedRenderTests(unittest.TestCase):
             self.assertIn("First Title", home.read_text())
             self.assertIn('data-default-language="zh"', page.read_text())
             self.assertIn('data-project-url="https://example.org/notes/Test/"', page.read_text())
+            self.assertIn('data-declaration-search-enabled="false"', page.read_text())
+            self.assertNotIn('data-declaration-search-enabled="true"', page.read_text())
+            self.assertIn('data-declaration-search-open', page.read_text())
+            self.assertIn('disabled', page.read_text())
+            self.assertFalse((site / "Test/.ProofScript/info/Test.json").exists())
             config.write_text('[site]\ntitle = "Updated Title"\n', encoding="utf-8")
             with patch.dict(os.environ, {"PROOF_SCRIPT_VERSO_RENDERER": str(ROOT / ".lake/build/bin/proofscriptVersoRender")}), \
                     patch("PS4HTML.module_protocol.find_project_root", return_value=workspace):

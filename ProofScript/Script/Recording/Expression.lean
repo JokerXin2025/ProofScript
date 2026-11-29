@@ -1,5 +1,5 @@
 import ProofScript.Script.Expression
-import ProofScript.Script.Recording.Data
+import ProofScript.Script.Recording.Value
 
 namespace ProofScript
 
@@ -12,7 +12,7 @@ def recordExpression (expr : Expr) : TacticM RecordedValue :=
 namespace ValueRecorder
 
 scoped instance : RecordValue Expr where
-  record expr _ := recordExpression expr
+  record expr := recordExpression expr
 
 end ValueRecorder
 

@@ -46,6 +46,8 @@ class InlineTextRenderer:
             return content
         if tag == "math":
             return f'${html.escape(str(value.get("latex", "")))}$'
+        if tag == "elab":
+            return self._unsupported("elab")
         if tag == "link":
             return self._link(value)
         if tag == "reference":

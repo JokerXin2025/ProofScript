@@ -224,6 +224,27 @@ theorem example : True := by
 正文会原样保留，不作为行内 ProofText 解析。结束围栏采用前缀匹配：只要一行以三个反引号
 开头，即使后面还有字符，也会结束代码块。目前不支持嵌套围栏；缺少结束围栏会报错。
 
+将语言标记写为 `elab` 时，围栏内容会作为 Lean term 在当前环境中 elaboration，
+并由 PS4HTML 的表达式渲染器显示：
+
+````text
+```elab
+fun x : Nat => x + 1
+```
+````
+
+`elab` 围栏也可以在语言标记后指定 `template` 和 `expected`。两者的值都必须是字符串；
+`expected` 是 term 的期望类型，`template` 固定该表达式使用的模板，不参与页面的全局模板
+切换：
+
+````text
+```elab (expected := "Nat → Nat", template := "$infix")
+fun x : Nat => x + 1
+```
+````
+
+未指定 `template` 时，表达式会跟随页面的全局模板设置。
+
 ## 5. 行内语法
 
 行内结构从左向右识别，不要求单词边界或周围空白，因此 `x^2^` 等结构可以直接出现在
@@ -297,7 +318,26 @@ ProofText 转义只在行内解析时生效。在行内代码、行内公式、�
 之后第一个 `$` 会结束该范围。正文原样保留，不会处理 ProofText 标记或转义。缺少结束
 `$` 会报错。
 
-### 5.5 链接
+### 5.5 行内 Lean elaboration
+
+行内 Lean term 使用 `@elab(...){...}`。选项部分可以省略；term 使用花括号包围，支持
+嵌套花括号、字符串、字符、行注释和块注释：
+
+```text
+结果是 @elab{Nat.succ 0}。
+函数为 @elab(expected := "Nat → Nat"){fun x : Nat => x + 1}。
+```
+
+行内形式同样支持 `template` 和 `expected`：
+
+```text
+@elab(template := "$infix", expected := "Nat"){Nat.add 1 2}
+```
+
+`template` 指定时不参与全局模板切换；省略时自动跟随全局设置。elab term 直接在当前
+Lean 环境中 elaboration，不额外创建局部上下文。
+
+### 5.6 链接
 
 链接使用以下形式：
 
@@ -312,7 +352,7 @@ ProofText 转义只在行内解析时生效。在行内代码、行内公式、�
 进行平衡匹配，URL 内也不会处理 ProofText 转义。如果 `[` 后没有 `](`，它仍是普通文本；
 但已经识别出的链接开始标记如果缺少结束 `)`，则会报错。
 
-### 5.6 标签
+### 5.7 标签
 
 标题组件与图片引用使用以下形式的标签：
 
@@ -332,23 +372,25 @@ ProofText 转义只在行内解析时生效。在行内代码、行内公式、�
 
 ### 5.7 引用
 
-ProofText 有三种引用形式：
+ProofText 有四种引用形式：
 
 | 语法 | 目标种类 |
 | --- | --- |
 | `@<label>` | 独立标题组件 |
 | `@thm:Lean.DeclarationName` | 定理（完整限定的 Lean 声明名） |
+| `@def:Lean.DeclarationName` | 定义或缩写定义（完整限定的 Lean 声明名） |
 | `@fig:label` | 图形或 TikZ 组件 |
 
 例如：
 
 ```text
 参见 @<introduction> 和 @thm:Paper.Main.mainResult。
+参见 @def:Paper.Main.addOne。
 参见 @fig:overview-diagram。
 ```
 
 标题引用具有结束符 `>`，目标是 `#page title` 组件的 `(label := "...")`；支持向前引用和
-跨页面引用。图片引用读取字母、数字、连字符和下划线；定理引用还支持点号，
+跨页面引用。图片引用读取字母、数字、连字符和下划线；定理和定义引用还支持点号，
 以便使用完整限定的 Lean 声明名。末尾的点号作为标点保留，例如 `@thm:Paper.Main.result.`
 引用的是 `Paper.Main.result`。
 
@@ -383,11 +425,12 @@ ProofText 有三种引用形式：
 8. 上标 `^...^`。
 9. 下标 `~...~`。
 10. 行内代码 `` `...` ``。
-11. 行内公式 `$...$`。
-12. 链接 `[...](...)`。
-13. 标题引用 `@<...>`。
-14. 定理或图形引用。
-15. 普通文本。
+11. `@elab(...){...}`。
+12. 行内公式 `$...$`。
+13. 链接 `[...](...)`。
+14. 标题引用 `@<...>`。
+15. 定理或图形引用。
+16. 普通文本。
 
 这是操作层面的优先级，而非平衡分隔符的优先级。解析器会先定位结束分隔符，之后才递归
 解析其中的正文。
@@ -405,7 +448,8 @@ ProofText 有三种引用形式：
 | 已识别的链接缺少 `)` | `unclosed ProofText link` |
 | 标题引用缺少 `>` | `unclosed heading reference` |
 | 标题引用标签错误 | `invalid heading label '...'` |
-| `@thm:` 或 `@fig:` 后标签错误 | `invalid reference after '...'` |
+| `@thm:`、`@def:` 或 `@fig:` 后标签错误 | `invalid reference after '...'` |
+| `@elab` 选项或内容错误 | `@elab expects ...` 或对应的选项诊断 |
 | 围栏代码块未闭合 | `unclosed code block` |
 | 展示公式未闭合 | `unclosed display math` |
 
@@ -455,5 +499,6 @@ ProofText 有三种引用形式：
 | 链接 | `[标签](url)` |
 | 标题引用 | `@<label>` |
 | 定理引用 | `@thm:Lean.DeclarationName` |
+| 定义引用 | `@def:Lean.DeclarationName` |
 | 图形引用 | `@fig:label` |
 | 转义 | `\字符` |

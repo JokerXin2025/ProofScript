@@ -13,18 +13,21 @@ script_recorder «decide» => do
     record_goal "$goal_before"
     record_context "$context_before"
     record_value "config" (captureConfig config)
-  execute
-  record_goal "$goal_after"
-  record_context "$context_after"
+  execute init
+  with_rollback do
+    record_goal "$goal_after"
+    record_context "$context_after"
 
 script_info «decide» {
   templates := [{
     lang := zh, tag := "判定",
-    content := ""
+    content := "通过实例合成可证明此结论"
   }, {
     lang := en, tag := "decide",
-    content := ""
-  }]
+    content := "This can be proved by instance synthesis"
+  }], board := [
+    ("配置", "config")
+  ]
 }
 
 script_macro «nativeDecide»
@@ -36,5 +39,6 @@ script_recorder «nativeDecide» => do
     record_context "$context_before"
     record_value "config" (captureConfig config)
   execute
-  record_goal "$goal_after"
-  record_context "$context_after"
+  with_rollback do
+    record_goal "$goal_after"
+    record_context "$context_after"

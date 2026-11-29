@@ -15,8 +15,9 @@ script_recorder «betaReduce» => do
     record_context "$context_before"
     record_value "locations" (← captureLocation (loc.map (·.raw)))
   execute
-  record_goal "$goal_after"
-  record_context "$context_after"
+  with_rollback do
+    record_goal "$goal_after"
+    record_context "$context_after"
 
 script_info «betaReduce» {
   templates := [{

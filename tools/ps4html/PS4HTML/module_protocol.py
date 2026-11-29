@@ -19,7 +19,34 @@ from PS4HTML.large_json import loads as load_json
 from PS4HTML.project import PS4HTMLError, find_project_root
 from PS4HTML.recording import BRANCHES_FIELD, RULE_ID_FIELD, proof_steps
 from PS4HTML.render_rules import validate_record, validate_rules
-from PS4HTML.schema import validate_document
+from PS4HTML.schema import validate_definition, validate_document
+
+
+_DECLARATION_KINDS = frozenset({
+    "axiom", "definition", "theorem", "opaque", "quotient",
+    "inductive", "constructor", "recursor",
+})
+_FACT_FIELDS = frozenset({"declarationKind", "declarationType"})
+_MAX_DECLARATION_TYPE_LENGTH = 4096
+
+
+def _validate_declaration_facts(record, identity, *, source):
+    """Validate optional native facts without mixing them into configuration values."""
+    if "facts" not in record:
+        return None
+    facts = record["facts"]
+    if identity["kind"] != "decl":
+        raise PS4HTMLError(f"Invalid declaration facts in {source}")
+    if not isinstance(facts, dict) or set(facts) - _FACT_FIELDS:
+        raise PS4HTMLError(f"Invalid declaration facts in {source}")
+    if facts.get("declarationKind") not in _DECLARATION_KINDS:
+        raise PS4HTMLError(f"Invalid declaration facts in {source}")
+    if "declarationType" in facts and (
+            not isinstance(facts["declarationType"], str) or
+            len(facts["declarationType"]) > _MAX_DECLARATION_TYPE_LENGTH):
+        raise PS4HTMLError(f"Invalid declaration facts in {source}")
+    return facts
+
 
 def _diagnostic_summary(diagnostics):
     by_code, missing = {}, {}
@@ -214,7 +241,11 @@ class ModuleBundle:
         self.infos = {}
         self.pages = {}
         self.theorems = {}
+        self.definitions = {}
         self._proof_rules = {}
+        self.library_infos = None
+        self.library_declaration_facts = None
+        self.library_info_path = None
         selected_proofs = set()
         for module, completion in modules.items():
             paths = {item["path"] for item in completion["files"]}
@@ -248,12 +279,59 @@ class ModuleBundle:
                         validate_names(record["value"], name_text(identity["target"]))
                     except ValueError as error:
                         raise PS4HTMLError(str(error)) from error
+                _validate_declaration_facts(record, identity, source=info_paths[0])
                 records[key] = record["value"]
             contracts = {item["id"]: item["value"] for item in info["contracts"]}
             self.infos[module] = records
             self.pages[module] = page_paths[0]
             for component in page["components"]:
                 data = component.get("data", {}) if isinstance(component, dict) else {}
+                if "definition" in data:
+                    value = data["definition"].get("value")
+                    if not isinstance(value, dict):
+                        raise PS4HTMLError(f"Invalid definition component: {page_paths[0]}")
+                    try:
+                        resolver = validate_definition(value)
+                        declaration = printed_name_key(value["declaration"])
+                    except (ValueError, PS4HTMLError) as error:
+                        raise PS4HTMLError(f"Invalid definition component: {page_paths[0]}: {error}") from error
+                    if value["projectId"] != self.project_id:
+                        raise PS4HTMLError(f"Invalid definition project: {page_paths[0]}")
+                    if ("decl", declaration) not in records:
+                        raise PS4HTMLError(f"Definition Info is missing: {value['declaration']}")
+                    semantic = value["semanticCode"]["$resource"]
+                    semantic_path = semantic["path"].removeprefix(".ProofScript/")
+                    if semantic_path not in paths or not semantic_path.startswith("resources/"):
+                        raise PS4HTMLError(f"Definition Verso resource missing from module inventory: {page_paths[0]}")
+                    semantic_file = _relative(self.root, semantic_path)
+                    semantic_text = semantic_file.read_text(encoding="utf-8")
+                    semantic_hash = hashlib.sha256(json.dumps(
+                        semantic_text, ensure_ascii=False, separators=(",", ":")
+                    ).encode("utf-8")).hexdigest()
+                    source_hash = hashlib.sha256(json.dumps(
+                        value["code"], ensure_ascii=False, separators=(",", ":")
+                    ).encode("utf-8")).hexdigest()
+                    envelope = load_json(semantic_text)
+                    try:
+                        semantic_declaration = printed_name_key(envelope["declaration"])
+                    except (KeyError, TypeError, ValueError):
+                        semantic_declaration = None
+                    if (semantic_hash != semantic["hash"] or
+                            not isinstance(envelope, dict) or
+                            set(envelope) != {"format", "sourceHash", "declaration", "producer", "highlighted"} or
+                            envelope["format"] != "proofscript.verso.highlighted.v1" or
+                            envelope["producer"] != "verso-v4.32.0/subverso-0076a9e8" or
+                            envelope["sourceHash"] != source_hash or
+                            semantic_declaration != declaration or
+                            not isinstance(envelope["highlighted"], str)):
+                        raise PS4HTMLError(f"Definition Verso declaration/resource mismatch: {page_paths[0]}")
+                    key = (self.project_id, declaration)
+                    if key in self.definitions:
+                        raise PS4HTMLError(f"Duplicate definition: {value['declaration']}")
+                    self.definitions[key] = {
+                        "declaration": declaration, "module": module,
+                        "path": page_paths[0], "resolver": resolver,
+                    }
                 for tag in ("theorem", "lemma"):
                     if tag in data:
                         value = data[tag]["value"]
@@ -322,6 +400,38 @@ class ModuleBundle:
                 if owner is None or semantic_declaration != owner.declaration:
                     raise PS4HTMLError(f"Verso declaration identity mismatch: {relative}")
                 self._proof_rules[relative] = self._rules(module, document, contracts, records, resolver)
+        if target["kind"] == "library":
+            library_path = target.get("info", {}).get("path")
+            if not isinstance(library_path, str):
+                raise PS4HTMLError("Invalid library Info snapshot path")
+            library_info = _read(root, library_path)
+            if (library_info.get("library") !=
+                    {"package": target["package"], "library": target["library"]} or
+                    not isinstance(library_info.get("records"), list)):
+                raise PS4HTMLError("Invalid library Info snapshot")
+            records = {}
+            declaration_facts = {}
+            for record in library_info["records"]:
+                identity = record.get("identity", {})
+                if (identity.get("kind") not in ("decl", "script") or
+                        not isinstance(identity.get("target"), list) or not identity["target"]):
+                    raise PS4HTMLError("Unsupported frozen library Info identity")
+                key = (identity["kind"], name_key(identity["target"]))
+                if key in records:
+                    raise PS4HTMLError(f"Duplicate frozen library Info: {key}")
+                if identity["kind"] == "decl":
+                    from Lean2TeX.names import validate_names
+                    try:
+                        validate_names(record["value"], name_text(identity["target"]))
+                    except ValueError as error:
+                        raise PS4HTMLError(str(error)) from error
+                facts = _validate_declaration_facts(record, identity, source=library_path)
+                records[key] = record["value"]
+                if facts is not None:
+                    declaration_facts[key] = facts
+            self.library_infos = records
+            self.library_declaration_facts = declaration_facts
+            self.library_info_path = library_path
         if selected_proofs != set(self._proof_rules):
             raise PS4HTMLError(f"Theorem proof missing from target: {selected_proofs - set(self._proof_rules)}")
 
@@ -392,7 +502,16 @@ class ModuleBundle:
         raise PS4HTMLError(f"Unknown theorem proof: {reference}")
 
     def configuration(self, module):
-        records = self.infos[module]
+        # PageRenderer addresses modules by their printed name, while the
+        # frozen Info table is indexed by lossless Name tuples.
+        module = printed_name_key(module) if isinstance(module, str) else module
+        # A library snapshot is the shared baseline, not a replacement for
+        # the module snapshot. Page-local declarations (for example a
+        # wrapper configured in one page module) are exported only in the
+        # module Info and must be visible while rendering that page. Let the
+        # module record win when both snapshots contain the same declaration.
+        records = dict(self.library_infos or {})
+        records.update(self.infos[module])
         values = {}
         for (kind, target), value in records.items():
             if kind != "decl":
@@ -406,6 +525,14 @@ class ModuleBundle:
 
     def proof_rules(self, relative):
         return self._proof_rules[relative]
+
+    def declaration_search_config(self, current_output):
+        """Return the page-relative source for complete-library declaration search."""
+        if self.library_info_path is None:
+            return {"enabled": False, "url": ""}
+        source = Path(".ProofScript") / self.library_info_path
+        relative = os.path.relpath(source, Path(current_output).parent).replace(os.sep, "/")
+        return {"enabled": True, "url": relative}
 
 
 def render_target(manifest, config=None):
@@ -455,6 +582,10 @@ def render_target(manifest, config=None):
         pages.sort(key=lambda page: page.module)
         graph = TheoremGraph(bundle.theorems.values(), destinations=destinations, modules=modules)
         site = stage / "site"
+        if bundle.library_info_path is not None:
+            published_info = site / ".ProofScript" / bundle.library_info_path
+            published_info.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(exported / bundle.library_info_path, published_info)
         executable = os.environ.get("PROOF_SCRIPT_VERSO_RENDERER") or root / ".lake/build/bin/proofscriptVersoRender"
         verso = VersoFragments(root, stage, pages, bundle, destinations, executable)
         verso.publish(site)
@@ -492,8 +623,9 @@ def render_target(manifest, config=None):
         (site / "index.html").write_text(render_index(pages, module_contents=contents,
             theorem_navigation=navigation, project_info=project_info,
             default_language=config.default_language,
-            project_id=bundle.project_id, asset_root="../assets/", package_home_href="../index.html",
-            verso_data=verso.data(home.module) if home else {}), encoding="utf-8")
+             project_id=bundle.project_id, asset_root="../assets/", package_home_href="../index.html",
+             verso_data=verso.data(home.module) if home else {},
+             declaration_search=bundle.declaration_search_config(Path("index.html"))), encoding="utf-8")
         (site / "lean2tex-report.json").write_text(json.dumps({
             "summary": _diagnostic_summary(renderer.diagnostics), "diagnostics": renderer.diagnostics,
         }, ensure_ascii=False, indent=2), encoding="utf-8")

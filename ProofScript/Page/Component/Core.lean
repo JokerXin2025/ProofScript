@@ -34,10 +34,10 @@ def addComponentMetadataInfo {m : Type → Type} [Monad m] [MonadEnv m] [MonadEr
     | _ => pure ()
 
 def validComponentLabel (label : String) : Bool :=
-  match label.toList with
-  | [] => false
-  | first :: rest =>
-      first.isAlpha && rest.all fun c => c.isAlphanum || c == '-' || c == '_'
+  if label.isEmpty then false
+  else
+    let chars := label.toList
+    chars.head!.isAlpha && chars.tail.all fun c => c.isAlphanum || c == '-' || c == '_'
 
 def parseComponentMetadata (stx : Syntax) : Except String ComponentMetadata := do
   let mut title : Option String := none
@@ -91,8 +91,8 @@ private def runPageBuild [PageComponentScope]
       when_page_build
         addFigureComponent metadata.raw path
     ``` -/
-macro "when_page_build" body:doSeq : doElem =>
-  `(doElem| runPageBuild (fun () => do $body:doSeq))
+macro "when_page_build" sequence:doSeq : doElem =>
+  `(doElem| runPageBuild (fun () => do $sequence:doSeq))
 
 /-- Adds component data during page builds. Requests and labels are committed
     together with the component so failed elaboration cannot leave orphan requests. -/

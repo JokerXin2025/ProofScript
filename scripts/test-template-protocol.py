@@ -17,11 +17,14 @@ from Lean2TeX.interactions import ExpressionInteractions
 
 
 def arg(index=0, mode="formula", maximum=False):
-    return dict(kind="argument", index=index, mode=mode, max_precedence=maximum)
+    return dict(kind="argument", index=index, mode=mode, max_precedence=maximum, precedence=None)
 
 
 def selector(kind, depth, mode="formula", maximum=False):
-    return dict(kind=kind, index=0, depth=depth, mode=mode, max_precedence=maximum)
+    value = dict(kind=kind, index=0, depth=depth, mode=mode)
+    if kind != "binder":
+        value.update(max_precedence=maximum, precedence=None)
+    return value
 
 
 def lit(content):
@@ -88,7 +91,10 @@ process.stdout.write(JSON.stringify({plain, owners}));
         return macro
 
     def test_per_occurrence_maximum_at_equal_priority(self):
-        self.compare([arg(maximum=True), lit("+"), arg()], r"x+\left(x\right)")
+        self.compare([arg(maximum=True), lit("+"), arg()], "x+x")
+
+    def test_per_occurrence_parent_precedence(self):
+        self.compare([arg(), lit("+"), {**arg(), "precedence": 90}], "x+x")
 
     def test_formula_to_text(self):
         self.compare([arg(maximum=True), switch("text", lit(" iff ")), arg(maximum=True)],
@@ -104,8 +110,8 @@ process.stdout.write(JSON.stringify({plain, owners}));
     def test_binder_and_body_maximum(self):
         child = DisplayNode("lambda", "lambda", [DisplayNode("x", "binder"),
                             DisplayNode("T", "fvar"), DisplayNode("y", "fvar")])
-        binder = dict(kind="binder", index=0, depth=1, mode="formula", max_precedence=True)
-        body = {**binder, "kind": "body", "depth": 1}
+        binder = dict(kind="binder", index=0, depth=1, mode="formula")
+        body = dict(kind="body", index=0, depth=1, mode="formula", max_precedence=True, precedence=None)
         self.compare([switch("text", lit("bind ")), binder, lit(":"), body],
                      r"\text{bind }x:y", child=child)
 
@@ -143,7 +149,7 @@ process.stdout.write(JSON.stringify({plain, owners}));
         registry = MacroRegistry()
         registry.add(macro)
         expected = LayoutRenderer(registry).render(root, parent_mode="formula")
-        self.assertEqual(expected, r"\left(x\right)")
+        self.assertEqual(expected, "x")
         data = dict(tree=wire(root), catalog={'["constant", "F"]': dict(
             kind="concept", arity=1, default="main", templates=[
                 {**template, "argumentIndices": [0]} for template in record["templates"]])})
@@ -235,13 +241,29 @@ process.stdout.write(JSON.stringify(outputs));
                    switch("text", switch("formula", arg())),
                    switch("text", arg(mode="formula")),
                    switch("text", arg(index=2, mode="text")),
-                    {**arg(), "max_precedence": 1}, selector("binder", 0),
+                    {**arg(), "max_precedence": 1},
                     {**selector("body", 0), "depth": -1}, {**selector("body", 0), "depth": True}]
         for instruction in invalid:
             record = copy.deepcopy(valid)
             record["templates"][0]["instructions"] = [instruction]
             with self.subTest(instruction=instruction), self.assertRaises(ValueError):
                 macro_from_data(record)
+
+    def test_legacy_instruction_wire_is_normalized(self):
+        """Exports made before per-occurrence precedence remain renderable."""
+        record = definition([
+            {"kind": "argument", "index": 0, "mode": "formula", "max_precedence": False},
+            {"kind": "binder", "index": 0, "depth": 1, "mode": "formula",
+             "max_precedence": True},
+            {"kind": "body", "index": 0, "depth": 0, "mode": "formula",
+             "max_precedence": False},
+        ])
+        macro = macro_from_data(record)
+        self.assertEqual(
+            [item.as_dict() for item in macro.templates[0].instructions],
+            [arg(), {"kind": "binder", "index": 0, "depth": 1, "mode": "formula"},
+             selector("body", 0)],
+        )
 
 
 if __name__ == "__main__":

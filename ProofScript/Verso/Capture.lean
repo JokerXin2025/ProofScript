@@ -185,18 +185,19 @@ private def projectScriptStates (original : Syntax) (trees : PersistentArray Inf
     result := wrapped
   return result
 
-/-- Called while the helper's single check still owns its InfoTree. -/
-def capture (declaration : Name) (identifier : TSyntax `ident) (code : String) : CommandElabM String := do
-  let file := (← getFileMap).source
-  let original? := (← read).macroStack.findSome? fun frame =>
-    let source := frame.before.getSubstring?.map (·.toString) |>.getD ""
-    if (source.startsWith "#page theorem " || source.startsWith "#page lemma " ||
-        source.startsWith "/--") &&
-        (match frame.before.getPos?, frame.before.getTailPos? with
-         | some start, some stop => String.Pos.Raw.extract file start stop == code
-         | _, _ => false) then some frame.before else none
-  let some original := original?
-    | throwError "Verso: cannot locate original #page command in macro stack"
+/-- Capture semantic highlighting for the original page command.
+
+    The page declaration macro maps the generated implementation command back
+    to the original command's source info.  Taking that syntax explicitly is
+    intentional: semantic capture receives the original syntax directly and
+    does not infer command identity from expanded command text. -/
+def capture (sourceRef : Syntax) (declaration : Name) (identifier : TSyntax `ident)
+    (code : String) : CommandElabM String := do
+  /- The page macro embeds the original command syntax in the generated
+     implementation command.  Use that syntax directly: its source range and
+     tree are both part of the capture contract, so semantic capture does not
+     need to inspect or classify macro-stack frames. -/
+  let original := sourceRef
   let some start := original.getPos?
     | throwError "Verso: original command has no source position"
   let some stop := original.getTailPos?

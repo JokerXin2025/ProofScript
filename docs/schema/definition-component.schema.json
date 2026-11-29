@@ -1,0 +1,75 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://proofscript.local/schema/definition-component.schema.json",
+  "title": "ProofScript definition page component",
+  "$comment": "This schema validates the JSON shape of a definition component. The PS4HTML runtime additionally checks contiguous expression IDs, structural postorder, expression-root ownership, the Verso resource digest and envelope, the declaration identity, and the exported module inventory. The body is the compiled Lean expression and does not preserve equation-source structure.",
+  "type": "object",
+  "required": [
+    "definitionProtocol",
+    "recordingProtocol",
+    "projectId",
+    "declaration",
+    "form",
+    "code",
+    "semanticCode",
+    "body",
+    "head",
+    "type",
+    "expressions",
+    "expressionRoots"
+  ],
+  "properties": {
+    "definitionProtocol": { "const": 1 },
+    "recordingProtocol": { "const": 2 },
+    "projectId": { "type": "string", "minLength": 1 },
+    "declaration": { "type": "string", "minLength": 1 },
+    "form": { "enum": ["def", "abbrev"] },
+    "code": { "type": "string" },
+    "semanticCode": {
+      "type": "object",
+      "required": ["$resource"],
+      "additionalProperties": false,
+      "properties": {
+        "$resource": {
+          "type": "object",
+          "required": ["path", "hash", "mediaType", "encoding"],
+          "additionalProperties": false,
+          "properties": {
+            "path": {
+              "type": "string",
+              "pattern": "^\\.ProofScript/resources/"
+            },
+            "hash": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            },
+            "mediaType": {
+              "const": "application/vnd.proofscript.verso-highlighted+json"
+            },
+            "encoding": { "const": "utf-8" }
+          }
+        }
+      }
+    },
+    "body": {
+      "$ref": "recording-proof.schema.json#/$defs/exprRef"
+    },
+    "head": {
+      "$ref": "recording-proof.schema.json#/$defs/exprRef"
+    },
+    "type": {
+      "$ref": "recording-proof.schema.json#/$defs/exprRef"
+    },
+    "expressions": {
+      "$ref": "recording-proof.schema.json#/$defs/expressions"
+    },
+    "expressionRoots": {
+      "const": [
+        ["body"],
+        ["head"],
+        ["type"]
+      ]
+    }
+  },
+  "additionalProperties": false
+}

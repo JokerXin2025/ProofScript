@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="${html_language}" data-default-language="${default_language}" data-project-base-url="${project_base_url}" data-package-base-url="${package_base_url}" data-project-id="${project_id}" data-project-url="${project_url}">
+<html lang="${html_language}" data-default-language="${default_language}" data-project-base-url="${project_base_url}" data-package-base-url="${package_base_url}" data-project-id="${project_id}" data-project-url="${project_url}" data-declaration-search-enabled="${declaration_search_enabled}" data-declaration-search-url="${declaration_search_url}">
 
 <head>
 
@@ -11,6 +11,7 @@
     <link rel="stylesheet" href="${asset_root}css/layout.css">
     <link rel="stylesheet" href="${asset_root}css/proof.css">
     <link rel="stylesheet" href="${asset_root}css/theorem-statement.css">
+    <link rel="stylesheet" href="${asset_root}css/definition.css">
     <link rel="stylesheet" href="${asset_root}css/proof-step.css">
     <link rel="stylesheet" href="${asset_root}css/proof-dashboard.css">
     <link rel="stylesheet" href="${asset_root}css/proof-branch.css">
@@ -22,8 +23,9 @@
     <link rel="stylesheet" href="${asset_root}css/media.css">
     <link rel="stylesheet" href="${asset_root}css/code-flip.css?v=3">
     <link rel="stylesheet" href="${asset_root}css/screen-warning.css">
-    <link rel="stylesheet" href="${asset_root}css/lean2tex.css">
+    <link rel="stylesheet" href="${asset_root}css/lean2tex.css?v=20261128-2">
     <link rel="stylesheet" href="${asset_root}css/computation.css">
+    <link rel="stylesheet" href="${asset_root}css/declaration-search.css?v=20261128-2">
     <link rel="stylesheet" href="${project_base_url}verso/highlighting.css">
     <link rel="stylesheet" href="${project_base_url}verso/tippy-border.css">
     <link rel="stylesheet" href="${asset_root}css/verso-bridge.css">
@@ -35,6 +37,8 @@
     <script defer src="${asset_root}js/verso-bridge.js"></script>
     <script type="application/json" id="ps-verso-data">${verso_data}</script>
     <script>window.ProofScriptVersoHoverData = JSON.parse(document.getElementById('ps-verso-data').textContent);</script>
+    <script type="application/json" id="ps-expression-ui-data">${expression_ui_data}</script>
+    <script>window.PS4HTMLExpressionTranslations = JSON.parse(document.getElementById('ps-expression-ui-data').textContent);</script>
 
     <script defer src="${asset_root}js/katex.js"></script>
     <script defer src="${asset_root}js/animation.js"></script>
@@ -42,7 +46,8 @@
     <script defer src="${asset_root}js/equation_size.js"></script>
     <script defer src="${asset_root}js/code-flip.js"></script>
     <script defer src="${asset_root}js/references.js"></script>
-    <script defer src="${asset_root}js/expression-tooltip.js"></script>
+    <script defer src="${asset_root}js/expression-tooltip.js?v=20261128-2"></script>
+    <script defer src="${asset_root}js/declaration-search.js?v=20261128-2"></script>
     <script defer src="${asset_root}js/lean2tex.js"></script>
     <script defer src="${asset_root}js/render-tree.js"></script>
     <script defer src="${asset_root}js/beta-reduce.js"></script>
@@ -89,6 +94,8 @@ ${contents}
     </div>
 
 ${share_dialog}
+
+${declaration_search_dialog}
 
 ${interaction_data}
 

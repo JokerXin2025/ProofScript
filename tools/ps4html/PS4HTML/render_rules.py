@@ -4,7 +4,7 @@ import html
 import re
 
 from PS4HTML.engine import render_step, render_strategy, render_details
-from PS4HTML.dashboard import validate_dashboard, render_dashboard
+from PS4HTML.dashboard import CONTEXT_FIELDS, validate_dashboard, render_dashboard
 from PS4HTML.Rules.calc import rule_calc
 from PS4HTML.Rules.infer import rule_infer
 from PS4HTML.Rules.media import render_svg
@@ -277,8 +277,11 @@ def render_rule(rule, step, proof, path, index):
         return ""
     special = fields.get("renderer")
     if special is not None and special != "default":
+        # Context snapshots are framework-owned theorem-shaped objects, not
+        # RecordedValue fields consumed by special renderers.
         values = {key: unpack(value, proof, proof._structural_step + (key,))
-                  for key, value in step.items() if key not in (RULE_ID_FIELD, BRANCHES_FIELD)}
+                  for key, value in step.items()
+                  if key not in (RULE_ID_FIELD, BRANCHES_FIELD, *CONTEXT_FIELDS)}
         rendered = SPECIAL_RENDERERS[special](values, proof, language=proof.language)
         if "color" in fields and any(fields["color"]):
             return f'<div class="proof-rule-wrapper"{_rule_style(fields)}>{rendered}</div>'

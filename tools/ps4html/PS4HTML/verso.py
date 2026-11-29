@@ -10,7 +10,7 @@ from pathlib import Path
 from urllib.parse import quote
 
 from Lean2TeX.names import select_name
-from PS4HTML.info import name_text
+from PS4HTML.info import name_text, printed_name_key
 from PS4HTML.project import PS4HTMLError
 
 
@@ -55,21 +55,29 @@ class VersoFragments:
             for index, component in enumerate(page.components):
                 data = component.get("data", {})
                 tag = "theorem" if "theorem" in data else "lemma" if "lemma" in data else None
-                if tag is None:
+                if tag is not None:
+                    record = bundle.theorem(data[tag]["value"]["proof"])
+                    document = bundle.read(bundle.relative(record.path))
+                    declaration = record.declaration
+                    code = document["code"]
+                    semantic = document["semanticCode"]
+                elif "definition" in data:
+                    definition = data["definition"]["value"]
+                    declaration = tuple(printed_name_key(definition["declaration"]))
+                    code = definition["code"]
+                    semantic = definition["semanticCode"]
+                else:
                     continue
-                record = bundle.theorem(data[tag]["value"]["proof"])
-                proof = bundle.read(bundle.relative(record.path))
-                semantic = proof["semanticCode"]
                 resource = bundle.root / semantic["$resource"]["path"].removeprefix(".ProofScript/")
                 text = resource.read_text(encoding="utf-8")
                 if _hash(text) != semantic["$resource"]["hash"]:
                     raise PS4HTMLError(f"Verso resource hash mismatch: {resource}")
                 for language in ("zh", "en"):
                     key = (page.module, index, language)
-                    ident = _id("code", page.module, list(record.declaration), index, language)
+                    ident = _id("code", page.module, list(declaration), index, language)
                     expected[ident] = key
                     instances.append({"id": ident, "context": ident,
-                        "declaration": list(record.declaration), "code": proof["code"],
+                        "declaration": list(declaration), "code": code,
                         "resource": text, "visibleStates": []})
             requests.append({"id": page_id, "links": links, "instances": instances})
         request = {"protocol": PROTOCOL, "pages": requests}

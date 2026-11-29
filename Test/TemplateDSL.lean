@@ -3,11 +3,71 @@ import ProofScript.Info.Decl.Commands
 open Lean Elab Command ProofScript
 
 run_cmd do
+  let cases := [
+    ("[\n  zh => \"中文\"\n  en => \"English\"\n]", true),
+    ("[zh => \"中文\"; en => \"English\"]", true),
+    ("[\n  \"formula\" => template% ${ arg(0) }$\n  \"text\" | zh => template% { arg(0) }\n]", false)
+  ]
+  for (source, names) in cases do
+    let .ok stx := Parser.runParserCategory (← getEnv) `term source
+      | throwError s!"declaration list syntax did not parse: {source}"
+    if names then
+      let value ← liftCoreM <| InfoCodec.decode (α := InternationalNames) ⟨stx⟩
+      unless value.entries.length == 2 do throwError "name list syntax decoded incorrectly"
+    else
+      let value ← liftCoreM <| InfoCodec.decode (α := DefinitionTemplates) ⟨stx⟩
+      unless value.entries.size == 2 do throwError "template list syntax decoded incorrectly"
+
+set_option pageBuild true
+
+def compactDeclInfoInput (a : Nat) := a + 1
+
+decl_info compactDeclInfoInput {
+  names := [
+    zh => "紧凑名称"
+    en => "Compact name"
+  ],
+  tags := [
+    zh => "测试"
+    en => "test"
+  ],
+  templates := [
+    "plain" => template% { arg(0) }
+    "plain-zh" | zh => template% { "值为" arg(0) }
+  ]
+}
+
+decl_info names compactDeclInfoInput + [de => "Kompakter Name"]
+decl_info tags compactDeclInfoInput + [zh => "额外标签"; en => "extra tag"]
+decl_info templates compactDeclInfoInput + [
+  "extra" => template% { "extra " arg(0) }
+  "extra-zh" | zh => template% { "额外" arg(0) }
+]
+
+decl_info names compactDeclInfoInput - [de]
+decl_info tags compactDeclInfoInput - [zh => "额外标签"]
+decl_info templates compactDeclInfoInput - ["extra"; "extra-zh" | zh]
+
+run_cmd do
+  let env ← getEnv
+  let .ok view := resolveTypedDecl env env.mainModule ``compactDeclInfoInput
+    | throwError "missing compact declaration configuration"
+  let .ok names := view.readNames | throwError "missing compact names"
+  unless names.entries.map (·.1.code) == ["zh", "en"] do
+    throwError "compact name additions/removals were not applied"
+  let .ok tags := view.readTags | throwError "missing compact tags"
+  unless tags.entries.map (·.2) == ["测试", "test", "extra tag"] do
+    throwError "compact tag additions/removals were not applied"
+  let .ok templates := view.readTemplates | throwError "missing compact templates"
+  unless templates.entries.map (·.label) == #["plain", "plain-zh"] do
+    throwError "compact template additions/removals were not applied"
+
+run_cmd do
   for source in [
       "{ label := \"bad\", precedence := 70, content := template% { arg(0) } }",
       "{ label := \"bad\", auto_arity := false, content := template% { arg(0) } }",
       "{ label := \"bad\", isolated_args := [0], content := template% { arg(0) } }",
-      "{ label := \"bad\", content := template%:101 { arg(0) } }",
+      "{ label := \"bad\", content := template%:1025 { arg(0) } }",
       "{ label := \"bad\", binders := [(0, 1)], content := template% { arg(0) } }"] do
     let .ok stx := Parser.runParserCategory (← getEnv) `term source
       | throwError "invalid test source"
@@ -53,14 +113,25 @@ run_cmd do
 run_cmd do
   let input ← `(term| {
      label := "lambda",
-     content := template%:100 ${ binder!(0, 1) "," binder(0, 2) ":" body!(0, 2) }$
+     content := template%:100 ${ binder(0, 1) "," binder(0, 2) ":" body!(0, 2) }$
   })
   let template ← liftCoreM <| InfoCodec.decode (α := DefinitionTemplate) input
   unless template.content.precedence == some 100 do throwError "priority was not decoded"
-  let expected := #[DefinitionTemplateInstruction.binder 0 1 .formula true,
+  let expected := #[DefinitionTemplateInstruction.binder 0 1 .formula,
     .literal ",", .binder 0 2 .formula, .literal ":", .body 0 2 .formula true]
   unless (compileDefinitionInstructions template).toOption == some expected do
     throwError "binder and body must lower to distinct selectors"
+
+run_cmd do
+  let input ← `(term| {
+    label := "local-priority",
+      content := template%:65 ${ arg:70(0) "+" body:30(0, 1) }$
+  })
+  let template ← liftCoreM <| InfoCodec.decode (α := DefinitionTemplate) input
+  let expected := #[DefinitionTemplateInstruction.argument 0 .formula false (some 70),
+    .literal "+", .body 0 1 .formula false (some 30)]
+  unless (compileDefinitionInstructions template).toOption == some expected do
+    throwError "per-insertion precedence was not compiled"
 
 run_cmd do
   let input ← `(term| { label := "literal", content := template% { "#0 @0 #*" } })
@@ -155,14 +226,15 @@ run_cmd do
   let .ok view := resolveTypedDecl env env.mainModule ``templateDSLPair
     | throwError "missing symbol configuration"
   let .ok templates := view.readTemplates | throwError "missing symbol templates"
-  let some template := templates[0]? | throwError "empty symbol templates"
-  unless template.label == "$infixr" && templates.any (·.label == "$infixl") &&
-      templates.any (·.label == "$infix") do
+  let some template := templates.entries[0]? | throwError "empty symbol templates"
+  unless template.label == "$infixr" && templates.entries.any (·.label == "$infixl") &&
+      templates.entries.any (·.label == "$infix") do
     throwError "infix shorthand variants must retain their distinct labels"
-  let .ok info := view.materialize | throwError "missing declaration classification"
+  let .ok info := DeclMergeState.materialize view | throwError "missing declaration classification"
   unless info.kind == .operator do throwError "symbol shorthand must classify operators"
-  let some template := templates.find? (·.label == "$infix")
+  let some index := templates.entries.findIdx? (·.label == "$infix")
     | throwError "missing original infix template"
+  let template := templates.entries[index]!
   unless (compileDefinitionInstructions template).toOption ==
       some #[.argument 0 .text, .literal " and ", .argument 1 .text] do
     throwError "symbol shorthand must build typed fragments in the selected mode"

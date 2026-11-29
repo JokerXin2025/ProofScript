@@ -5,7 +5,11 @@ import re
 import sys
 import unittest
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools/ps4html"))
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "tools/ps4html"))
+
+DASHBOARD_CSS = (ROOT / "tools/ps4html/PS4HTML/assets/css/proof-dashboard.css").read_text()
+STATEMENT_CSS = (ROOT / "tools/ps4html/PS4HTML/assets/css/theorem-statement.css").read_text()
 
 from PS4HTML.engine import ProofEngine
 from PS4HTML.render_rules import validate_record
@@ -29,21 +33,33 @@ def column(values):
 
 
 def context(values, stage):
-    return {f"$context_names_{stage}": column([plain(name) for name in values]),
-            f"$context_types_{stage}": column([expression(ref['$ref']) for ref in values.values()])}
+    return {f"$context_{stage}": {
+        "parameters": [{"variable": expr(f"e{1000 + sum(ord(char) for char in name)}"),
+                         "type": expression(ref["$ref"])["value"], "instance": False}
+                       for name, ref in values.items()],
+        "conditions": []}}
 
 
 def fixture(step, board=(), kind="tactic", language="zh"):
     roots = []
     for key, value in step.items():
-        if key.startswith("$context_types_") and isinstance(value, dict):
-            roots.extend(["proof", 0, key, "value", index, "value"] for index in range(len(value["value"])))
+        if key in ("$context_before", "$context_after") and isinstance(value, dict):
+            for index, parameter in enumerate(value["parameters"]):
+                roots.extend([["proof", 0, key, "parameters", index, field]
+                              for field in ("variable", "type")])
         elif isinstance(value, dict) and value.get("kind") == "expression":
             roots.append(["proof", 0, key, "value"])
+    expressions = {"e0": {"kind": "fvar", "id": "h"}}
+    expressions.update({f"e{i}": {"kind": "lit", "lit": {"kind": "literal.nat", "value": i}}
+                        for i in range(1, 5)})
+    for key, value in step.items():
+        if key in ("$context_before", "$context_after"):
+            for parameter in value["parameters"]:
+                reference = parameter["variable"]["$ref"]
+                expressions.setdefault(reference, {"kind": "fvar", "id": reference})
     doc = {"recordingProtocol": 2, "module": "Test.Dashboard", "code": "",
            "statement": {"parameters": [], "conditions": [], "conclusion": expr("e0")},
-           "expressions": {f"e{i}": {"kind": "lit", "lit": {"kind": "literal.nat", "value": i}}
-                           for i in range(5)},
+           "expressions": expressions,
            "expressionRoots": sorted(roots + [["statement", "conclusion"]],
                                      key=lambda path: tuple((0, x) if isinstance(x, str) else (1, x) for x in path)),
            "proof": [step]}
@@ -67,10 +83,33 @@ def fixture(step, board=(), kind="tactic", language="zh"):
 
 
 class DashboardTests(unittest.TestCase):
+    def test_context_rows_keep_markers_and_content_on_one_flex_line(self):
+        self.assertIn(".proof-dashboard-context-row,\n.proof-dashboard-goal {\n    display: flex;", DASHBOARD_CSS)
+        self.assertIn(".proof-dashboard-context-row > .proof-dashboard-marker {\n    flex: 0 0 1.5em;", DASHBOARD_CSS)
+        self.assertIn(".proof-dashboard-context-row > .statement-parameter-item,\n.proof-dashboard-context-row > .statement-condition-item {\n    display: block;\n    flex: 1 1 auto;", DASHBOARD_CSS)
+        self.assertIn(".proof-dashboard-context-row.proof-dashboard-parameters {\n    align-self: start;\n    flex-wrap: wrap;\n    align-items: flex-start;\n    gap: 8px;", DASHBOARD_CSS)
+        self.assertIn(".proof-dashboard-context-row.proof-dashboard-parameters > .statement-parameter-item {\n    position: relative;\n    display: inline-flex;", DASHBOARD_CSS)
+        self.assertIn("display: inline-flex;\n    flex: 0 0 auto;\n    align-items: center;", DASHBOARD_CSS)
+        self.assertIn(".proof-dashboard-context-row.proof-dashboard-parameters .proof-dashboard-marker {\n    position: absolute;\n    top: 2px;", DASHBOARD_CSS)
+
+    def test_statement_layout_keeps_conditions_aligned_with_goal(self):
+        self.assertIn("padding: 16px 18px 12px;\n    border: 1px solid transparent;", STATEMENT_CSS)
+        self.assertIn("border: 1px solid #d1d5db;", STATEMENT_CSS)
+        parameter_rule = STATEMENT_CSS.split(".statement-parameters > span", 1)[1].split(".statement-conclusion:hover", 1)[0]
+        self.assertNotIn("transform: translateY(-1px);", parameter_rule)
+        self.assertIn("margin: 0;", STATEMENT_CSS)
+        self.assertIn('content: "Parameters";', STATEMENT_CSS)
+        self.assertIn('.theorem-statement[data-language="zh"] .statement-parameters::before { content: "参数"; }', STATEMENT_CSS)
+        self.assertIn(".statement-parameters:hover,\n.statement-parameters:focus-within {\n    border-color: var(--statement-line);", STATEMENT_CSS)
+        self.assertIn(".statement-conditions {\n    position: relative;\n    display: grid;\n    grid-template-columns: minmax(0, 1fr);\n    gap: 0;", STATEMENT_CSS)
+        self.assertIn("padding: 6px 16px 6px calc(var(--statement-marker-width) + var(--statement-marker-gap));", STATEMENT_CSS)
+        self.assertNotIn(".statement-conditions li:hover,", STATEMENT_CSS)
+        self.assertIn("border-left: 0;", STATEMENT_CSS)
+
     def test_context_diff_completed_goal_and_board_order(self):
         board = [{"name": "字段", "value": "foo.bar"}, {"name": "字段", "value": "missing"}]
         step = {"$ruleId": "Test.dashboard", **context({"h": expr("e1"), "gone": expr("e2")}, "before"),
-                **context({"h": expr("e1"), "new": expr("e3")}, "after"),
+                 **context({"h": expr("e1"), "new": expr("e3")}, "after"),
                 "$goal_before": expression("e4"), "$goal_after": plain("completed"), "foo.bar": expression("e1")}
         _, _, _, engine = fixture(step, board)
         page = engine.render([step])
@@ -85,9 +124,10 @@ class DashboardTests(unittest.TestCase):
         self.assertIn('class="proof-dashboard-goal-mark proof-dashboard-complete"', page)
         self.assertIn('class="proof-dashboard-marker removed" aria-label="删除">－</span>', page)
         self.assertIn('class="proof-dashboard-marker added" aria-label="新增">＋</span>', page)
-        self.assertIn('class="proof-dashboard-context-row" role="cell"', page)
-        self.assertEqual(page.count('class="proof-dashboard-marker" aria-hidden="true"'), 2)
-        self.assertEqual(page.count('class="proof-dashboard-context-row proof-dashboard-blank" role="cell" aria-hidden="true"'), 2)
+        self.assertIn('class="proof-dashboard-context-row proof-dashboard-parameters" role="cell"', page)
+        self.assertIn('statement-parameter-item', page)
+        self.assertIn('statement-parameter-item proof-dashboard-parameter-changed', page)
+        self.assertNotIn('proof-dashboard-name', page)
         self.assertNotIn('class="proof-dashboard-goal changed"', page)
         self.assertEqual(page.count('<div class="proof-dashboard-field">'), 2)
         self.assertIn("未记录", page)
@@ -97,7 +137,7 @@ class DashboardTests(unittest.TestCase):
         _, _, _, engine = fixture(step)
         page = engine.render([step])
         self.assertEqual(page.count('class="codicon codicon-check"'), 0)
-        self.assertNotIn('class="proof-dashboard-context"', page)
+        self.assertNotIn('class="proof-dashboard-context-row"', page)
         self.assertNotIn('class="proof-dashboard-board"', page)
 
     def test_literal_dotted_board_field_and_opaque_plain_json(self):
@@ -128,24 +168,20 @@ class DashboardTests(unittest.TestCase):
         step = {"$ruleId": "Test.dashboard", **context({"h": expr("e1")}, "after")}
         _, _, _, engine = fixture(step)
         page = engine.render([step])
-        self.assertIn('class="proof-dashboard-context-row" role="cell"', page)
+        self.assertIn('class="proof-dashboard-context-row proof-dashboard-parameters" role="cell"', page)
         self.assertNotIn('class="proof-dashboard-marker added"', page)
         self.assertNotIn('class="proof-dashboard-marker removed"', page)
-        self.assertIn('class="proof-dashboard-context-row proof-dashboard-blank"', page)
+        self.assertIn('proof-dashboard-context-row proof-dashboard-blank', page)
 
-    def test_contexts_pair_by_name_and_goal_follows_aligned_rows(self):
+    def test_contexts_render_as_theorem_shaped_snapshots(self):
         step = {"$ruleId": "Test.dashboard", **context({"first": expr("e1"), "shared": expr("e2")}, "before"),
                 **context({"shared": expr("e3"), "last": expr("e4")}, "after"),
                 "$goal_before": expression("e2"), "$goal_after": expression("e3")}
         _, _, _, engine = fixture(step)
         page = engine.render([step])
-        pairs = re.findall(r'<div class="proof-dashboard-pair" role="row">(.*?)</div></div>', page)
-        self.assertEqual(len(pairs), 3)
-        self.assertIn('proof-dashboard-name">first</span>', pairs[0])
-        self.assertIn('proof-dashboard-blank', pairs[0])
-        self.assertEqual(pairs[1].count('proof-dashboard-name">shared</span>'), 2)
-        self.assertIn('proof-dashboard-blank', pairs[2])
-        self.assertIn('proof-dashboard-name">last</span>', pairs[2])
+        self.assertEqual(page.count('statement-parameter-item'), 4)
+        self.assertEqual(page.count('class="proof-dashboard-pair" role="row"'), 1)
+        self.assertNotIn('proof-dashboard-name', page)
         self.assertIn('class="proof-dashboard-pair proof-dashboard-goals"', page)
 
     def test_invalid_context_and_unregistered_roots(self):
@@ -154,8 +190,7 @@ class DashboardTests(unittest.TestCase):
         with self.assertRaisesRegex(Exception, "expressionRoots|structural postorder"):
             validate_document({**doc, "expressionRoots": [["statement", "conclusion"]]})
         with self.assertRaisesRegex(ValueError, "Invalid dashboard context"):
-            validate_record(rule, {"$ruleId": "Test.dashboard", "$context_names_before": column([plain("h")]),
-                                   "$context_types_before": column([])})
+            validate_record(rule, {"$ruleId": "Test.dashboard", "$context_before": {"parameters": [], "conditions": [{}]}})
 
     def test_metadata_does_not_acquire_dashboard(self):
         step = {"$ruleId": "Test.dashboard"}

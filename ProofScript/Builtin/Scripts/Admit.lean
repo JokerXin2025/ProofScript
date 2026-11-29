@@ -8,8 +8,14 @@ script_macro «admit»
 
 script_recorder «admit» auto (clear := [reason])
 
-script_info «admit» {
-  renderer := «admit»
-}
+/-
+script_recorder «admit» => do
+  with_rollback do
+    record_param "reason" reason
+  execute init
+-/
 
+script_info «admit» { renderer := «admit» }
+
+-- this macro supports `:= admit ""`
 macro "admit" reason:str : term => `(term| script admit $reason)

@@ -39,6 +39,21 @@ ProofScript 导出与 HTML 渲染是两个独立阶段。`lake build <库>:proof
 
 库目标在所有模块导出成功后，将本库所有显式写入或重置过的声明与脚本配置（以及别名依赖）置于共同导入视图中固化，生成 `info/<库名>.json`，包含 `library` 和 `records`；未被页面请求的配置也会校验，冲突或无效配置使库目标失败且不发布新快照。单模块目标不更新库级快照。
 
+## 定义组件
+
+`#page def` 和 `#page abbrev` 都写入所属模块的 `pages/<模块路径>.json`，组件标签统一为 `definition`，并通过 `form` 区分 `def` 与 `abbrev`。组件值包含原生声明名、源代码 `code`、编译后的 `body`、声明头 `head`、完整声明类型 `type` 及共享的 `expressions` 表。三个表达式根固定按 `body`、`head`、`type` 的顺序登记；定义协议为 1，表达式录制协议为 2。组件中的 `semanticCode` 是指向同一模块资源目录的 Verso 资源引用，实际文件位于 `resources/<模块路径>/...`。
+
+定义组件会为对应声明写入模块 Info 中的 `decl_info` 请求，导出时冻结最终配置。它不生成 `proofs/` 文件，不生成定理 artifact，也不生成 `DeclarationFacts`。定义页面使用编译后的 `body` 表达式进行 Lean2TeX 渲染，定义表述和模板由冻结的 `decl_info` 决定；页面不承诺保留方程式、递归或 `where` 源码的逐行结构。`@def:` 引用和定义锚点由 PS4HTML 按统一的 `definition` 标签建立。
+
+定义协议、Lean 表达式编码或 PS4HTML renderer contract 发生变化后，必须重新运行模块导出和页面渲染：
+
+```sh
+lake build MyLibrary:proofscriptExport
+lake build MyLibrary:ps4html
+```
+
+旧的 `.ProofScript` 缓存不会自动迁移到新的定义协议。
+
 ## 增量、失败与缓存
 
 模块先在私有临时目录生成并校验全部数据；Info 固化、图片复制、Wasm 构建均成功后才发布，旧模块过期文件由新清单清理。某模块失败时保留其最近一次完整导出，已成功发布的其它模块也保留；若本次目标有失败，不更新目标清单、不启动 PS4HTML。目标清单只在全部模块成功后发布。

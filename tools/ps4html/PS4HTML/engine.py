@@ -113,7 +113,7 @@ def render_proof(proof_state, title, content, lines_count, code, anchor = "", la
     )
 
 def render_page(title, contents, index_href, navigation = "", default_language="en", interactions=None,
-                project_id="", project_url="", asset_root=None, verso_data=None):
+                project_id="", project_url="", asset_root=None, verso_data=None, declaration_search=None):
     language = normalize_language(default_language)
     index_path = Path(index_href)
     project_base_url = index_path.parent.as_posix().rstrip("/") + "/" if index_path.parent.as_posix() != "." else "./"
@@ -134,6 +134,13 @@ def render_page(title, contents, index_href, navigation = "", default_language="
             f'<span data-ps-render-root="{match[2]}">' if match[1] == "ROOT" else "</span>"
         ) if match[2] in interactions.render_roots else match[0], contents)
         contents = interactions.materialize_text(contents)
+    expression_ui = {
+        lang: {key.removeprefix("expression."): tr(key, lang)
+               for key in TRANSLATIONS[lang] if key.startswith("expression.")}
+        for lang in SUPPORTED_LANGUAGES
+    }
+    expression_ui_data = json.dumps(expression_ui, ensure_ascii=False, separators=(",", ":"))
+    expression_ui_data = expression_ui_data.replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")
     return TEMPLATE_PAGE.substitute(
         asset_root = html.escape(asset_root or project_base_url + "assets/", quote=True),
         title = html.escape(title),
@@ -146,13 +153,50 @@ def render_page(title, contents, index_href, navigation = "", default_language="
         package_base_url = html.escape((asset_root or project_base_url + "assets/").removesuffix("assets/"), quote=True),
         project_id = html.escape(project_id, quote=True),
         project_url = html.escape(project_url if isinstance(project_url, str) else "", quote=True),
+        declaration_search_enabled = "true" if (declaration_search or {}).get("enabled") else "false",
+        declaration_search_url = html.escape((declaration_search or {}).get("url", ""), quote=True),
         mobile_title = tr("page.mobile_title", language),
         mobile_desc = tr("page.mobile_desc", language),
         resize_sidebar = tr("page.resize_sidebar", language),
         interaction_data = interaction_data,
+        expression_ui_data = expression_ui_data,
         verso_data = json.dumps(verso_data or {}, ensure_ascii=False, separators=(",", ":")).replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026"),
+        declaration_search_dialog = _render_declaration_search_dialog(language, (declaration_search or {}).get("enabled", False)),
         share_dialog = _render_share_dialog(language),
     )
+
+
+def _search_label(key, language, *, tag="span", attributes=""):
+    return (f'<{tag}{attributes} data-search-zh="{html.escape(tr(key, "zh"), quote=True)}" '
+            f'data-search-en="{html.escape(tr(key, "en"), quote=True)}">'
+            f'{html.escape(tr(key, language))}</{tag}>')
+
+
+def _render_declaration_search_dialog(language, enabled):
+    title = _search_label("search.title", language, tag="h2", attributes=' id="declaration-search-title"')
+    close = _search_label("search.close", language, tag="span")
+    placeholder_zh = html.escape(tr("search.placeholder", "zh"), quote=True)
+    placeholder_en = html.escape(tr("search.placeholder", "en"), quote=True)
+    disabled = "" if enabled else " disabled"
+    return f'''<dialog id="declaration-search-dialog" class="declaration-search-dialog" aria-labelledby="declaration-search-title"
+  data-search-enabled="{"true" if enabled else "false"}"
+  data-search-title-zh="{html.escape(tr("search.title", "zh"), quote=True)}" data-search-title-en="{html.escape(tr("search.title", "en"), quote=True)}"
+  data-search-close-zh="{html.escape(tr("search.close", "zh"), quote=True)}" data-search-close-en="{html.escape(tr("search.close", "en"), quote=True)}"
+  data-search-loading-zh="{html.escape(tr("search.loading", "zh"), quote=True)}" data-search-loading-en="{html.escape(tr("search.loading", "en"), quote=True)}"
+  data-search-error-zh="{html.escape(tr("search.error", "zh"), quote=True)}" data-search-error-en="{html.escape(tr("search.error", "en"), quote=True)}"
+  data-search-empty-zh="{html.escape(tr("search.no_results", "zh"), quote=True)}" data-search-empty-en="{html.escape(tr("search.no_results", "en"), quote=True)}"
+  data-search-count-zh="{html.escape(tr("search.result_count", "zh", count="{count}"), quote=True)}" data-search-count-en="{html.escape(tr("search.result_count", "en", count="{count}"), quote=True)}"
+  data-search-tags-zh="{html.escape(tr("search.tags", "zh"), quote=True)}" data-search-tags-en="{html.escape(tr("search.tags", "en"), quote=True)}">
+  <div class="declaration-search-heading">
+    {title}
+    <button type="button" class="declaration-search-close" data-declaration-search-close aria-label="{html.escape(tr("search.close", language), quote=True)}" title="{html.escape(tr("search.close", language), quote=True)}"><i class="codicon codicon-close" aria-hidden="true"></i><span class="declaration-search-close-label">{close}</span></button>
+  </div>
+  <form class="declaration-search-form">
+    <input type="search" id="declaration-search-input" data-declaration-search-input aria-label="{html.escape(tr("search.placeholder", language), quote=True)}" placeholder="{placeholder_zh if language == "zh" else placeholder_en}" data-search-placeholder-zh="{placeholder_zh}" data-search-placeholder-en="{placeholder_en}" autocomplete="off"{disabled}>
+  </form>
+  <div class="declaration-search-status" role="status" aria-live="polite" data-declaration-search-status></div>
+  <div class="declaration-search-results" data-declaration-search-results></div>
+</dialog>'''
 
 
 def _share_label(key, language, *, tag="span", attributes=""):
@@ -188,7 +232,7 @@ def _render_share_dialog(language):
 
 
 def render_index(pages, default_language="en", module_contents="", theorem_navigation="", project_info=None,
-                 project_id="", asset_root=None, package_home_href=None, verso_data=None):
+                 project_id="", asset_root=None, package_home_href=None, verso_data=None, declaration_search=None):
     roots = sorted({page.module.split(".")[0] for page in pages})
     root_module = roots[0] if len(roots) == 1 else None
     items = _render_project_index_tree(pages, root_module)
@@ -205,11 +249,12 @@ def render_index(pages, default_language="en", module_contents="", theorem_navig
     contents = f'{project}{module_contents}<ul class="module-index-tree">{items}</ul>'
     navigation = render_module_navigation(
         pages, Path("index.html"), root_module, package_home_href or "index.html",
-        default_language, theorem_navigation, project_info, package_home=package_home_href is not None
+        default_language, theorem_navigation, project_info, package_home=package_home_href is not None,
+        declaration_search=declaration_search
     )
     return render_page(title, contents, "index.html", navigation, default_language,
                         project_id=project_id, project_url=project_info.get("url", ""), asset_root=asset_root,
-                        verso_data=verso_data)
+                        verso_data=verso_data, declaration_search=declaration_search)
 
 
 def _render_project_index_tree(pages, root_module):
@@ -246,7 +291,7 @@ def _render_project_index_nodes(nodes, current_dir, prefix):
     return "".join(items)
 
 
-def render_module_navigation(pages, current_output: Path, current_module: str | None, index_href: str, language="en", theorem_navigation="", project_info=None, extra_nodes="", package_home=False):
+def render_module_navigation(pages, current_output: Path, current_module: str | None, index_href: str, language="en", theorem_navigation="", project_info=None, extra_nodes="", package_home=False, declaration_search=None):
     tree = {}
     for page in pages:
         children = tree
@@ -297,12 +342,20 @@ def render_module_navigation(pages, current_output: Path, current_module: str | 
     library_boundary = current_parts[0] if current_parts and len(current_parts) <= 2 else None
     before = f'<!-- ps4html-libraries-before:{html.escape(library_boundary)} -->' if library_boundary else ""
     after = f'<!-- ps4html-libraries-after:{html.escape(library_boundary)} -->' if library_boundary else ""
-    return f'''<aside class="module-sidebar" aria-label="{html.escape(tr("page.module_directory", language), quote=True)}">
+    declaration_search = declaration_search or {}
+    search_enabled = "true" if declaration_search.get("enabled") else "false"
+    search_url = html.escape(declaration_search.get("url", ""), quote=True)
+    search_title = tr("search.title", language) if declaration_search.get("enabled") else tr("search.disabled", language)
+    search_disabled = "" if declaration_search.get("enabled") else " disabled"
+    return f'''<aside class="module-sidebar" aria-label="{html.escape(tr("page.module_directory", language), quote=True)}" data-declaration-search-enabled="{search_enabled}" data-declaration-search-url="{search_url}">
   <div class="module-sidebar-inner">
     <div class="module-sidebar-heading">
       <span>{html.escape(project_title)}</span>
     </div>
     <div class="sidebar-display-controls">
+    <button class="declaration-search-button" type="button" data-declaration-search-open aria-haspopup="dialog" aria-controls="declaration-search-dialog" aria-expanded="false" aria-label="{html.escape(search_title, quote=True)}" title="{html.escape(search_title, quote=True)}"{search_disabled}>
+      <i class="codicon codicon-search" aria-hidden="true"></i>
+    </button>
     <div class="language-switcher">
       <button class="language-button" type="button" aria-haspopup="true" aria-expanded="false" title="{html.escape(tr("language.switch", language), quote=True)}">
         <i class="codicon codicon-globe" aria-hidden="true"></i>

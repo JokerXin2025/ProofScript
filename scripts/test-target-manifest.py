@@ -80,6 +80,50 @@ class TargetManifestTests(unittest.TestCase):
             self.assertEqual(published.read_bytes(), before)
             self.assertEqual((root / "info/Project.json").read_bytes(), snapshot)
 
+    def test_declaration_facts_are_validated_and_preserved(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            module = root / "manifests/modules/Project/A.json"
+            module.parent.mkdir(parents=True)
+            module.write_text(json.dumps({"complete": True, "package": "Demo", "library": "Project",
+                                          "module": ["Project", "A"], "files": []}))
+            facts = {"declarationKind": "definition", "declarationType": "Nat → Nat"}
+            info = root / "snapshot.json"
+            info.write_text(json.dumps({"records": [
+                {"identity": {"kind": "decl", "target": ["Project", "value"]},
+                 "value": {}, "facts": facts},
+            ]}))
+            target.publish(root, "Demo", "Project", "library", "Project",
+                           ["Project.A=Project/A"], info)
+            published = json.loads((root / "info/Project.json").read_text())
+            self.assertEqual(published["records"][0]["facts"], facts)
+
+    def test_invalid_declaration_facts_are_rejected(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            module = root / "manifests/modules/Project/A.json"
+            module.parent.mkdir(parents=True)
+            module.write_text(json.dumps({"complete": True, "package": "Demo", "library": "Project",
+                                          "module": ["Project", "A"], "files": []}))
+            cases = [
+                {"identity": {"kind": "script", "target": ["Project", "rule"]},
+                 "value": {}, "facts": {"declarationKind": "definition"}},
+                {"identity": {"kind": "decl", "target": ["Project", "value"]},
+                 "value": {}, "facts": {"declarationKind": "unknown"}},
+                {"identity": {"kind": "decl", "target": ["Project", "value"]},
+                 "value": {}, "facts": {"declarationKind": "definition", "extra": True}},
+                {"identity": {"kind": "decl", "target": ["Project", "value"]},
+                 "value": {}, "facts": {"declarationKind": "definition",
+                                            "declarationType": "x" * 4097}},
+            ]
+            for record in cases:
+                with self.subTest(record=record):
+                    info = root / "snapshot.json"
+                    info.write_text(json.dumps({"records": [record]}))
+                    with self.assertRaisesRegex(ValueError, "facts"):
+                        target.publish(root, "Demo", "Project", "library", "Project",
+                                       ["Project.A=Project/A"], info)
+
     def test_ownership_collision_rejects_library_snapshot(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

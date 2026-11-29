@@ -41,5 +41,9 @@ unsafe def main (args : List String) : IO UInt32 := do
     | .error message => throw <| IO.userError message
   let path := FilePath.mk output
   path.ensureParentDir
-  IO.FS.writeFile path (Json.mkObj [("records", toJson frozen.toRecords)]).pretty
+  let records ← Prod.fst <$> Lean.Core.CoreM.toIO
+    (ctx := { fileName := "<ProofScript.LibraryInfoSnapshot>", fileMap := default })
+    (s := { env := env }) do
+      frozen.toRecordsWithFacts
+  IO.FS.writeFile path (Json.mkObj [("records", toJson records)]).pretty
   return 0

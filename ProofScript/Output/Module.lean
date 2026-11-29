@@ -155,28 +155,55 @@ def prepareModule (env : Environment) (registry : ProjectRegistry) (owner : Name
   for component in components do
     let mut value := component.value
     if let some declaration := component.declaration then
-      let facts ← checked <| freezeTheoremFacts env registry owner declaration
       let some _ := frozen.decls.find? (·.1 == declaration)
         | throw <| IO.userError s!"missing requested declaration Info for {declaration}"
-      let proof ← match value.getObjVal? "proof" with
-        | .ok proof => pure proof
-        | .error error => throw <| IO.userError error
-      let sorryAx ← match value.getObjVal? "sorryAx" with
-        | .ok sorryAx => pure sorryAx
-        | .error error => throw <| IO.userError error
-      let proof := match proof.getObjVal? "$resource" with
-        | .ok resource =>
-          match resource.getObjValAs? String "path" with
-          | .ok oldPath =>
-            (proofResources.find? (fun (entry : String × Json) => entry.1 == oldPath))
-              |>.map (fun (entry : String × Json) => entry.2) |>.getD proof
+      if component.kind == "definition" then
+        let some encodedDeclaration := value.getObjValAs? String "declaration" |>.toOption
+          | throw <| IO.userError s!"definition component is missing declaration identity: {declaration}"
+        unless encodedDeclaration == declaration.toString do
+          throw <| IO.userError s!"definition component identity disagrees with its declaration: {declaration}"
+        let some protocol := value.getObjValAs? Nat "definitionProtocol" |>.toOption
+          | throw <| IO.userError s!"definition component is missing its protocol: {declaration}"
+        unless protocol == 1 do
+          throw <| IO.userError s!"unsupported definition component protocol for {declaration}: {protocol}"
+        let some form := value.getObjValAs? String "form" |>.toOption
+          | throw <| IO.userError s!"definition component is missing its form: {declaration}"
+        unless form == "def" || form == "abbrev" do
+          throw <| IO.userError s!"unsupported definition form for {declaration}: {form}"
+        let some semantic := value.getObjVal? "semanticCode" |>.toOption
+          | throw <| IO.userError s!"definition component is missing semanticCode: {declaration}"
+        let some resource := semantic.getObjVal? "$resource" |>.toOption
+          | throw <| IO.userError s!"definition component has invalid semanticCode: {declaration}"
+        let some semanticPath := resource.getObjValAs? String "path" |>.toOption
+          | throw <| IO.userError s!"definition component semanticCode has no resource path: {declaration}"
+        unless paths.any (·.1 == semanticPath) do
+          throw <| IO.userError s!"definition component semantic resource is not persisted: {declaration}"
+        let projectId := (registry.declarationProject? env declaration).getD registry.selected
+          |>.projectId
+        value := value.setObjVal! "projectId" (toJson projectId)
+      else if component.kind == "theorem" || component.kind == "lemma" then
+        let facts ← checked <| freezeTheoremFacts env registry owner declaration
+        let proof ← match value.getObjVal? "proof" with
+          | .ok proof => pure proof
+          | .error error => throw <| IO.userError error
+        let sorryAx ← match value.getObjVal? "sorryAx" with
+          | .ok sorryAx => pure sorryAx
+          | .error error => throw <| IO.userError error
+        let proof := match proof.getObjVal? "$resource" with
+          | .ok resource =>
+            match resource.getObjValAs? String "path" with
+            | .ok oldPath =>
+              (proofResources.find? (fun (entry : String × Json) => entry.1 == oldPath))
+                |>.map (fun (entry : String × Json) => entry.2) |>.getD proof
+            | .error _ => proof
           | .error _ => proof
-        | .error _ => proof
-      value := json% {
-        declaration: $(facts.declaration), projectId: $(facts.projectId),
-        proofRefs: $(facts.proofRefs),
-        proofDependencies: $(facts.proofDependencies),
-        proof: $proof, sorryAx: $sorryAx }
+        value := json% {
+          declaration: $(facts.declaration), projectId: $(facts.projectId),
+          proofRefs: $(facts.proofRefs),
+          proofDependencies: $(facts.proofDependencies),
+          proof: $proof, sorryAx: $sorryAx }
+      else
+        throw <| IO.userError s!"unsupported declaration-bearing page component kind: {component.kind}"
     if component.kind == "references" then
       let mut references := #[]
       for reference in component.references do

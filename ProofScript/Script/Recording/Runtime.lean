@@ -1,6 +1,7 @@
 import ProofScript.Script.Recording.RecordEngine
 import ProofScript.Script.Recording.Parameter
-import ProofScript.Script.JsonBox
+import ProofScript.Script.Context
+import ProofScript.Script.Recording.State
 import ProofScript.Utils.Tactic
 import ProofScript.Utils.Syntax
 
@@ -110,6 +111,15 @@ def RecordingStep.recordValue (step : RecordingStep) (field : String) (value : R
     : TacticM Unit := withRollback do
   step.ensureOpen
   mergeRecordingSlotFields step.slot [(field, value)]
+
+def RecordingStep.recordContext (step : RecordingStep) (before : Bool)
+    (context : RecordedTheoremContext) : TacticM Unit := withRollback do
+  step.ensureOpen
+  let current ← getRecordingSlotItem step.slot
+  setRecordingSlotItem step.slot {
+    current with
+      contextBefore := if before then some context else current.contextBefore
+      contextAfter := if before then current.contextAfter else some context }
 
 /-- Internal bridge from resolved strategy contexts to branch routing. -/
 def RecordingStep.prepareBranchTargets (step : RecordingStep)

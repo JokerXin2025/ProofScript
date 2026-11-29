@@ -24,13 +24,16 @@ run_cmd do
   check "`*literal*` $x_1 + y^2$ [*link*](https://example.org/a?q=1)"
     #[.code "*literal*", .text " ", .math "x_1 + y^2", .text " ",
       .link #[.strong #[.text "link"]] "https://example.org/a?q=1"]
-  check "@<proof-text> @thm:Nat.add_comm @fig:plot-1."
+  check "@<proof-text> @thm:Nat.add_comm @def:Demo.addOne @fig:plot-1."
     #[.reference .heading "proof-text", .text " ",
       .reference .theorem "Nat.add_comm", .text " ",
+      .reference .definition "Demo.addOne", .text " ",
       .reference .figure "plot-1", .text "."]
   check "\\*literal\\* \\@<not-a-ref> [brackets]"
     #[.text "*literal* @<not-a-ref> [brackets]"]
   check "first\nsecond" #[.text "first\nsecond"]
+  check "inline @elab(expected := \"Nat\"){Nat.succ 0}"
+    #[.text "inline ", .elab { options := { expected := some "Nat" }, source := "Nat.succ 0" }]
   check "" #[]
 
 run_cmd do
@@ -56,6 +59,7 @@ run_cmd do
       ("@<2bad>", "invalid heading label '2bad'"),
       ("@<>", "invalid heading label ''"),
       ("@thm:", "invalid reference after '@thm:'"),
+      ("@def:", "invalid reference after '@def:'"),
       ("@fig:", "invalid reference after '@fig:'")] do
     checkError source message
 
@@ -72,6 +76,12 @@ run_cmd do
   ```lean
   theorem sample : True := by
     trivial
+  ```
+
+  Inline elaboration: @elab(template := "$infix"){Nat.add 1 2}.
+
+  ```elab (expected := "Nat → Nat")
+  fun x : Nat => x + 1
   ```
 
   ```

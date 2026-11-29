@@ -580,7 +580,7 @@ script_info «obtain_exist'» {
 }
 
 script_elab «funext»
-"funext" arg:ident => withMainContext do
+  "funext" argument:ident => withMainContext do
   let target ← getMainGoalExpr'
   unless target.isAppOfArity ``Eq 3 do
     throwError "`funext` can only be used on function equality goals"
@@ -590,10 +590,10 @@ script_elab «funext»
   | .forallE _ domain _ _, .forallE _ domain' _ _ =>
     unless ← isDefEq domain domain' do
       throwError "`funext` requires both sides of the equality to have the same function domain"
-    evalTactic <| ← `(tactic| funext $arg:ident)
+    evalTactic <| ← `(tactic| funext $argument:ident)
   | _, _ => throwError "`funext` can only be used on function equality goals"
 
-script_recorder «funext» auto (intro := [arg])
+script_recorder «funext» auto (intro := [argument])
 
 script_info «funext» {
   templates := [{
@@ -858,7 +858,7 @@ script_recorder «cases_by» => do
     record_goal "$goal_before"
     record_context "$context_before"
     record_param "h" h
-    record_value "subject" (← recordValueFrom "subject" (expressionType h.raw))
+    record_param_type "subject" h
   execute
 
 script_info «cases_by» {
@@ -975,6 +975,12 @@ script_macro «induction» (kind := strategy)
   induction $n:ident
 )
 
+script_recorder «induction» => do
+  record_goal "$goal_before"
+  record_context "$context_before"
+  record_param "n" n
+  execute
+
 script_info «induction» {
   color := (some (43, 106, 74), some (163, 194, 177), some (242, 247, 244)),
   templates := [{
@@ -1008,6 +1014,12 @@ script_macro «completeInduction» (kind := strategy)
 "complete_induction" n:ident => `(tactic|
   induction $n:ident using strongInductionOn
 )
+
+script_recorder «completeInduction» => do
+  record_goal "$goal_before"
+  record_context "$context_before"
+  record_param "n" n
+  execute
 
 script_info «completeInduction» {
   color := (some (97, 81, 154), some (189, 179, 216), some (246, 243, 250)),
@@ -1322,7 +1334,7 @@ script_recorder «infer» => do
   with_rollback do
     record_goal "$goal_before"
     record_context "$context_before"
-    record_value "init" (← expression init.raw)
+    record_param "init" init
     let (rhsValues, proofs) ← recordChain
     record_value "chain_rhs" (RecordedValue.array rhsValues)
     record_value "chain_proof" (RecordedValue.array proofs)

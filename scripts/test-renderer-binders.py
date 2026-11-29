@@ -11,11 +11,16 @@ from Lean2TeX.model import DisplayNode
 from Lean2TeX.renderer import LayoutRenderer
 
 def argument(index, mode="formula"):
-    return {"kind": "argument", "index": index, "mode": mode, "max_precedence": False}
+    return {"kind": "argument", "index": index, "mode": mode, "max_precedence": False, "precedence": None}
 
 
 def binder(index, depth, mode="formula"):
-    return {"kind": "binder", "index": index, "depth": depth, "mode": mode, "max_precedence": False}
+    return {"kind": "binder", "index": index, "depth": depth, "mode": mode}
+
+
+def body(index, depth, mode="formula"):
+    return {"kind": "body", "index": index, "depth": depth, "mode": mode,
+            "max_precedence": False, "precedence": None}
 
 
 def template(*parts, indices=(), label="formula", lang=None, mode="formula", precedence=60,
@@ -47,7 +52,7 @@ def leaf(name, kind="const"):
 registry = MacroRegistry()
 registry.add(macro_from_data(definition("Exists", arity=2, templates=[
     template(r"\exists\ ", binder(1, 1), r"\in ", argument(0), r",\ ",
-             {**binder(1, 2), "kind": "body", "depth": 1},
+             body(1, 1),
              indices=[0, 1], auto_arity=False),
     template("Exists(", argument(0), ",", argument(1), ")", indices=[0, 1], label="function", lang="en"),
 ])))

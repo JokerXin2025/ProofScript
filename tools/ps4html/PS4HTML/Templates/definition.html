@@ -1,0 +1,25 @@
+<section class="definition-card definition-form-${form}"
+  id="${anchor}" data-definition-id="${owner}" data-language-panel="${language}"${hidden}>
+  <h2><span class="definition-form-label">${form_label}</span> <span>${name}</span>
+    <button class="flip-btn" type="button" title="${source_title}" data-front-title="${source_title}" data-back-title="${back_title}"><i class="codicon codicon-file-code"></i></button>
+  </h2>
+  <div class="definition-flip proof-flip">
+    <div class="proof-flip-inner">
+      <div class="proof-flip-front">
+        <div class="definition-head ps-fit-viewport"><span class="ps-fit-content">${head}</span></div>
+        <div class="definition-body-label">${body_label}</div>
+        <div class="definition-body ps-fit-viewport"><span class="ps-fit-content">${body}</span></div>
+        <details class="definition-type">
+          <summary>${type_label}</summary>
+          <div class="definition-type-value ps-fit-viewport"><span class="ps-fit-content">${type_text}</span></div>
+        </details>
+      </div>
+      <div class="proof-flip-back proof-source-card">
+        <div class="verso-container">
+          <pre class="verso-source">${source_fragment}</pre>
+          <button class="verso-copy" type="button" data-verso-source="${source}" aria-label="${copy_label}" title="${copy_label}"><i class="codicon codicon-copy" aria-hidden="true"></i></button>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>

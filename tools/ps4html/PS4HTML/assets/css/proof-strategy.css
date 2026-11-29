@@ -7,10 +7,17 @@
     border-radius: 8px;
     padding: 0 var(--proof-inset) 8px var(--proof-indent);
     transition: background-color 0.25s, box-shadow 0.25s;
-    border-left: 1.5px solid var(--rule-left-border, var(--border-color));
     padding-left: calc(var(--proof-indent) - 2px);
     background: var(--rule-background, transparent);
 }
+
+/* Keep introducers at the strategy content inset; only branch content is
+ * pulled back so its child border starts at the strategy's former boundary.
+ */
+.proof-strategy > .proof-children > .proof-branch {
+    margin-left: calc(2px - var(--proof-indent));
+}
+
 .proof-rule-wrapper {
     color: var(--rule-tag-color);
     border-left: 2px solid var(--rule-left-border);
@@ -23,12 +30,10 @@
 .proof-strategy.remark {
     background: var(--remark-color-background);
     padding: 12px var(--strategy-content-inset) 10px var(--strategy-content-indent);
-    border-left: 0;
 }
 .proof-strategy.cause {
     background: var(--cause-color-background);
     padding: 12px var(--strategy-content-inset) 10px var(--strategy-content-indent);
-    border-left: 0;
 }
 
 .annotation-icon {

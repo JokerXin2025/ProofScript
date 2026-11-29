@@ -33,11 +33,11 @@ concept、relation、prefix、infix、postfix 共用同一模板模型。wrapper
 
 整个 `$` label 名称空间保留；四种符号简写置顶 `$relation/$prefix/$infix/$postfix`，语言始终 none，不改变显式默认。简写默认 formula，可用 `mode := text` 修改；手写模板使用 `template% { ... }` 表示文本、`template% ${ ... }$` 表示公式。优先级用 `template%:70`，原始参数编号用 `template% raw`，组合时优先级在 raw 前面。不再接受独立的 mode、precedence、auto_arity、isolated_args 字段。
 
-所有模板都有 precedence（冻结默认 60）。`$infixl` 和 `$infixr` 分别表示左结合与右结合，`$infix` 不省略同级括号；同优先级仅同一原始常量和同一实际模板可按标签省括号，其它组合保留。跨 text/formula 仍比较优先级，括号位于公式侧。`arg!`、`binder!`、`body!` 只对当前插入跳过自动括号，即使父子优先级均为 100；它们不改变子表达式的真实优先级。内部 `$ ... $` 是非嵌套的双向模式切换，按片段整体转换。
+所有模板都有 precedence（冻结默认 60），数值范围与 Lean parser 一致（0 到 `Lean.Parser.maxPrec`，当前为 1024）。`arg:70(0)` 和 `body:70(0, 1)` 可为单个插入位置指定父环境优先级，省略时继承模板优先级；`arg!`、`body!` 无条件跳过当前插入的自动括号，且不能与数值标注组合。`binder` 始终不加括号，且没有 `binder!` 语法。`$infixl` 和 `$infixr` 分别表示左结合与右结合，`$infix` 不省略同级括号；同优先级仅同一原始常量和同一实际模板可按标签省括号，其它组合保留。跨 text/formula 仍比较优先级，括号位于公式侧。它们不改变子表达式的真实优先级。内部 `$ ... $` 是非嵌套的双向模式切换，按片段整体转换。
 
 ## 冻结数据与浏览器重绘
 
-Lean 为根记录导出 arity、binder_infos、parameter_argument_indices，为每条模板导出 argument_indices 和 instructions。指令为 literal（content）、argument（index/mode/max_precedence）、binder（index/depth/mode/max_precedence）和 mode_switch（mode/instructions）。模式切换的子指令不可再含 mode_switch；选择器的 mode 必须匹配所在片段。index 是模板参数编号，经该模板映射读取 native 槽。输入配置不能填写这些派生字段。
+Lean 为根记录导出 arity、binder_infos、parameter_argument_indices，为每条模板导出 argument_indices 和 instructions。指令为 literal（content）、argument（index/mode/max_precedence/precedence）、binder（index/depth/mode）、body（index/depth/mode/max_precedence/precedence）和 mode_switch（mode/instructions）。`precedence` 为 null 时继承模板优先级。模式切换的子指令不可再含 mode_switch；选择器的 mode 必须匹配所在片段。index 是模板参数编号，经该模板映射读取 native 槽。输入配置不能填写这些派生字段。
 
 DisplayTree 保留稳定的原始参数槽，所有候选模板复用同一批节点和变量身份。Python 和浏览器执行相同指令、语言/结构回退与括号规则，切换 auto_arity 不重分配变量。每个 render root 保存原始常量身份、候选模板、初始选择、冻结名称和实际模板身份；alias 与目标独立选择。内置 label 的菜单标题本地化，kind 分类细分 prefix/infix/postfix。
 

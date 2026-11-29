@@ -1,24 +1,11 @@
 import ProofScript.Script.Contract
 import ProofScript.Utils.Json
-import ProofScript.Utils.JsonPath
 import ProofScript.Core.ModuleExtensionEntries
 
 namespace ProofScript
 
 open Lean
 open scoped InfoJson
-
-structure StepBinding where
-  path : JsonPath
-  contract : RecordingContract
-  deriving Inhabited
-
-def StepBinding.toJson (binding : StepBinding) := json% {
-  path: $(binding.path),
-  contractId: $(binding.contract.id)
-}
-
-instance : ToJson StepBinding := ⟨StepBinding.toJson⟩
 
 inductive ArtifactKind where
   | page | proof

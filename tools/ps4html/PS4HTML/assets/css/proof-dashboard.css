@@ -82,10 +82,72 @@
 .proof-dashboard-heading > :nth-child(2) { margin-left: 8px; }
 .proof-dashboard-context-row,
 .proof-dashboard-goal {
+    display: flex;
+    align-items: flex-start;
     min-width: 0;
     padding: 3px 24px;
     border-radius: 4px;
     overflow-wrap: anywhere;
+}
+.proof-dashboard-context-row > .proof-dashboard-marker {
+    flex: 0 0 1.5em;
+    width: auto;
+    margin-right: .3em;
+    margin-top: 3px;
+}
+.proof-dashboard-context-row > .statement-parameter-item,
+.proof-dashboard-context-row > .statement-condition-item {
+    display: block;
+    flex: 1 1 auto;
+    min-width: 0;
+    padding: 0;
+    margin: 0;
+    border: 0;
+    background: none;
+    list-style: none;
+}
+.proof-dashboard-context-row.proof-dashboard-parameters {
+    align-self: start;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 8px;
+    padding: 16px 18px 12px;
+    border: 1px solid transparent;
+    border-radius: 12px;
+}
+.proof-dashboard-context-row.proof-dashboard-parameters > .statement-parameter-item {
+    position: relative;
+    display: inline-flex;
+    flex: 0 0 auto;
+    align-items: center;
+    min-height: 32px;
+    box-sizing: border-box;
+    min-width: 0;
+    max-width: 100%;
+    padding: 4px 12px;
+    border: 1px solid #d1d5db;
+    border-radius: 7px;
+    background: #fff;
+    white-space: nowrap;
+}
+.proof-dashboard-context-row.proof-dashboard-parameters .proof-dashboard-marker {
+    position: absolute;
+    top: 2px;
+    left: 4px;
+    z-index: 1;
+    width: auto;
+    margin: 0;
+    font-size: .8em;
+    line-height: 1;
+}
+.proof-dashboard-context-row.proof-dashboard-parameters > .statement-parameter-item.proof-dashboard-parameter-changed {
+    padding-left: 18px;
+}
+.proof-dashboard-context-row .ps-fit-viewport {
+    min-width: 0;
+}
+.proof-dashboard-context-row > .statement-condition-item::before {
+    display: none;
 }
 .proof-dashboard-field { padding: 3px 8px; border-radius: 4px; }
 .proof-dashboard-marker,
@@ -93,6 +155,10 @@
     display: inline-block;
     width: 1.5em;
     margin-right: .3em;
+}
+.proof-dashboard-goal-mark {
+    flex: 0 0 1.5em;
+    width: auto;
 }
 .proof-dashboard-marker { font-weight: 600; }
 .proof-dashboard-marker .codicon,

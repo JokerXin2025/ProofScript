@@ -34,7 +34,7 @@
         let hash;
         try { hash = decodeURIComponent(window.location.hash.slice(1)); }
         catch (_) { hash = ""; }
-        if (hash.startsWith("theorem-")) {
+        if (hash.startsWith("theorem-") || hash.startsWith("definition-")) {
             const base = hash.endsWith("-en") ? hash.slice(0, -3) : hash;
             const anchor = language === "en" && document.getElementById(`${base}-en`) ? `${base}-en` : base;
             if (anchor !== hash && document.getElementById(anchor)) {

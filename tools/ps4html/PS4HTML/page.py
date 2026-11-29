@@ -16,7 +16,9 @@ from PS4HTML.Rules.media import render_figure, render_latex
 from PS4HTML.Rules.references import render_references
 from PS4HTML.schema import ResourceLoader, validate_document
 from PS4HTML.Rules.computation import render_computation
+from PS4HTML.Rules.definition import DefinitionRenderer
 from PS4HTML.info import name_text
+from PS4HTML.info import printed_name_key
 from PS4HTML.theorem_graph import theorem_id
 
 
@@ -57,6 +59,10 @@ def build_label_index(pages: list[Page]) -> dict[tuple[str, str], LabelTarget]:
                 value = data.get(declaration_kind, {}).get("value", {})
                 declaration = name_text(value["declaration"])
                 _add_label(labels, "theorem", declaration, page, _theorem_anchor(declaration))
+            elif "definition" in data:
+                value = data.get("definition", {}).get("value", {})
+                declaration = name_text(list(printed_name_key(value["declaration"])))
+                _add_label(labels, "definition", declaration, page, _definition_anchor(declaration))
             elif "figure" in data or "latex" in data:
                 tag = "figure" if "figure" in data else "latex"
                 value = data.get(tag, {}).get("value", {})
@@ -105,12 +111,15 @@ class PageRenderer:
         pages = self.pages or [page]
         theorem_navigation = self._theorem_navigation(page, current_output)
         navigation = render_module_navigation(pages, current_output, page.module, package_href,
-                                               self.default_language, theorem_navigation, self.project_info, package_home=True)
+                                               self.default_language, theorem_navigation, self.project_info,
+                                               package_home=True,
+                                               declaration_search=self.bundle.declaration_search_config(current_output))
         return render_page(page.module, "\n\n".join(contents), index_href, navigation,
                            self.default_language, self._expression_interactions,
-                            project_id=self.bundle.project_id, project_url=self.project_info.get("url", ""),
-                            asset_root=os.path.relpath(self.build_root.parent / "assets", (self.build_root / current_output).parent) + "/",
-                            verso_data=self.verso.data(page.module))
+                             project_id=self.bundle.project_id, project_url=self.project_info.get("url", ""),
+                             asset_root=os.path.relpath(self.build_root.parent / "assets", (self.build_root / current_output).parent) + "/",
+                             verso_data=self.verso.data(page.module),
+                             declaration_search=self.bundle.declaration_search_config(current_output))
 
     def _theorem_navigation(self, page, current_output):
         panels = []
@@ -187,11 +196,13 @@ class PageRenderer:
         package_href = os.path.relpath(self.build_root.parent / "index.html", (self.build_root / current_output).parent)
         navigation = render_module_navigation(
             self.pages, current_output, module, package_href, self.default_language,
-            project_info=self.project_info, package_home=True
+            project_info=self.project_info, package_home=True,
+            declaration_search=self.bundle.declaration_search_config(current_output)
         )
         return render_page(module, "\n\n".join(contents), index_href, navigation, self.default_language,
                            project_id=self.bundle.project_id, project_url=self.project_info.get("url", ""),
-                           asset_root=os.path.relpath(self.build_root.parent / "assets", (self.build_root / current_output).parent) + "/")
+                           asset_root=os.path.relpath(self.build_root.parent / "assets", (self.build_root / current_output).parent) + "/",
+                           declaration_search=self.bundle.declaration_search_config(current_output))
 
     def _descendant_index(self, module, current_output):
         descendants = [
@@ -223,11 +234,33 @@ class PageRenderer:
         envelope = data[tag]
         value = envelope.get("value") if isinstance(envelope, dict) else None
         if tag == "text":
-            return ProofTextRenderer(self.labels, self.build_root, current_output).render(value)
+            resolver = None
+            config = None
+            from PS4HTML.schema import ExpressionResolver
+            if isinstance(value, dict) and "expressions" in value:
+                resolver = ExpressionResolver(value["expressions"], value.get("expressionRoots"), value)
+            config = self.bundle.configuration(page.module)
+            return ProofTextRenderer(self.labels, self.build_root, current_output,
+                                     expression_resolver=resolver,
+                                     lean2tex_config=config,
+                                     interactions=self._expression_interactions,
+                                     language=self.default_language).render(value)
         if tag == "title":
             return TitleRenderer(self.labels, self.build_root, current_output).render(value)
         if tag in {"theorem", "lemma"}:
             return self._theorem(value, page, index)
+        if tag == "definition":
+            try:
+                config = self.bundle.configuration(page.module)
+            except (OSError, ValueError) as error:
+                raise PS4HTMLError(f"Invalid Lean2TeX configuration for {page.module}: {error}") from error
+            declaration = value.get("declaration")
+            if not isinstance(declaration, str) or declaration not in config.declaration_info:
+                raise PS4HTMLError(f"Definition Info is missing: {declaration}")
+            return DefinitionRenderer(
+                config=config, interactions=self._expression_interactions, bundle=self.bundle,
+                diagnostics=self.diagnostics, default_language=self.default_language
+            ).render(value, page, index, self.verso)
         if tag == "latex":
             rendered, diagnostics = render_latex(value, self.project_root, self.resources)
             self.diagnostics.extend(diagnostics)
@@ -360,6 +393,10 @@ def _render_code_only_declaration(name, anchor, code, lines, theorem_id, stateme
 
 def _theorem_anchor(declaration) -> str:
     return f"theorem-{declaration}"
+
+
+def _definition_anchor(declaration) -> str:
+    return f"definition-{declaration}"
 
 
 def directory_modules(pages: list[Page]) -> list[str]:

@@ -1,5 +1,5 @@
 document.addEventListener('DOMContentLoaded', () => {
-    document.querySelectorAll('.theorem-proof, .page-media-latex, .proof-text-card').forEach(card => {
+    document.querySelectorAll('.theorem-proof, .definition-card, .page-media-latex, .proof-text-card').forEach(card => {
         const inner = card.querySelector('.proof-flip-inner');
         const button = card.querySelector('.flip-btn');
         if (!inner || !button) return;

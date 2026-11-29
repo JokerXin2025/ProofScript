@@ -12,9 +12,9 @@ const exists = {occurrence: 'exists', name: 'Exists', kind: 'concept', metadata:
     ]},
 ]};
 const key = '["constant", "Exists"]';
-const argument = index => ({kind: 'argument', index, mode: 'formula', max_precedence: false});
-const binder = (index, depth) => ({kind: 'binder', index, depth, mode: 'formula', max_precedence: false});
-const body = (index, depth) => ({kind: 'body', index, depth, mode: 'formula', max_precedence: false});
+const argument = index => ({kind: 'argument', index, mode: 'formula', max_precedence: false, precedence: null});
+const binder = (index, depth) => ({kind: 'binder', index, depth, mode: 'formula'});
+const body = (index, depth) => ({kind: 'body', index, depth, mode: 'formula', max_precedence: false, precedence: null});
 const literal = content => ({kind: 'literal', content});
 const template = (label, instructions, options = {}) => ({
     label, lang: null, mode: 'formula', content: 'inspection only',

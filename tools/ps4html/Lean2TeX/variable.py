@@ -91,10 +91,39 @@ def math_name(name: str) -> str:
     suffix = len(name)
     while suffix > 0 and name[suffix - 1] in "₀₁₂₃₄₅₆₇₈₉":
         suffix -= 1
-    base = re.sub(r"(?<!\\)_(\d+)$", r"_{\1}", name[:suffix])
+    raw_base = name[:suffix]
+    # Protect the numeric subscript introduced below while escaping the rest
+    # of the user name.  Otherwise ``x_1`` would become ``x\_\{1\}``.
+    protected = re.sub(r"(?<!\\)_(\d+)$", lambda match: f"\x00{match.group(1)}\x00", raw_base)
+    has_subscript = "_" in raw_base or "\x00" in protected
+    base = _escape_math_name(protected)
+    base = re.sub("\x00(\\d+)\x00", r"_{\1}", base)
     if suffix < len(name):
         digits = name[suffix:].translate(str.maketrans("₀₁₂₃₄₅₆₇₈₉", "0123456789"))
-        if "_" in base:
+        if has_subscript:
             base = "{" + base + "}"
         return base + "_{" + digits + "}"
     return base
+
+
+def _escape_math_name(value: str) -> str:
+    """Escape TeX syntax in a user/fresh-variable name.
+
+    An underscore is syntax in math mode, not ordinary identifier text.  The
+    numeric-subscript form is grouped by ``math_name`` before this helper is
+    called, so only underscores that remain here are literal identifier
+    characters.  The other escapes prevent unusual but valid Lean names from
+    changing the surrounding TeX structure as well.
+    """
+    replacements = {
+        "\\": r"\textbackslash{}",
+        "{": r"\{",
+        "}": r"\}",
+        "_": r"\_",
+        "%": r"\%",
+        "#": r"\#",
+        "&": r"\&",
+        "$": r"\$",
+        "^": r"\^{}",
+    }
+    return "".join(replacements.get(char, char) for char in value)

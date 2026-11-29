@@ -3,6 +3,8 @@
     --statement-muted: #64748b;
     --statement-line: #cbd5e1;
     --statement-blue: #2563eb;
+    --statement-marker-width: 12px;
+    --statement-marker-gap: 14px;
     margin: 20px 8px 28px;
     color: var(--statement-ink);
     line-height: 1.8;
@@ -14,28 +16,44 @@
     flex-wrap: wrap;
     align-items: stretch;
     gap: 8px;
-    margin: 0 0 24px;
+    margin: 0;
     padding: 16px 18px 12px;
-    border: 1px solid var(--statement-line);
+    border: 1px solid transparent;
     border-radius: 12px;
     background: transparent;
+    transition: border-color .25s, box-shadow .25s;
 }
 
 .statement-parameters::before {
-    content: "";
+    content: "Parameters";
     position: absolute;
     top: -10px;
     left: 18px;
     padding: 0 8px;
     color: var(--statement-muted);
     background: #fff;
-    content: "Parameters";
     font: 10px/20px system-ui, -apple-system, sans-serif;
     letter-spacing: .12em;
     text-transform: uppercase;
+    opacity: 0;
+    visibility: hidden;
+    transition: opacity .25s, visibility 0s linear .25s;
 }
 
 .theorem-statement[data-language="zh"] .statement-parameters::before { content: "参数"; }
+
+.statement-parameters:hover,
+.statement-parameters:focus-within {
+    border-color: var(--statement-line);
+    box-shadow: 0 0 2px rgba(0, 0, 0, 0.12);
+}
+
+.statement-parameters:hover::before,
+.statement-parameters:focus-within::before {
+    opacity: 1;
+    visibility: visible;
+    transition-delay: 0s;
+}
 
 .statement-parameter-mark { display: none; }
 
@@ -49,82 +67,151 @@
     padding: 4px 12px;
     border: 1px solid #d1d5db;
     border-radius: 7px;
-    background: transparent;
+    background: #fff;
     white-space: nowrap;
-    transition: border-color .18s ease, box-shadow .18s ease, transform .18s ease;
+    transition: background-color .25s, box-shadow .25s;
 }
 
-.statement-implication {
-    display: grid;
-    grid-template-columns: 1fr;
-    gap: 18px;
+.statement-conclusion:hover {
+    box-shadow: 0 0 2px rgba(0, 0, 0, 0.3);
+    background: rgba(255, 255, 255, 0.5);
+    transform: translateY(-1px);
 }
 
 .statement-conditions {
     position: relative;
     display: grid;
     grid-template-columns: minmax(0, 1fr);
-    gap: 10px;
+    gap: 0;
     margin: 0;
-    padding: 0;
+    padding: 16px 18px 12px;
+    border: 1px solid transparent;
+    border-radius: 12px;
     list-style: none;
+    transition: border-color .25s, box-shadow .25s;
 }
 
-.statement-conditions li,
-.statement-conclusion {
+.statement-conditions::before {
+    content: "Conditions";
+    position: absolute;
+    top: -10px;
+    left: 18px;
+    padding: 0 8px;
+    color: var(--statement-muted);
+    background: #fff;
+    font: 10px/20px system-ui, -apple-system, sans-serif;
+    letter-spacing: .12em;
+    text-transform: uppercase;
+    opacity: 0;
+    visibility: hidden;
+    transition: opacity .25s, visibility 0s linear .25s;
+}
+
+.theorem-statement[data-language="zh"] .statement-conditions::before { content: "已知条件"; }
+
+.statement-conditions:hover,
+.statement-conditions:focus-within {
+    border-color: var(--statement-line);
+    box-shadow: 0 0 2px rgba(0, 0, 0, 0.12);
+}
+
+.statement-conditions:hover::before,
+.statement-conditions:focus-within::before {
+    opacity: 1;
+    visibility: visible;
+    transition-delay: 0s;
+}
+
+.statement-conditions li {
     position: relative;
-    min-height: 48px;
+    min-height: 0;
     box-sizing: border-box;
     min-width: 0;
-    padding: 10px 16px 10px 42px;
-    border: 1px solid #dbe3ee;
-    border-radius: 9px;
-    background: #fff;
-    transition: border-color .18s ease, transform .18s ease;
+    padding: 6px 16px 6px calc(var(--statement-marker-width) + var(--statement-marker-gap));
+    border: 0;
+    border-left: 0;
+    border-radius: 8px;
+    background: transparent;
+    transition: none;
+}
+
+.statement-condition-item {
+    list-style: none;
 }
 
 .statement-conditions li::before {
     content: "";
     position: absolute;
     top: 50%;
-    left: 16px;
-    width: 9px;
-    height: 9px;
+    left: calc((var(--statement-marker-width) - 7px) / 2);
+    width: 7px;
+    height: 7px;
     box-sizing: border-box;
-    border: 2px solid #94a3b8;
+    border: 0;
     border-radius: 50%;
+    background: #475569;
     transform: translateY(-50%);
+    opacity: 0;
+    transition: opacity .18s ease;
 }
 
-.statement-conditions li:hover,
-.statement-conclusion:hover {
-    border-color: var(--statement-blue);
-    transform: translateY(-1px);
-}
-
-.statement-conditions li:hover::before {
-    border-color: var(--statement-blue);
-    background: #bfdbfe;
-}
+.statement-conditions li:hover::before,
+.statement-conditions li:focus-within::before { opacity: 1; }
 
 .statement-arrow { display: none; }
 
 .statement-conclusion {
+    position: relative;
     display: flex;
     align-items: center;
-    gap: 14px;
-    min-height: 58px;
-    padding-left: 18px;
+    gap: var(--statement-marker-gap);
+    padding: 16px 18px 12px;
+    border: 1px solid transparent;
+    border-radius: 12px;
+    background: transparent;
     font-size: 1.05em;
+    transition: border-color .25s, box-shadow .25s, background-color .25s, transform .25s;
+}
+
+.statement-conclusion::after {
+    content: "TARGET";
+    position: absolute;
+    top: -10px;
+    left: 18px;
+    padding: 0 8px;
+    color: var(--statement-muted);
+    background: #fff;
+    font: 10px/20px system-ui, -apple-system, sans-serif;
+    letter-spacing: .12em;
+    text-transform: uppercase;
+    opacity: 0;
+    visibility: hidden;
+    transition: opacity .25s, visibility 0s linear .25s;
+}
+
+.theorem-statement[data-language="zh"] .statement-conclusion::after { content: "待证目标"; }
+
+.statement-conclusion:hover,
+.statement-conclusion:focus-within {
+    border-color: var(--statement-line);
+    box-shadow: 0 0 2px rgba(0, 0, 0, 0.12);
+}
+
+.statement-conclusion:hover::after,
+.statement-conclusion:focus-within::after {
+    opacity: 1;
+    visibility: visible;
+    transition-delay: 0s;
 }
 
 .statement-conclusion > .ps-fit-viewport {
     flex: 1;
+    min-width: 0;
 }
 
 .statement-conclusion::before {
     content: "⊢";
-    flex: 0 0 auto;
+    flex: 0 0 var(--statement-marker-width);
     color: var(--statement-blue);
     font: 16px Georgia, serif;
 }
@@ -160,7 +247,10 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-    .statement-parameters > span,
     .statement-conditions li,
-    .statement-conclusion { transition: none; }
+    .statement-conditions,
+    .statement-conditions::before,
+    .statement-conditions li::before,
+    .statement-conclusion,
+    .statement-conclusion::after { transition: none; }
 }

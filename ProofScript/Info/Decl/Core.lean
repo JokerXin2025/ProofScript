@@ -1,4 +1,5 @@
 import ProofScript.Info.Merge
+import ProofScript.Info.Decl.Facts
 
 namespace ProofScript
 
@@ -71,9 +72,9 @@ def compileDefinitionInstructions (template : DefinitionTemplate) :
   let compileAtom := fun mode part => (do
     match part with
       | .literal text => pure (.literal text)
-      | .argument index max => pure (.argument index mode max)
-      | .binder index layer max => pure (.binder index layer mode max)
-      | .body index depth max => pure (.body index depth mode max)
+      | .argument index max precedence => pure (.argument index mode max precedence)
+      | .binder index layer => pure (.binder index layer mode)
+      | .body index depth max precedence => pure (.body index depth mode max precedence)
     : Except String DefinitionTemplateInstruction)
   let mut instructions : Array DefinitionTemplateInstruction := #[]
   for part in template.content.parts do
@@ -164,12 +165,12 @@ def freezeDeclValue (env : Environment) (target : Name) (value : DeclInfo) :
         if (parameterTemplateReferences content).arguments.any (· >= facts.explicit_indices.size) then
           throw <| constraint "parameter_template" "parameter_template references a missing explicit type argument"
     let active := !nativeTheorem && value.kind != .wrapper && value.kind != .alias
-    let templates ← value.templates.mapIdxM fun index template =>
+    let templates ← value.templates.entries.mapIdxM fun index template =>
       (freezeDefinitionTemplate facts template active).mapError fun error =>
         infoFieldError "templates" (infoIndexError index error)
     TypedInfoChange.validate (.decl target #[⟨.names, value.names⟩, ⟨.tags, value.tags⟩])
     let value : DeclInfo := { value with
-      default_template := value.default_template.or ((value.templates[0]?).map (fun (template : DefinitionTemplate) => template.label)) }
+      default_template := value.default_template.or ((value.templates.entries[0]?).map (fun (template : DefinitionTemplate) => template.label)) }
     return json% {
       names: $(value.names),
       tags: $(value.tags), var_name: $(value.var_name), kind: $(value.kind),

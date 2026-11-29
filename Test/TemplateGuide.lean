@@ -81,13 +81,13 @@ decl_info templates Set.Icc + [{
 /-!
 ## 4. 优先级与自动括号
 
-`template%` 后可选的 `:数字` 用于表示模版优先级。
-优先级只能是 0 到 100 的自然数字面量；此字段未提供时默认采用 60。
-这个数字是展示优先级，不是 Lean parser 的记号优先级。
+`template%` 后可选的 `:数字` 用于表示模版优先级；`arg` 和 `body` 后也可写 `:数字`，表示该插入位置自己的父环境优先级。
+优先级是 0 到 `Lean.Parser.maxPrec` 的自然数字面量（当前最大值为 1024）；此字段未提供时默认采用 60。
+这个数字与 Lean parser 使用同一优先级标尺。
 
 数值越大，绑定越紧。常见选择为：关系 50，加法 65，乘法 70，幂 80，
-函数调用 90，原子或自带完整分组的表达式 100。这些是配置习惯，不是语法限制。
-子表达式优先级较低时需要括号；普通模板在同级时也保守保留括号。
+函数调用 90 等数值可以继续沿用；这些数值与 Lean parser 的优先级共用同一标尺。
+子表达式优先级较低时需要括号；普通模板在同级时也保守保留括号。参数位置未写优先级时继承模版优先级。
 因此，自定义 label 下的 `arg(0) "+" arg(1)` 不会自动获得左结合性。
 如需设定左右结合性，可将 `label` 设定为 `"$infixl"` 或 `"$infixr"`。
 
@@ -108,8 +108,7 @@ decl_info templates HMul.hMul + [{
 /-!
 ## 5. `arg!`：子表达式强制最高优先级
 
-变体 `arg!` 表示在插入该子表达式时假定最大优先级，从而始终不会添加括号。
-即使父子优先级都为 100，`arg!` 也不会自动加括号。
+变体 `arg!` 表示在插入该子表达式时跳过自动括号判断，并不等价于最大优先级。也可以使用 `arg:70(0)` 为单个位置指定父环境优先级；数值标注与 `!` 不能同时使用。
 
 适合使用 `!` 变体的位置包括：分式的分子、分母，根号内部，以及已经分组的指数。
 例如 `(a + b) / (c + d)` 的分子和分母已由 `\\frac{...}{...}` 包住，
@@ -164,7 +163,7 @@ decl_info templates Prod.mk + [{
 
 * `binder(m, n)` 取参数 m 的第 n 层 lambda 的绑定变量。
 * `body(m, n)` 去掉前 n 层连续 lambda，取剩余正文（可能仍然是 lambda 函数）。
-* 可使用 `binder!` 和 `body!` 变体，规则和 `arg!` 相同。
+* `binder` 始终直接插入绑定变量，不添加括号；不存在 `binder` 语法。
 
 例如参数为 `fun x => fun y => x + y` 时，第一层 binder 是 x，第二层是 y；
 深度 1 的 body 是 `fun y => x + y`，深度 2 的 body 是 `x + y`。
@@ -177,13 +176,13 @@ decl_info templates Prod.mk + [{
 
 `Finset.sum` 的显式参数 0 是有限集合，参数 1 是求和函数。
 对 `Finset.sum s (fun i => i + 1)`，可用 `binder(1, 1)` 取 i，
-用 `body(1, 1)` 取 `i + 1`。下标已经分组，因此使用 `binder!` 和 `arg!`；
+用 `body(1, 1)` 取 `i + 1`。下标已经分组，因此使用 `arg!`；
 求和正文保留普通 `body`，让它按优先级处理括号。
 -/
 
 decl_info templates Finset.sum + [{
   label := "sum", content :=
-  template%:60 ${ r"\sum_{" binder!(1, 1) r"\in " arg!(0) "} " body(1, 1) }$
+  template%:60 ${ r"\sum_{" binder(1, 1) r"\in " arg!(0) "} " body(1, 1) }$
 }, {
   label := "call", content :=
   template%:90 ${ r"\operatorname{sum}(" arg!(0) ", " arg!(1) ")" }$
@@ -199,5 +198,5 @@ decl_info templates Finset.sum + [{
 
 decl_info templates setOf + [{
   label := "set-builder", content :=
-  template%:100 ${ r"\{" binder!(0, 1) r"\mid " body!(0, 1) r"\}" }$
+  template%:100 ${ r"\{" binder(0, 1) r"\mid " body!(0, 1) r"\}" }$
 }]

@@ -5,6 +5,7 @@
 -/
 
 import ProofScript.Utils.Core
+import Lean.Parser.Extra
 
 open Lean Elab Parser.Term
 

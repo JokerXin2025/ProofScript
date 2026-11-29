@@ -1,6 +1,5 @@
 import ProofScript.Script.Recording.Strategy
 import ProofScript.Script.Recording.Parameter
-import ProofScript.Script.Recording.Params
 
 open Lean Elab Tactic
 
@@ -33,46 +32,34 @@ appropriate recording block automatically for a plain `do` body.
 
 namespace ProofScript
 
-open scoped ValueRecorder
-
 /-- Run a recorder's `do` block, restoring tactic state if it fails. -/
-macro "with_rollback" " do" body:doSeq : doElem =>
-  `(doElem| Lean.Elab.Tactic.withRollback do $body:doSeq)
+macro "with_rollback" " do" sequence:doSeq : doElem =>
+  `(doElem| Lean.Elab.Tactic.withRollback do $sequence:doSeq)
 
-private def recordValue {α : Type} [step : RecordingStep] [RecordValue α]
-    (field : String) (value : α) (context : RecordContext := none)
+private def recordRecordedValue [step : RecordingStep]
+    (field : String) (action : TacticM RecordedValue)
     : TacticM Unit := withRollback do
   step.ensureOpen
-  let recorded ← recordValueFromContext field value context
+  let recorded ← recordValueFrom field action
   step.recordValue field recorded
+
+private def recordValue {α : Type} [step : RecordingStep] [RecordValue α]
+    (field : String) (value : α) : TacticM Unit :=
+  recordRecordedValue field (RecordValue.record value)
+
+private def recordParameter {α : Type} [step : RecordingStep] [RecordParameter α]
+    (field : String) (value : α) (context : RecordContext := none) : TacticM Unit :=
+  recordRecordedValue field (RecordParameter.record value context)
+
+private def recordParameterTypeValue [step : RecordingStep]
+    (field : String) (value : TSyntax `term) (context : RecordContext := none) : TacticM Unit :=
+  recordRecordedValue field (recordParameterType field value context)
 
 private def recordGoal (target : Option MVarId := none)
     : TacticM RecordedValue := do
   match target.or (← getGoals).head? with
   | none => return .plain (toJson "completed")
   | some goal => goal.withContext <| recordExpression (← goal.getType)
-
-/-- Snapshot visible local names and types together, preserving their alignment. -/
-private def recordContext (target : Option MVarId := none)
-    : TacticM (Array String × Array RecordedValue) := do
-  match target.or (← getGoals).head? with
-  | none => return (#[], #[])
-  | some goal => goal.withContext do
-      let mut names := #[]
-      let mut types := #[]
-      let mut used : List String := []
-      for decl in (← getLCtx) do
-        if decl.isImplementationDetail then continue
-        let base := decl.userName.toString
-        let mut name := base
-        let mut index := 1
-        while used.contains name do
-          name := s!"{base}_{index}"
-          index := index + 1
-        used := name :: used
-        names := names.push name
-        types := types.push (← recordExpression decl.type)
-      return (names, types)
 
 private def recordContextFields [step : RecordingStep] (field : String)
     (target : Option MVarId := none) : TacticM Unit := withRollback do
@@ -81,9 +68,8 @@ private def recordContextFields [step : RecordingStep] (field : String)
     | "$context_before" => pure "before"
     | "$context_after" => pure "after"
     | _ => throwError "record_context expects `$context_before` or `$context_after`"
-  let (names, types) ← recordContext target
-  recordValue ("$context_names_" ++ suffix) names
-  recordValue ("$context_types_" ++ suffix) types
+  let context ← captureTheoremContext target
+  step.recordContext (suffix == "before") context
 
 private def executeRecorderPredecessor [RecorderPredecessor] : TacticM Unit :=
   RecorderPredecessor.run
@@ -94,7 +80,7 @@ macro "record_param "
     value:term:arg
     atomic("(" &"goal" " := ") goal:term ")"
 : doElem => `(doElem| (open scoped ProofScript.ParamRecorder in
-  recordValue $field $value (some (← resolveGoal! (← getGoals) $goal))
+  recordParameter $field $value (some (← resolveGoal! (← getGoals) $goal))
 ))
 
 /-- Record the current value of a script parameter in the main context. -/
@@ -102,8 +88,21 @@ macro "record_param "
     field:term:arg
     value:term:arg
 : doElem => `(doElem| (open scoped ProofScript.ParamRecorder in
-  recordValue $field $value
+  recordParameter $field $value
 ))
+
+/-- Record the elaborated type of a script parameter in the main context. -/
+macro "record_param_type "
+    field:term:arg
+    value:term:arg
+    atomic("(" &"goal" " := ") goal:term ")"
+: doElem => `(doElem| recordParameterTypeValue $field $value (some (← resolveGoal! (← getGoals) $goal)))
+
+/-- Record the elaborated type of a script parameter in the main context. -/
+macro "record_param_type "
+    field:term:arg
+    value:term:arg
+: doElem => `(doElem| recordParameterTypeValue $field $value)
 
 /-- Record a static value. -/
 macro "record_value "

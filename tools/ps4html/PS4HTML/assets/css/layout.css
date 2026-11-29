@@ -574,6 +574,7 @@ a.theorem-dependency-node:hover {
 
 .sidebar-display-controls .language-button,
 .sidebar-display-controls .display-options-button,
+.sidebar-display-controls .declaration-search-button,
 .sidebar-display-controls .share-button {
     display: inline-flex;
     align-items: center;
@@ -599,6 +600,8 @@ a.theorem-dependency-node:hover {
 .sidebar-display-controls .language-button:focus-visible,
 .sidebar-display-controls .display-options-button:hover,
 .sidebar-display-controls .display-options-button:focus-visible,
+.sidebar-display-controls .declaration-search-button:hover,
+.sidebar-display-controls .declaration-search-button:focus-visible,
 .sidebar-display-controls .share-button:hover,
 .sidebar-display-controls .share-button:focus-visible,
 .sidebar-display-controls .language-switcher.is-open .language-button,
@@ -611,6 +614,12 @@ a.theorem-dependency-node:hover {
 .share-dialog button:focus-visible {
     outline: 2px solid #93c5fd;
     outline-offset: 1px;
+}
+
+.sidebar-display-controls .declaration-search-button:disabled {
+    color: var(--text-muted);
+    cursor: not-allowed;
+    opacity: 0.55;
 }
 
 .share-dialog {

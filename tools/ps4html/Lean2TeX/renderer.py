@@ -28,7 +28,7 @@ class _Rendered:
     tex: str
     mode: str = "formula"
     fixity: str = "atom"
-    precedence: int = 100
+    precedence: int = 1024
     associativity: str = "none"
     identity: tuple[str, str, str | None] | None = None
 
@@ -289,7 +289,11 @@ class LayoutRenderer:
                     value = rendered.tex
                 elif instruction.max_precedence:
                     value = self._switch_mode(rendered.tex, rendered.mode, instruction.mode)
+                elif instruction.kind == "binder":
+                    value = self._switch_mode(rendered.tex, rendered.mode, instruction.mode)
                 else:
+                    if instruction.precedence is not None:
+                        insertion = replace(insertion, precedence=instruction.precedence)
                     value = self._child_tex(rendered, insertion, position)
                 position += 1
             return value

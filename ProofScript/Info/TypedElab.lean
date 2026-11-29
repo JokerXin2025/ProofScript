@@ -26,13 +26,13 @@ inductive DeclField where
 deriving BEq
 
 abbrev DeclField.Value : DeclField → Type
-| .names              => List InternationalName
+| .names              => InternationalNames
 | .varName            => String
-| .tags               => List InternationalName
+| .tags               => InternationalNames
 | .kind               => DeclKind
 | .wrapperIndex       => OptionalInput Nat
 | .aliasTarget        => OptionalInput DeclarationRef
-| .templates          => Array DefinitionTemplate
+| .templates          => DefinitionTemplates
 | .defaultTemplate    => OptionalInput String
 | .calcSymbol         => OptionalInput String
 | .parameterTemplate  => OptionalInput String
@@ -132,55 +132,52 @@ namespace TypedInfoChange
 def validate : TypedInfoChange → Except String Unit
 | .decl _ edits => edits.forM fun edit => match edit with
   | ⟨.names, value⟩ => do
-    let mut languages : Array (Option String) := #[]
-    for index in [:value.length] do
-      let entry := value[index]!
-      let atEntry := fun error => infoFieldError "names" (infoIndexError index error)
-      if entry.value.trimAscii.toString.isEmpty then
-        throw <| atEntry (infoFieldError "value" "must not be empty")
-      if entry.key.any (·.isEmpty) then
-        throw <| atEntry (infoFieldError "lang" "lang must not be empty")
-      if languages.contains entry.key then
-        throw <| atEntry (infoFieldError "lang" "duplicate name language")
-      languages := languages.push entry.key
+     let mut languages : Array (Option String) := #[]
+     for index in [:value.entries.length] do
+       let entry := value.entries[index]!
+       let atEntry := fun error => infoFieldError "names" (infoIndexError index error)
+       if entry.2.trimAscii.toString.isEmpty then
+         throw <| atEntry (infoFieldError "value" "must not be empty")
+       let key := some entry.1.code
+       if languages.contains key then
+         throw <| atEntry (infoFieldError "lang" "duplicate name language")
+       languages := languages.push key
   | ⟨.tags, value⟩ => do
-    for index in [:value.length] do
-      let entry := value[index]!
-      let atEntry := fun error => infoFieldError "tags" (infoIndexError index error)
-      if entry.value.trimAscii.toString.isEmpty then
-        throw <| atEntry (infoFieldError "value" "must not be empty")
-      if entry.key.any (·.isEmpty) then
-        throw <| atEntry (infoFieldError "lang" "lang must not be empty")
+     for index in [:value.entries.length] do
+       let entry := value.entries[index]!
+       let atEntry := fun error => infoFieldError "tags" (infoIndexError index error)
+       if entry.2.trimAscii.toString.isEmpty then
+         throw <| atEntry (infoFieldError "value" "must not be empty")
   | ⟨.templates, value⟩ => do
-    let mut keys : Array (String × Option String) := #[]
-    for index in [:value.size] do
-      let template := value[index]!
-      let atTemplate := fun error => infoFieldError "templates" (infoIndexError index error)
-      unless isNonemptyBasicAscii template.label do
-        throw <| atTemplate (infoFieldError "label" "label must be a nonempty printable ASCII string")
-      if template.label.startsWith "$" && !builtinDefinitionLabels.contains template.label then
-        throw <| atTemplate (infoFieldError "label" "unknown reserved template label")
-      if template.lang.value.any (·.code.isEmpty) then
-        throw <| atTemplate (infoFieldError "lang" "lang must not be empty")
-      if template.label.startsWith "$" && template.lang.value.isSome then
-        throw <| atTemplate (infoFieldError "lang" "reserved templates must not specify lang")
-      if template.content.display.isEmpty then
-        throw <| atTemplate (infoFieldError "content" "must not be empty")
-      if template.content.precedence.any (· > 100) then
-        throw <| atTemplate (infoFieldError "precedence" "precedence exceeds 100")
-      for part in template.content.atoms do
-        match part with
-        | .literal _ => pure ()
-        | .argument .. => pure ()
-        | .binder _ layer _ =>
-          if layer == 0 then
-            throw <| atTemplate (infoFieldError "content" "binder layers start at 1")
-        | .body .. => pure ()
-      let key := template.key
-      if keys.contains key then
-        throw <| infoFieldError "templates"
-          (infoIndexError index "duplicate label and lang combination")
-      keys := keys.push key
+     let mut keys : Array (String × Option String) := #[]
+     for index in [:value.entries.size] do
+       let template := value.entries[index]!
+       let atTemplate := fun error => infoFieldError "templates" (infoIndexError index error)
+       unless isNonemptyBasicAscii template.label do
+         throw <| atTemplate (infoFieldError "label" "label must be a nonempty printable ASCII string")
+       if template.label.startsWith "$" && !builtinDefinitionLabels.contains template.label then
+         throw <| atTemplate (infoFieldError "label" "unknown reserved template label")
+       if template.lang.value.any (·.code.isEmpty) then
+         throw <| atTemplate (infoFieldError "lang" "lang must not be empty")
+       if template.label.startsWith "$" && template.lang.value.isSome then
+         throw <| atTemplate (infoFieldError "lang" "reserved templates must not specify lang")
+       if template.content.display.isEmpty then
+         throw <| atTemplate (infoFieldError "content" "must not be empty")
+       if template.content.precedence.any (· > Lean.Parser.maxPrec) then
+         throw <| atTemplate (infoFieldError "precedence" "precedence exceeds Lean's parser maximum")
+       for part in template.content.atoms do
+         match part with
+         | .literal _ => pure ()
+         | .argument .. => pure ()
+         | .binder _ layer =>
+           if layer == 0 then
+             throw <| atTemplate (infoFieldError "content" "binder layers start at 1")
+         | .body .. => pure ()
+       let key := template.key
+       if keys.contains key then
+         throw <| infoFieldError "templates"
+           (infoIndexError index "duplicate label and lang combination")
+       keys := keys.push key
   | ⟨.calcSymbol, ⟨some ""⟩⟩ => throw (infoFieldError "calc_symbol" "must not be empty")
   | ⟨.parameterTemplate, ⟨some template⟩⟩ => do
     if template.isEmpty then
