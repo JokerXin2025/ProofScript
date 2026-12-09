@@ -1,28 +1,15 @@
-import ProofScript.Script.Recording.Runtime
+import ProofScript.Script.Recorder.Runtime
 import ProofScript.Utils.Tactic
 
 namespace ProofScript
 
 open Lean Elab Tactic
 
-/-- A resolved proof branch with its canonical output name. Names come from the
-    full goal tag when usable, otherwise from a per-invocation synthetic ID. -/
-structure StrategyBranch where
-  name : Name
-  goal : MVarId
-
-/-- Goals produced by strategy execution, before its branch proofs run. -/
-structure StrategyContexts where
-  branches : List StrategyBranch
-  main : Option MVarId := none
-  continuation : Option MVarId := none
-  private proofGoals : List MVarId := []
-
 /-- Resolve script labels in the same remaining-goal order used by Lean's focus tactic.
     A continuation is a named goal role. It is removed from the anonymous branch
     pool, while explicit branch labels may still resolve any visible goal. -/
 def resolveStrategyContexts (nodes : List (Option Name)) (continuation : Option Name := none) :
-    TacticM StrategyContexts := do
+    TacticM (List RecordingStrategyBranch) := do
   let goals ← getGoals
   let continuation ← match continuation with
     | none => pure none
@@ -32,7 +19,7 @@ def resolveStrategyContexts (nodes : List (Option Name)) (continuation : Option 
         pure (some goal)
   let proofGoals := goals.filter fun goal => continuation != some goal
   let mut remaining ← proofGoals.filterM fun goal => return !(← goal.isAssigned)
-  let mut branches : List StrategyBranch := []
+  let mut branches : List RecordingStrategyBranch := []
   for node in nodes do
     let goal ←
       if node.isNone then
@@ -49,40 +36,23 @@ def resolveStrategyContexts (nodes : List (Option Name)) (continuation : Option 
     let tag := (← goal.getTag).eraseMacroScopes
     let usableTag := !tag.isAnonymous && tag != `anonymous &&
       ![`name, `info].contains tag
-    let label ← if usableTag && !branches.any (·.name == tag) then
+    let label ← if usableTag && !branches.any (·.label == tag) then
       pure tag
     else do
       let mut index := branches.length
       let mut candidate := Name.mkSimple s!"__strategy_branch_{index}"
-      while branches.any (·.name == candidate) do
+      while branches.any (·.label == candidate) do
         index := index + 1
         candidate := Name.mkSimple s!"__strategy_branch_{index}"
       pure candidate
-    branches := branches ++ [{ name := label, goal }]
-  return {
-    branches
-    main := goals.head?
-    proofGoals
-    continuation
-  }
-
-/-- Select an actual goal for a direct record or a strategy parameter record. -/
-def StrategyContexts.goal (contexts : StrategyContexts) (target : Option Name) :
-    TacticM (Option MVarId) := do
-  match target with
-  | none => pure contexts.main
-  | some target => resolveGoal? (contexts.proofGoals ++ contexts.continuation.toList) target
-
-/-- Route subsequent script proofs to child recordings and reserve stable completion data. -/
-def RecordingStep.prepareBranches (step : RecordingStep) (contexts : StrategyContexts) : TacticM Unit :=
-  step.prepareBranchTargets (contexts.branches.map fun branch =>
-    { label := branch.name, goal := branch.goal })
+    branches := branches ++ [{ label := label, goal := goal }]
+  return branches
 
 /-- Prepare the route after the body returns, even when that body returns early. -/
 def withPreparedStrategyBranches (step : RecordingStep) (body : TacticM α)
-    (contexts : TacticM StrategyContexts) : TacticM α := do
+    (branches : TacticM (List RecordingStrategyBranch)) : TacticM α := do
   let result ← body
-  step.prepareBranches (← contexts)
+  step.prepareBranches (← branches)
   return result
 
 /-- Select the route entry for the goal currently focused by Lean. The route

@@ -189,14 +189,14 @@ decl_info choosePoint {
 
 /-! ## A page-level ProofText index for checking definition references -/
 
-#page text r#"
-= Definition gallery <definition-gallery>
+#page text (label := «definition-gallery-index», lang := en) {
+=\ Definition\ gallery\ <definition-gallery>
 
-The page contains an affine combination @def:PageDefinitionGallery.affineCombination,
-an interval hull @def:PageDefinitionGallery.intervalHull, a midpoint
-@def:PageDefinitionGallery.midpoint, a recursive Fibonacci definition
-@def:PageDefinitionGallery.fibonacci, and a noncomputable supremum
-@def:PageDefinitionGallery.supremumOrZero.
-"#
+The\ page\ contains\ an\ affine\ combination\ \def{PageDefinitionGallery.affineCombination},
+an\ interval\ hull\ \def{PageDefinitionGallery.intervalHull},\ a\ midpoint
+\def{PageDefinitionGallery.midpoint},\ a\ recursive\ Fibonacci\ definition
+\def{PageDefinitionGallery.fibonacci},\ and\ a\ noncomputable\ supremum
+\def{PageDefinitionGallery.supremumOrZero}.
+}
 
 end PageDefinitionGallery

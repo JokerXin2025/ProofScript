@@ -1,14 +1,25 @@
 (function () {
-    const supported = ["zh", "en"];
+    const getSupported = () => {
+        const menuButtons = Array.from(document.querySelectorAll(".language-menu [data-language]"))
+            .map(item => item.dataset.language)
+            .filter(Boolean);
+        return menuButtons.length ? menuButtons : ["zh", "en"];
+    };
     const parameter = "ps4html-language";
     const pageDefault = document.documentElement.dataset.defaultLanguage;
-    const fallback = supported.includes(pageDefault) ? pageDefault : "en";
+    const getFallback = () => {
+        const supported = getSupported();
+        return supported.includes(pageDefault) ? pageDefault : (supported.includes("en") ? "en" : supported[0]);
+    };
     const currentLanguage = () => {
+        const supported = getSupported();
         const value = new URL(window.location.href).searchParams.get(parameter);
-        return supported.includes(value) ? value : fallback;
+        return supported.includes(value) ? value : getFallback();
     };
 
     function setLanguage(language, writeUrl = true) {
+        const supported = getSupported();
+        const fallback = getFallback();
         if (!supported.includes(language)) return;
         if (writeUrl) {
             const url = new URL(window.location.href);
@@ -21,12 +32,12 @@
             if (panel.classList.contains("theorem-dependency-navigation")) return;
             panel.hidden = panel.dataset.languagePanel !== language;
         });
-        document.documentElement.lang = language === "en" ? "en" : "zh-CN";
+        document.documentElement.lang = language === "zh" ? "zh-CN" : language;
         document.querySelectorAll(".language-current").forEach(current => {
-            current.textContent = language === "en" ? "EN" : "中文";
+            current.textContent = language === "zh" ? "中文" : language.toUpperCase();
         });
         document.querySelectorAll("[data-display-option-text]").forEach(label => {
-            label.textContent = language === "en" ? label.dataset.labelEn : label.dataset.labelZh;
+            label.textContent = language === "zh" ? label.dataset.labelZh : label.dataset.labelEn;
         });
         document.querySelectorAll(".language-menu [data-language]").forEach(item => {
             item.setAttribute("aria-checked", item.dataset.language === language ? "true" : "false");
@@ -35,8 +46,15 @@
         try { hash = decodeURIComponent(window.location.hash.slice(1)); }
         catch (_) { hash = ""; }
         if (hash.startsWith("theorem-") || hash.startsWith("definition-")) {
-            const base = hash.endsWith("-en") ? hash.slice(0, -3) : hash;
-            const anchor = language === "en" && document.getElementById(`${base}-en`) ? `${base}-en` : base;
+            let base = hash;
+            for (const lang of supported) {
+                if (lang !== "zh" && hash.endsWith(`-${lang}`)) {
+                    base = hash.slice(0, -(lang.length + 1));
+                    break;
+                }
+            }
+            const candidate = language === "zh" ? base : `${base}-${language}`;
+            const anchor = document.getElementById(candidate) ? candidate : base;
             if (anchor !== hash && document.getElementById(anchor)) {
                 const url = new URL(window.location.href);
                 url.hash = anchor;

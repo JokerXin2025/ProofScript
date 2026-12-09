@@ -14,7 +14,15 @@ script_elab «cite» (kind := metadata)
     throwErrorAt thm "`{thm}` should be a theorem"
   stageTheoremRef ⟨name, false⟩
 
-script_recorder «cite» auto (clear := [thm])
+script_recorder «cite» => do
+  with_rollback do
+    record_target "$target_before"
+    record_context_before
+    record_param "thm_before" thm
+  execute
+  with_rollback do
+    record_target "$target_after"
+    record_context_after
 
 script_info «cite» {
   display := false

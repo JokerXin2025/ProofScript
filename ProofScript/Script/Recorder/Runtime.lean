@@ -1,13 +1,49 @@
-import ProofScript.Script.Recording.RecordEngine
-import ProofScript.Script.Recording.Parameter
-import ProofScript.Script.Context
-import ProofScript.Script.Recording.State
+import ProofScript.Script.Recorder.Recorder
+import ProofScript.Script.Recorder.State
+import ProofScript.Script.Expression
 import ProofScript.Utils.Tactic
 import ProofScript.Utils.Syntax
 
 open Lean Meta Elab Tactic
 
 namespace ProofScript
+
+/-- Capture a local context using the same parameter/condition split as a
+    theorem statement. Local names are intentionally not retained. -/
+def captureTheoremContext (target : Option MVarId := none) : TacticM RecordedTheoremContext := do
+  match target.or (← getGoals).head? with
+  | none => return { parameters := #[], conditions := #[] }
+  | some goal => goal.withContext do
+    let mut parameters := #[]
+    let mut conditions := #[]
+    for decl in (← getLCtx) do
+      if decl.isImplementationDetail then continue
+      let type ← captureExpression decl.type
+      if (← Meta.isProp decl.type) || decl.binderInfo == .instImplicit then
+        conditions := conditions.push type
+      else
+        parameters := parameters.push {
+          variableExpr := ← captureExpression decl.toExpr
+          typeExpr := type
+          isInstance := decl.binderInfo == .instImplicit }
+    return { parameters, conditions }
+
+/-- Capture the statement represented by a completed declaration type.
+
+    Native theorem elaboration has already introduced all declaration binders
+    into the type. Rebuild a temporary goal for the final conclusion so the
+    existing context/expression capture code can be reused without capturing
+    the helper or the original pre-elaboration syntax. -/
+def captureTheoremStatementFromType (type : Expr) : TermElabM Unit := do
+  Meta.forallTelescopeReducing type fun _ conclusion => do
+    let goal ← Meta.mkFreshExprMVar conclusion
+    let _ ← Tactic.run goal.mvarId! do
+      let context ← captureTheoremContext
+      let conclusion ← captureExpression (← getMainGoalExpr)
+      setRecordingStatement {
+        parameters := context.parameters, conditions := context.conditions,
+        conclusion }
+    pure ()
 
 register_option proofScript.recording.strategyNodes : String := {
   defValue := ""
@@ -32,10 +68,6 @@ def withRecordingStrategyNodes (encoded : String)
     (action : TacticM α) : TacticM α :=
   withOptions (·.set `proofScript.recording.strategyNodes encoded) action
 
-/-- The selected parser candidate is scoped to this tactic invocation, including
-    nested `evalTactic` calls. No recording identity survives elaboration rollback. -/
-private def recordingRuleOption : Name := `proofScript.recordingRule
-
 /-- The predecessor captured when a recorder body is declared. -/
 class RecorderPredecessor where
   run : TacticM Unit
@@ -59,28 +91,14 @@ def withRecordingRule (ruleId : Name) (action : TacticM α) : TacticM α := with
   let previous ← selectedRecordingContract
   selectRecordingContract (some (.ofRegistration registration))
   try
-    withOptions (·.set recordingRuleOption registration.ruleId) action
+    action
   finally
     selectRecordingContract previous
 
 def getRecordingRule : TacticM Name := do
-  match (← getOptions).get? recordingRuleOption with
-  | some ruleId => return ruleId
-  | _ => throwError "recording tactic must be invoked through a script recorder"
-
-/-- Return the declaration registration selected for this recorder invocation.
-    The Environment remains the source of truth; the invocation contract only
-    carries the routing identity needed while a recording is running. -/
-def currentRecordingRegistration : TacticM (Option ScriptTacticRegistration) := do
-  let ruleId ← getRecordingRule
-  pure <| (scriptTacticRegistrations (← getEnv)).find? (·.ruleId == ruleId)
-
-def currentRecordingConfig : TacticM (Option ScriptRecordingConfig) := do
-  match ← currentRecordingRegistration with
-  | some registration => return some registration.config
-  | none => return (← selectedRecordingContract).map fun contract =>
-      { kind := contract.kind, continuation := contract.continuation }
-
+  match ← selectedRecordingContract with
+  | some contract => return contract.ruleId
+  | none => throwError "recording tactic must be invoked through a script recorder"
 
 /-- A scoped recording destination. Its storage position is deliberately private. -/
 class RecordingStep where
@@ -112,32 +130,29 @@ def RecordingStep.recordValue (step : RecordingStep) (field : String) (value : R
   step.ensureOpen
   mergeRecordingSlotFields step.slot [(field, value)]
 
-def RecordingStep.recordContext (step : RecordingStep) (before : Bool)
+def RecordingStep.recordContext (step : RecordingStep) (position : ContextPosition)
     (context : RecordedTheoremContext) : TacticM Unit := withRollback do
   step.ensureOpen
   let current ← getRecordingSlotItem step.slot
   setRecordingSlotItem step.slot {
     current with
-      contextBefore := if before then some context else current.contextBefore
-      contextAfter := if before then current.contextAfter else some context }
+      contextBefore := match position with
+        | .before => some context
+        | .after => current.contextBefore
+      contextAfter := match position with
+        | .before => current.contextAfter
+        | .after => some context }
 
-/-- Internal bridge from resolved strategy contexts to branch routing. -/
-def RecordingStep.prepareBranchTargets (step : RecordingStep)
+/-- Route subsequent script proofs to child recordings and reserve stable completion data. -/
+def RecordingStep.prepareBranches (step : RecordingStep)
     (branches : List RecordingStrategyBranch) : TacticM Unit :=
   withRollback do
     step.ensureOpen
     if branches.isEmpty then throwError "recording strategy must have at least one branch"
-    let mut seen : List Name := []
-    for branch in branches do
-      let label := branch.label
-      if label.isAnonymous || label == `anonymous || seen.contains label || [`name, `info].contains label then
-        throwError "invalid or duplicate strategy branch label `{label}`; branches must have distinct non-reserved export labels"
-      seen := label :: seen
     let childPrefix := step.slot.box ++ "_strategy_" ++ step.slot.token.toString
     registerRecordingStrategy { slot := step.slot, childPrefix, labels := branches.map (·.label) }
     for branch in branches do
-       ensureBox (childPrefix ++ "_" ++ branch.label.toString)
-    beginStrategyBranches childPrefix (branches.map fun branch =>
-      { label := branch.label, goal := branch.goal })
+      ensureBox (childPrefix ++ "_" ++ branch.label.toString)
+    beginStrategyBranches childPrefix branches
 
 end ProofScript

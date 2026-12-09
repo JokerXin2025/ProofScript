@@ -10,7 +10,7 @@ from contextvars import ContextVar
 from itertools import count
 from Lean2TeX import Expr2TeX
 from Lean2TeX.configuration import EffectiveConfiguration
-from PS4HTML.i18n import SUPPORTED_LANGUAGES, TRANSLATIONS, normalize_language, tr
+from PS4HTML.i18n import SUPPORTED_LANGUAGES, TRANSLATIONS, active_languages, language_display_name, normalize_language, tr
 from PS4HTML.recording import BRANCHES_FIELD, RULE_ID_FIELD, proof_steps
 from PS4HTML.schema import Expression
 
@@ -92,11 +92,16 @@ def render_annotation(sort, icon, content):
     )
 
 def render_proof(proof_state, title, content, lines_count, code, anchor = "", language="en", default_language="en", theorem_id="", statement="", source=""):
+    statement_divider = (
+        f'<h3 class="statement-proof-divider">{html.escape(tr("statement.proof", language))}</h3>'
+        if statement.strip() else ""
+    )
     return TEMPLATE_PROOF.substitute(
         proof_state = proof_state,
         title = html.escape(title),
         content = indent_markup(content, "        "),
         statement = statement,
+        statement_divider = statement_divider,
         lines_count = lines_count,
         code = code,
         source = html.escape(source, quote=True),
@@ -110,13 +115,16 @@ def render_proof(proof_state, title, content, lines_count, code, anchor = "", la
         lines_label = tr("proof.lines", language),
         back_title = tr("proof.back_title", language),
         copy_label = tr("proof.copy_source", language),
+        statement_label = html.escape(tr("statement.label", language), quote=True),
     )
 
 def render_page(title, contents, index_href, navigation = "", default_language="en", interactions=None,
                 project_id="", project_url="", asset_root=None, verso_data=None, declaration_search=None):
-    language = normalize_language(default_language)
+    languages = active_languages()
+    language = normalize_language(default_language, languages)
     index_path = Path(index_href)
     project_base_url = index_path.parent.as_posix().rstrip("/") + "/" if index_path.parent.as_posix() != "." else "./"
+    expression_keys = [key for key in TRANSLATIONS["en"] if key.startswith("expression.")]
     interaction_data = ""
     if interactions is not None:
         contents = interactions.uniquify(contents)
@@ -124,8 +132,8 @@ def render_page(title, contents, index_href, navigation = "", default_language="
         interaction_payload = interactions.as_dict()
         interaction_payload["ui"] = {
             lang: {key.removeprefix("expression."): tr(key, lang)
-                   for key in TRANSLATIONS[lang] if key.startswith("expression.")}
-            for lang in SUPPORTED_LANGUAGES
+                   for key in expression_keys}
+            for lang in languages
         }
         payload = json.dumps(interaction_payload, ensure_ascii=False, separators=(",", ":"))
         payload = payload.replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")
@@ -136,8 +144,8 @@ def render_page(title, contents, index_href, navigation = "", default_language="
         contents = interactions.materialize_text(contents)
     expression_ui = {
         lang: {key.removeprefix("expression."): tr(key, lang)
-               for key in TRANSLATIONS[lang] if key.startswith("expression.")}
-        for lang in SUPPORTED_LANGUAGES
+               for key in expression_keys}
+        for lang in languages
     }
     expression_ui_data = json.dumps(expression_ui, ensure_ascii=False, separators=(",", ":"))
     expression_ui_data = expression_ui_data.replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")
@@ -148,7 +156,7 @@ def render_page(title, contents, index_href, navigation = "", default_language="
         navigation = indent_markup(navigation, "        "),
         contents = indent_markup(contents, "    "),
         default_language = default_language,
-        html_language = "zh-CN" if language == "zh" else "en",
+        html_language = "zh-CN" if language == "zh" else html.escape(language, quote=True),
         project_base_url = html.escape(project_base_url, quote=True),
         package_base_url = html.escape((asset_root or project_base_url + "assets/").removesuffix("assets/"), quote=True),
         project_id = html.escape(project_id, quote=True),
@@ -347,6 +355,11 @@ def render_module_navigation(pages, current_output: Path, current_module: str | 
     search_url = html.escape(declaration_search.get("url", ""), quote=True)
     search_title = tr("search.title", language) if declaration_search.get("enabled") else tr("search.disabled", language)
     search_disabled = "" if declaration_search.get("enabled") else " disabled"
+    language_buttons = "\n        ".join(
+        f'<button type="button" role="menuitemradio" data-language="{html.escape(lang, quote=True)}">'
+        f'<span class="language-node-mark" aria-hidden="true"></span>{html.escape(language_display_name(lang))}</button>'
+        for lang in active_languages()
+    )
     return f'''<aside class="module-sidebar" aria-label="{html.escape(tr("page.module_directory", language), quote=True)}" data-declaration-search-enabled="{search_enabled}" data-declaration-search-url="{search_url}">
   <div class="module-sidebar-inner">
     <div class="module-sidebar-heading">
@@ -361,8 +374,7 @@ def render_module_navigation(pages, current_output: Path, current_module: str | 
         <i class="codicon codicon-globe" aria-hidden="true"></i>
       </button>
       <div class="language-menu" role="menu">
-        <button type="button" role="menuitemradio" data-language="zh"><span class="language-node-mark" aria-hidden="true"></span>{html.escape(tr("language.zh", language))}</button>
-        <button type="button" role="menuitemradio" data-language="en"><span class="language-node-mark" aria-hidden="true"></span>{html.escape(tr("language.en", language))}</button>
+        {language_buttons}
       </div>
     </div>
     <div class="display-options">
@@ -496,14 +508,16 @@ class ProofEngine:
         return html.escape(str(node))
 
     def render_relation(self, relation):
-        """Escape literal calc text once; dynamic relations use expression layout."""
+        """Render a calc connector as formula math or escaped literal text."""
         if not isinstance(relation, Expression):
             raise ValueError("Calc relation requires a registered expression occurrence")
-        symbol = self.renderer.render_relation(relation)
+        rendered = self.renderer.render_relation(relation)
         self.diagnostics.extend(self.renderer.diagnostics_dict())
-        if symbol is None:
+        if rendered is None:
             return html.escape(self.tex(relation))
-        return f'<span class="proof-text-literal">{html.escape(symbol)}</span>'
+        if rendered.mode == "formula":
+            return f'${html.escape(rendered.text)}$'
+        return f'<span class="proof-text-literal">{html.escape(rendered.text)}</span>'
 
     def text(self, key, **values):
         return tr(key, self.language, **values)

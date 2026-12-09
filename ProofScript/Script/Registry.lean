@@ -1,5 +1,8 @@
 import Lean.Parser.Syntax
 import Lean.EnvExtension
+import ProofScript.Utils.SHA256
+import ProofScript.Utils.Json
+import ProofScript.Utils.JsonPath
 import ProofScript.Core.ModuleExtensionEntries
 
 namespace ProofScript
@@ -22,16 +25,29 @@ structure ScriptRecordingConfig where
   /-- The named goal which continues the parent recording, when present. -/
   continuation : Option Lean.Name := none
 
-/-- Parameter timing for one explicitly generated automatic recorder. -/
-structure AutoRecordingConfig where
-  intro : Array Lean.Name := #[]
-  clear : Array Lean.Name := #[]
-
 def ScriptRecordingConfig.isStrategy (config : ScriptRecordingConfig) : Bool :=
   config.kind == .strategy
 
 def ScriptRecordingConfig.isMetadata (config : ScriptRecordingConfig) : Bool :=
   config.kind == .metadata
+
+/-- Which existing recorder version a new `script_recorder` delegates to on `execute`. -/
+inductive ScriptRecorderBase where
+  /-- Delegate to the most recently registered recorder version (default). -/
+  | previous
+  /-- Delegate directly to version zero (the auto-generated initial recorder). -/
+  | init
+  /-- Delegate to a previously registered recorder with the given label. -/
+  | labeled (label : String)
+  deriving Inhabited, BEq
+
+/-- Declaration-time configuration for `script_recorder`. -/
+structure ScriptRecorderConfig where
+  /-- Optional label identifying this recorder version for future `base := "..."` lookups. -/
+  label : Option String := none
+  /-- Which existing recorder version `execute` runs inside this recorder. -/
+  base : ScriptRecorderBase := .previous
+  deriving Inhabited
 
 /-- One generated recorder; the array index is its version number. -/
 structure ScriptRecorderVersion where
@@ -51,7 +67,7 @@ structure ScriptTacticRegistration where
   arguments : Array (TSyntax ``Lean.Parser.Command.macroArg) := #[]
 
 /-- Recorder bodies are generated under a deterministic name from their parser kind. -/
-def recorderBodyName (kind : Name) : Name := kind ++ `body
+def recorderBodyName (kind : Name) : Name := `_root_ ++ kind ++ `body
 
 /-- The Environment is the source of truth. Editor re-elaboration rolls back the
     Environment, whereas process-wide IO refs survive the rollback. -/
@@ -95,5 +111,33 @@ def scriptRegistrationForRecorder (env : Environment) (ruleId : Name) :
   let some registration := (scriptTacticRegistrations env).find? (·.ruleId == ruleId)
     | throw s!"[script recorder] unknown registration `{ruleId}`"
   return registration
+
+open scoped InfoJson
+
+/-- Immutable invocation metadata; generated parser/elaborator names are not contract identity. -/
+structure RecordingContract where
+  ruleId : Name
+  name : String
+  kind : ScriptKind
+  continuation : Option Name
+  deriving Inhabited, ToJson
+
+def RecordingContract.ofRegistration (registration : ScriptTacticRegistration) : RecordingContract :=
+  { ruleId := registration.ruleId, name := registration.name, kind := registration.config.kind,
+    continuation := registration.config.continuation }
+
+def RecordingContract.id (contract : RecordingContract) : String := (toJson contract).sha256
+
+structure StepBinding where
+  path : JsonPath
+  contract : RecordingContract
+  deriving Inhabited
+
+def StepBinding.toJson (binding : StepBinding) := json% {
+  path: $(binding.path),
+  contractId: $(binding.contract.id)
+}
+
+instance : ToJson StepBinding := ⟨StepBinding.toJson⟩
 
 end ProofScript

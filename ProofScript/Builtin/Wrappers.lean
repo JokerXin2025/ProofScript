@@ -6,7 +6,7 @@ import ProofScript.Extensions.ProofText
 
 -- TODO: determine the precedence of text-templates
 
-#page title "Wrapper Configurations in *ProofScript*"
+#page title (label := BuiltinWrappers) { Wrapper\ Configurations\ in\ \b{ProofScript} }
 
 
 decl_info wrapper OfNat.ofNat 1

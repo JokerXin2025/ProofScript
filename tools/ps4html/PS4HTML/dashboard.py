@@ -9,7 +9,7 @@ from PS4HTML.statement import render_condition_item, render_parameter_item
 
 
 CONTEXT_FIELDS = ("$context_before", "$context_after")
-GOAL_FIELDS = ("$goal_before", "$goal_after")
+GOAL_FIELDS = ("$target_before", "$target_after")
 
 
 def _context_value(step, before, proof):
@@ -54,7 +54,7 @@ def validate_dashboard(step, board, resolver=None, path=None):
             for index, condition in enumerate(context["conditions"]):
                 resolver.require_root(root + ("conditions", index), condition)
     for field in GOAL_FIELDS:
-        if field in step and step[field]["kind"] != "expression" and step[field] != {"kind": "plain", "value": "completed"}:
+        if field in step and step[field]["kind"] != "expr" and step[field] != {"kind": "plain", "value": "completed"}:
             raise ValueError("Dashboard goal must be an expression or completed")
 
 

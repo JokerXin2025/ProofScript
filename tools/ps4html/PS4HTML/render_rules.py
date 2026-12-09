@@ -116,12 +116,12 @@ def validate_record(rule, step, *, resolver=None, path=None):
                     not isinstance(items, list) or len(items) != len(arrays[0]) for items in arrays):
                 raise ValueError(f"Invalid recorded {renderer} chain")
             for key in ("chain_rhs", "chain_relation") if renderer == "calc" else ("chain_rhs",):
-                if any(item["kind"] != "expression" for item in step[key]["value"]):
+                if any(item["kind"] != "expr" for item in step[key]["value"]):
                     raise ValueError(f"Invalid {renderer} {key} expression")
-            if any(item["kind"] != "expression" and item != {"kind": "plain", "value": "hole"}
+            if any(item["kind"] != "expr" and item != {"kind": "plain", "value": "hole"}
                    for item in step["chain_proof"]["value"]):
                 raise ValueError(f"Invalid {renderer} proof state")
-            if step["init"]["kind"] != "expression":
+            if step["init"]["kind"] != "expr":
                 raise ValueError(f"Invalid {renderer} init expression")
         elif renderer == "svg":
             if step["metadata_title"]["kind"] != "plain" or not isinstance(step["metadata_title"]["value"], str) or \
@@ -227,7 +227,8 @@ def validate_rules(document, module, imports=None):
 
 
 def _language(entries, language):
-    return next((entry for entry in entries if template_language(entry) == language), entries[0])
+    return next((entry for entry in entries if template_language(entry) == language),
+                next((entry for entry in entries if template_language(entry) == "en"), entries[0]))
 
 
 def _template(text, step, proof, branch_index=None):

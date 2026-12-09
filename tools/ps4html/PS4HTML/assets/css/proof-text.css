@@ -7,6 +7,9 @@
     --paper-code: #17212b;
     --paper-code-text: #e7eef3;
     --paper-highlight: #fff0a8;
+    --proof-text-font-rm: Georgia, "Noto Serif SC", "Songti SC", serif;
+    --proof-text-font-sf: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", sans-serif;
+    --proof-text-font-tt: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
 }
 
 .proof-text-card {
@@ -25,9 +28,21 @@
 
 .proof-text {
     color: var(--paper-ink);
-    font-family: Georgia, "Noto Serif SC", "Songti SC", serif;
+    font-family: var(--proof-text-font-sf);
     font-size: 16px;
     line-height: 1.8;
+}
+
+.proof-text-rm {
+    font-family: var(--proof-text-font-rm);
+}
+
+.proof-text-sf {
+    font-family: var(--proof-text-font-sf);
+}
+
+.proof-text-tt {
+    font-family: var(--proof-text-font-tt);
 }
 
 .proof-text > :first-child {
@@ -273,13 +288,6 @@
 
 .proof-text blockquote p:last-child {
     margin-bottom: 0;
-}
-
-.proof-text .display-math {
-    margin: 26px 0;
-    padding: 0;
-    overflow-x: auto;
-    text-align: center;
 }
 
 .proof-text ::selection {

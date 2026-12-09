@@ -99,6 +99,18 @@ class DisplayTemplate:
     def effective_associativity(self) -> str:
         return {"$infixl": "left", "$infixr": "right"}.get(self.label, "none")
 
+
+@dataclass(frozen=True)
+class ParameterTemplate:
+    """A frozen multilingual parameter description template."""
+
+    mode: str
+    content: str
+    language: str | None
+    auto_arity: bool
+    argument_indices: tuple[int, ...]
+    instructions: tuple[TemplateInstruction, ...]
+
 @dataclass(frozen=True)
 class Macro:
     name: str

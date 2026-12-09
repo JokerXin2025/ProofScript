@@ -6,14 +6,10 @@ import ProofScript.Info.Script.Commands
 script_macro «admit»
 "admit" reason:str => `(tactic| sorry)
 
-script_recorder «admit» auto (clear := [reason])
-
-/-
-script_recorder «admit» => do
+script_recorder «admit» (base := init) => do
   with_rollback do
     record_param "reason" reason
-  execute init
--/
+  execute
 
 script_info «admit» { renderer := «admit» }
 

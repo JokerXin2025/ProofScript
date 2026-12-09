@@ -269,8 +269,8 @@
       "required": ["$ruleId"],
       "properties": {
         "$ruleId": {"type": "string", "minLength": 1},
-        "$goal_before": {"$ref": "#/$defs/recordedValue"},
-        "$goal_after": {"$ref": "#/$defs/recordedValue"},
+        "$target_before": {"$ref": "#/$defs/recordedValue"},
+        "$target_after": {"$ref": "#/$defs/recordedValue"},
         "$branches": {"type": "array", "items": {"$ref": "#/$defs/branch"}}
       },
       "additionalProperties": {"$ref": "#/$defs/recordedValue"}

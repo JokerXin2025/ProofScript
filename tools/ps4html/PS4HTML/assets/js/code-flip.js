@@ -50,6 +50,8 @@ document.addEventListener('DOMContentLoaded', () => {
             button.title = flipped
                 ? (button.dataset.backTitle || '返回证明')
                 : (button.dataset.frontTitle || '查看 Lean 源码');
+            button.setAttribute?.('aria-label', button.title);
+            button.setAttribute?.('aria-pressed', String(flipped));
             document.dispatchEvent(new Event('ps4html:layoutchange'));
         });
 

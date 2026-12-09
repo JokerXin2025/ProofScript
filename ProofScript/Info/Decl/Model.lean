@@ -25,6 +25,11 @@ structure DefinitionTemplate where
   content : TemplateContent
 deriving Inhabited, BEq, ToJson, InfoCodec
 
+structure ParameterTemplate where
+  lang : OptionalInput Language := {}
+  content : ParameterTemplateContent
+deriving Inhabited, BEq, ToJson, InfoCodec
+
 /-! The declaration configuration lists use dedicated syntax.  Keeping the
     containers distinct from ordinary Lean arrays/lists lets their codecs
     accept the compact, line-oriented forms without changing global list
@@ -47,11 +52,25 @@ syntax str : definitionTemplateRemovalEntry
 syntax str " | " ident : definitionTemplateRemovalEntry
 syntax (name := definitionTemplateRemovals) "[" sepByIndentSemicolon(definitionTemplateRemovalEntry) "]" : term
 
+declare_syntax_cat parameterTemplateEntry
+syntax ident " => " term : parameterTemplateEntry
+syntax (name := parameterTemplates) "[" sepByIndentSemicolon(parameterTemplateEntry) "]" : term
+
+private partial def findSyntaxOfKind (stx : Syntax) (kind : SyntaxNodeKind) : Option Syntax :=
+  if stx.isOfKind kind then some stx
+  else if stx.getKind == `choice then stx.getArgs.findSome? (findSyntaxOfKind · kind)
+  else none
+
 /-- Language constructor metadata is not part of a template's identity. -/
 def DefinitionTemplate.key (template : DefinitionTemplate) : String × Option String :=
   (template.label, template.lang.value.map (·.code))
 
 def DefinitionTemplate.mode (template : DefinitionTemplate) : DisplayMode := template.content.mode
+
+def ParameterTemplate.key (template : ParameterTemplate) : Option String :=
+  template.lang.value.map (·.code)
+
+def ParameterTemplate.mode (template : ParameterTemplate) : DisplayMode := template.content.mode
 
 private def decodeBuiltinLanguage (stx : TSyntax `term) : CoreM Language := do
   let `(term| $lang:ident) := stx
@@ -97,16 +116,16 @@ private def decodeLegacyEntry (stx : TSyntax `term) : CoreM (Language × String)
 
 instance : InfoCodec InternationalNames where
   decode stx := do
-    if stx.raw.isOfKind ``internationalNames then
-      let items := stx.raw[1].getSepArgs
+    if let some compact := findSyntaxOfKind stx.raw ``internationalNames then
+      let items := compact[1].getSepArgs
       return { entries := (← items.mapM fun item =>
         decodeCompactEntry ⟨item⟩).toList }
     let `(term| [$[$items:term],*]) := stx
       | throwErrorAt stx "expected a list of `lang => string` entries"
     return { entries := (← items.mapM decodeLegacyEntry).toList }
   annotate stx := do
-    if stx.raw.isOfKind ``internationalNames then
-      stx.raw[1].getSepArgs |>.forM fun raw =>
+    if let some compact := findSyntaxOfKind stx.raw ``internationalNames then
+      compact[1].getSepArgs |>.forM fun raw =>
         let item : TSyntax `internationalNameEntry := ⟨raw⟩
         match item.raw.getArgs[0]? with
         | some lang =>
@@ -145,14 +164,14 @@ private def decodeCompactEntry (stx : TSyntax `definitionTemplateEntry) : CoreM 
 
 instance : InfoCodec DefinitionTemplates where
   decode stx := do
-    if stx.raw.isOfKind ``definitionTemplates then
-      let items := stx.raw[1].getSepArgs
+    if let some compact := findSyntaxOfKind stx.raw ``definitionTemplates then
+      let items := compact[1].getSepArgs
       return { entries := ← items.mapM fun item =>
         decodeCompactEntry ⟨item⟩ }
     return { entries := ← InfoCodec.decode (α := Array DefinitionTemplate) stx }
   annotate stx := do
-    if stx.raw.isOfKind ``definitionTemplates then
-      stx.raw[1].getSepArgs |>.forM fun raw =>
+    if let some compact := findSyntaxOfKind stx.raw ``definitionTemplates then
+      compact[1].getSepArgs |>.forM fun raw =>
         let item : TSyntax `definitionTemplateEntry := ⟨raw⟩
         let args := item.raw.getArgs
         if args.size == 3 then
@@ -165,6 +184,56 @@ instance : InfoCodec DefinitionTemplates where
       InfoCodec.annotate (α := Array DefinitionTemplate) stx
 
 end DefinitionTemplates
+
+structure ParameterTemplates where
+  entries : Array ParameterTemplate := #[]
+deriving Inhabited, BEq
+
+namespace ParameterTemplates
+
+def values (templates : ParameterTemplates) : Array ParameterTemplate := templates.entries
+
+instance : ToJson ParameterTemplates where
+  toJson templates := toJson templates.entries
+
+private def decodeCompactEntry (stx : TSyntax `parameterTemplateEntry) : CoreM ParameterTemplate := do
+  let args := stx.raw.getArgs
+  let some lang := args[0]? | throwErrorAt stx "expected a (lang | default) => template% entry"
+  let some content := args[2]? | throwErrorAt stx "expected a (lang | default) => template% entry"
+  let lang : TSyntax `ident := ⟨lang⟩
+  let content : TSyntax `term := ⟨content⟩
+  let langValue ← if lang.getId.eraseMacroScopes == `default then
+    pure none
+  else
+    some <$> decodeBuiltinLanguage lang
+  return ⟨{ value := langValue }, ← InfoCodec.decode (α := ParameterTemplateContent) content⟩
+
+instance : InfoCodec ParameterTemplates where
+  decode stx := do
+    if stx.raw.isOfKind ``templateText || stx.raw.isOfKind ``templateFormula then
+      return { entries := #[⟨{}, ← InfoCodec.decode (α := ParameterTemplateContent) stx⟩] }
+    if let some compact := findSyntaxOfKind stx.raw ``parameterTemplates then
+      let items := compact[1].getSepArgs
+      return { entries := ← items.mapM fun item =>
+        decodeCompactEntry ⟨item⟩ }
+    return { entries := ← InfoCodec.decode (α := Array ParameterTemplate) stx }
+  annotate stx := do
+    if stx.raw.isOfKind ``templateText || stx.raw.isOfKind ``templateFormula then
+      InfoCodec.annotate (α := ParameterTemplateContent) stx
+    else if let some compact := findSyntaxOfKind stx.raw ``parameterTemplates then
+      compact[1].getSepArgs |>.forM fun raw => do
+        let item : TSyntax `parameterTemplateEntry := ⟨raw⟩
+        let args := item.raw.getArgs
+        if args.size == 3 then
+          let lang : TSyntax `ident := ⟨args[0]!⟩
+          unless lang.getId.eraseMacroScopes == `default do
+            annotateField `ParameterTemplates "lang" lang.raw lang (InfoCodec.annotate (α := Language))
+          InfoCodec.annotate (α := ParameterTemplateContent) ⟨args[2]!⟩
+        else pure ()
+    else
+      InfoCodec.annotate (α := Array ParameterTemplate) stx
+
+end ParameterTemplates
 
 structure DeclInfo where
   /-- At most one display name per language; an empty list uses the Lean name. -/
@@ -182,9 +251,8 @@ structure DeclInfo where
   default_template : Option String := none
   /-- Plain calc text; aliases consume the final target's value/name instead. -/
   calc_symbol : Option String := none
-  /-- Theorem parameter text template: #self, #type and explicit type arguments #N.
-      Formula fragments use dollar delimiters. -/
-  parameter_template : Option String := none
+  /-- Multilingual theorem parameter templates using `template%` with `self`, `type` and `arg(N)`. -/
+  parameter_template : ParameterTemplates := {}
   extra : ExtraFields := {}
 
 end ProofScript

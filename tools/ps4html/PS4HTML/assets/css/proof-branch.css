@@ -1,5 +1,8 @@
 details.proof-branch {
     box-sizing: border-box;
+    /* Anchors the guide line (::after) below the summary, whose offset from
+     * the branch top is fixed by the summary layout. */
+    position: relative;
 }
 details.proof-branch > summary {
     cursor: pointer;
@@ -23,19 +26,26 @@ details.proof-branch > summary .proof-tag {
 details.proof-branch > summary .proof-branch-toggle {
     position: relative;
     z-index: 1;
-    flex: 0 0 26px;
-    width: 26px;
-    height: 32px;
+    /* The box is exactly the glyph's em square, so the triangle's geometric
+     * center can be expressed in transform-origin below. */
+    flex: 0 0 22px;
+    width: 22px;
+    height: 22px;
     box-sizing: border-box;
     display: inline-flex;
-    align-items: flex-start;
+    align-items: center;
     justify-content: center;
-    margin-left: -13px;
-    margin-right: 1px;
+    /* -11.5px puts the glyph centroid on the guide line at x = 0; +3px puts
+     * it on the vertical center of the 28px proof-tag next to it. */
+    margin: 3px 3.5px 0 -11.5px;
     color: var(--text-muted);
     font-size: 22px;
-    line-height: 28px;
-    transform-origin: center;
+    line-height: 1;
+    /* The bundled codicon `triangle-right` ink occupies x∈[112,226] and
+     * y∈[75,225] of its 300-unit em; its polygon centroid is (156.3, 150),
+     * i.e. (52.1%, 50%) of the em box. Rotating about that point keeps the
+     * triangle still while it turns. */
+    transform-origin: 52.1% 50%;
     transition: transform 0.25s;
 }
 
@@ -44,18 +54,32 @@ details.proof-branch[open] > summary .proof-branch-toggle {
 }
 
 .proof-branch > .proof-children {
-    position: relative;
     margin: 16px 0 8px;
     padding-left: calc(var(--proof-indent) - 2px);
 }
-.proof-branch > .proof-children:hover {
+.proof-branch:hover {
     --proof-branch-border: var(--border-color);
 }
-.proof-branch > .proof-children::before {
+/* The guide line under the toggle. It starts at the triangle's top edge
+ * (13.4px from the branch top = summary padding 4px + tag center 14px −
+ * half glyph height 4.6px) and runs to the bottom of the children block.
+ * The first 9.1px (the whole height of the triangle) are masked out rather
+ * than covered with a background patch, so the line emerges cleanly from
+ * behind the triangle regardless of the strategy or page background colors,
+ * which may differ on the two sides of the border. */
+.proof-branch::after {
     content: "";
     position: absolute;
-    top: -24px;
-    bottom: 0;
+    top: 13.4px;
+    bottom: 8px;
     left: 0;
     border-left: 2px solid var(--proof-branch-border, var(--border-color-light));
+    -webkit-mask-image: linear-gradient(to bottom, transparent 9.1px, #000 9.1px);
+    mask-image: linear-gradient(to bottom, transparent 9.1px, #000 9.1px);
+    pointer-events: none;
+}
+/* No guide line below a collapsed branch: its children (and the line that
+ * leads to them) are hidden. */
+.proof-branch:not([open])::after {
+    display: none;
 }

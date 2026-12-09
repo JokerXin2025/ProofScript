@@ -11,7 +11,9 @@ filters and calculus. Templates preserve binder scope, visible domains and
 instance-independent meanings. The checked statements below exercise each
 new entry; page-specific notation and examples belong in their own modules.
 -/
-decl_info Eq { names := [{ lang := zh, value := "等于" }] }
+
+decl_info postfix Nat.factorial r"!"  (mode := formula, precedence := 100)
+
 decl_info templates Eq + [
   { label := "formula", content := template%:50 ${ arg(0) "=" arg(1) }$ },
   { label := "call", lang := en, content := template%:90 ${ "\\operatorname{equal}(" arg(0) "," arg(1) ")" }$ },

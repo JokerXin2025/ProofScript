@@ -18,7 +18,7 @@
     }
     const language = () => document.documentElement.dataset.language || document.documentElement.dataset.defaultLanguage || "en";
     const literalKey = JSON.stringify(["builtin", "literal.str"]).replace(",", ", ");
-    function literalEligible(key, occurrence, root, node) {
+    function literalEligible(key, root, node) {
         if (key !== literalKey) return true;
         return !!node?.metadata?.htmlEligible && root?.parentMode === "text";
     }
@@ -264,7 +264,7 @@
         const catalog = root?.catalog[key];
         if (!catalog) return false;
         if (["const", "theorem", "wrapper", "expression"].includes(target.occurrence.kind)) return false;
-        if (!literalEligible(key, target.occurrence, root, node)) return false;
+        if (!literalEligible(key, root, node)) return false;
         const choices = eligible(catalog, node, language());
         if (choices.length < 2) return false;
         if (!previewNode) return false;
@@ -409,5 +409,5 @@
     document.addEventListener("ps4html:displaychange", syncBeta);
     document.addEventListener("DOMContentLoaded", () => { restore(true, true); setTimeout(syncBeta, 0); });
     window.addEventListener("popstate", () => { cancelPress(); restore(); close(); setTimeout(syncBeta, 0); });
-    window.PS4HTMLTemplateSwitcher = {selections, close, hasChoices};
+    window.PS4HTMLTemplateSwitcher = {hasChoices};
 })();

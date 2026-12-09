@@ -65,35 +65,36 @@ class DefinitionRenderer:
         owner = f"definition:{self.bundle.project_id}:{declaration_name}"
         panels = []
         code = value["code"]
+        languages = getattr(self.bundle, "languages", None) or ("zh", "en")
         source_fragments = {language: verso.fragment(page.module, index, language)
-                            for language in ("zh", "en")}
+                            for language in languages}
         anchor = f"definition-{declaration_name}"
-        for language in ("zh", "en"):
+        for language in languages:
             renderer = Expr2TeX.from_config(self.config)
             renderer.interactions = self.interactions
             renderer.theorem_id = owner
             renderer.language_panel = language
             name = select_name(fields["names"], language, declaration_name)
-            form = _definition_form(value["form"], language)
             head = renderer.render(resolver.resolve_at(("head",)), parent="Formula", language=language,
                                    label=fields.get("default_template"))
             body = renderer.render(resolver.resolve_at(("body",)), parent="Formula", language=language)
-            type_text = renderer.render(resolver.resolve_at(("type",)), parent="Formula", language=language)
-            head, body, type_text = _math(head), _math(body), _math(type_text)
+            head, body = _math(head), _math(body)
             hidden = "" if language == self.default_language else " hidden"
             source_title = html.escape(tr("proof.source_title", language), quote=True)
-            back_title = html.escape(tr("proof.back_title", language), quote=True)
+            back_title = html.escape(tr("definition.back_title", language), quote=True)
             copy_label = html.escape(tr("proof.copy_source", language), quote=True)
-            type_label = html.escape(tr("definition.type", language), quote=True)
-            body_label = html.escape(tr("definition.body", language), quote=True)
+            pane_head = html.escape(_definition_form(value["form"], language), quote=True)
+            pane_body = html.escape(tr("definition.body", language), quote=True)
+            bring_head = html.escape(tr("definition.bring_head", language), quote=True)
+            bring_body = html.escape(tr("definition.bring_body", language), quote=True)
             panels.append(TEMPLATE_DEFINITION.substitute(
                 form=html.escape(value["form"], quote=True),
-                anchor=html.escape(anchor + ("-en" if language == "en" else ""), quote=True),
+                anchor=html.escape(anchor if language == "zh" else f"{anchor}-{language}", quote=True),
                 owner=html.escape(owner, quote=True), language=language, hidden=hidden,
-                form_label=html.escape(form), name=html.escape(name),
                 source_title=source_title, back_title=back_title,
-                head=head, body_label=body_label, body=body,
-                type_label=type_label, type_text=type_text,
+                pane_head=pane_head, pane_body=pane_body,
+                bring_head=bring_head, bring_body=bring_body,
+                head=head, body=body,
                 source_fragment=source_fragments[language],
                 source=html.escape(code, quote=True), copy_label=copy_label,
             ))

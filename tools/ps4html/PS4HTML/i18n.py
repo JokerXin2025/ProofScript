@@ -2,8 +2,117 @@
 
 from __future__ import annotations
 
+from contextvars import ContextVar
+
 SUPPORTED_LANGUAGES = ("zh", "en")
 DEFAULT_LANGUAGE = "en"
+
+BUILTIN_LANGUAGES: dict[str, tuple[str, str]] = {
+    "en": ("English", "English"),
+    "es": ("Spanish", "español"),
+    "fr": ("French", "français"),
+    "de": ("German", "Deutsch"),
+    "zh": ("Chinese", "中文"),
+    "ru": ("Russian", "русский"),
+    "pt": ("Portuguese", "português"),
+    "it": ("Italian", "italiano"),
+    "ar": ("Arabic", "العربية"),
+    "ja": ("Japanese", "日本語"),
+    "tr": ("Turkish", "Türkçe"),
+    "simple": ("Simple English", "Simple English"),
+    "id": ("Indonesian", "Bahasa Indonesia"),
+    "pl": ("Polish", "polski"),
+    "nl": ("Dutch", "Nederlands"),
+    "fa": ("Persian", "فارسی"),
+    "he": ("Hebrew", "עברית"),
+    "vi": ("Vietnamese", "Tiếng Việt"),
+    "sv": ("Swedish", "svenska"),
+    "ko": ("Korean", "한국어"),
+    "uk": ("Ukrainian", "українська"),
+    "hi": ("Hindi", "हिन्दी"),
+    "cs": ("Czech", "čeština"),
+    "ro": ("Romanian", "română"),
+    "no": ("Norwegian", "norsk"),
+    "fi": ("Finnish", "suomi"),
+    "hu": ("Hungarian", "magyar"),
+    "sr": ("Serbian", "српски / srpski"),
+    "ca": ("Catalan", "català"),
+    "da": ("Danish", "dansk"),
+    "th": ("Thai", "ไทย"),
+    "bn": ("Bangla", "বাংলা"),
+    "el": ("Greek", "Ελληνικά"),
+    "ms": ("Malay", "Bahasa Melayu"),
+    "bg": ("Bulgarian", "български"),
+    "sh": ("Serbo-Croatian", "srpskohrvatski / српскохрватски"),
+    "hr": ("Croatian", "hrvatski"),
+    "az": ("Azerbaijani", "azərbaycanca"),
+    "zh-yue": ("Cantonese", "粵語"),
+    "uz": ("Uzbek", "oʻzbekcha / ўзбекча"),
+    "sk": ("Slovak", "slovenčina"),
+    "arz": ("Egyptian Arabic", "مصرى"),
+    "ta": ("Tamil", "தமிழ்"),
+    "wuu": ("Wu", "吴语"),
+    "sl": ("Slovenian", "slovenščina"),
+    "eo": ("Esperanto", "Esperanto"),
+    "et": ("Estonian", "eesti"),
+    "lt": ("Lithuanian", "lietuvių"),
+    "ur": ("Urdu", "اردو"),
+    "af": ("Afrikaans", "Afrikaans"),
+    "la": ("Latin", "Latina"),
+    "ml": ("Malayalam", "മലയാളം"),
+    "eu": ("Basque", "euskara"),
+    "sq": ("Albanian", "shqip"),
+    "ku": ("Kurdish", "kurdî"),
+    "ka": ("Georgian", "ქართული"),
+    "mr": ("Marathi", "मराठी"),
+    "bs": ("Bosnian", "bosanski"),
+    "kk": ("Kazakh", "қазақша"),
+    "gl": ("Galician", "galego"),
+    "hy": ("Armenian", "հայերեն"),
+    "be": ("Belarusian", "беларуская"),
+    "tl": ("Tagalog", "Tagalog"),
+    "tg": ("Tajik", "тоҷикӣ"),
+    "nn": ("Norwegian Nynorsk", "norsk nynorsk"),
+    "ast": ("Asturian", "asturianu"),
+    "te": ("Telugu", "తెలుగు"),
+    "lv": ("Latvian", "latviešu"),
+    "ceb": ("Cebuano", "Cebuano"),
+    "my": ("Burmese", "မြန်မာဘာသာ"),
+    "ang": ("Old English", "Ænglisc"),
+    "sco": ("Scots", "Scots"),
+    "mk": ("Macedonian", "македонски"),
+    "als": ("Alemannic", "Alemannisch"),
+    "zh-classical": ("Literary Chinese", "文言"),
+    "is": ("Icelandic", "íslenska"),
+    "ban": ("Balinese", "Basa Bali"),
+    "cy": ("Welsh", "Cymraeg"),
+    "mn": ("Mongolian", "монгол"),
+    "gan": ("Gan", "贛語"),
+    "kn": ("Kannada", "ಕನ್ನಡ"),
+    "be-tarask": ("Belarusian (Taraškievica orthography)", "беларуская (тарашкевіца)"),
+    "br": ("Breton", "brezhoneg"),
+    "crh": ("Crimean Tatar", "qırımtatarca"),
+    "an": ("Aragonese", "aragonés"),
+    "sw": ("Swahili", "Kiswahili"),
+    "gu": ("Gujarati", "ગુજરાતી"),
+    "bar": ("Bavarian", "Boarisch"),
+    "si": ("Sinhala", "සිංහල"),
+    "ne": ("Nepali", "नेपाली"),
+    "ckb": ("Central Kurdish", "کوردی"),
+    "ga": ("Irish", "Gaeilge"),
+    "zh-min-nan": ("Minnan", "閩南語 / Bân-lâm-gí"),
+    "jv": ("Javanese", "Jawa"),
+    "lb": ("Luxembourgish", "Lëtzebuergesch"),
+    "war": ("Waray", "Winaray"),
+    "oc": ("Occitan", "occitan"),
+    "azb": ("South Azerbaijani", "تۆرکجه"),
+    "nds": ("Low German", "Plattdüütsch"),
+    "tly": ("Talysh", "tolışi"),
+}
+
+_ACTIVE_LANGUAGES: ContextVar[tuple[str, ...]] = ContextVar(
+    "ps4html_active_languages", default=SUPPORTED_LANGUAGES
+)
 
 TRANSLATIONS = {
     "zh": {
@@ -12,10 +121,14 @@ TRANSLATIONS = {
         "proof.source_title": "查看 Lean 源代码",
         "proof.back_title": "返回证明",
         "proof.copy_source": "复制源码",
+        "statement.label": "定理表述",
+        "statement.proof": "证明",
         "definition.def": "定义",
         "definition.abbrev": "缩写定义",
         "definition.body": "定义体",
-        "definition.type": "类型",
+        "definition.bring_head": "将定义移到前方",
+        "definition.bring_body": "将定义体移到前方",
+        "definition.back_title": "返回定义",
         "proof.lines": "行",
         "strategy.induction": "数学归纳法",
         "strategy.complete_induction": "强数学归纳法",
@@ -142,10 +255,14 @@ TRANSLATIONS = {
         "proof.source_title": "View Lean source code",
         "proof.back_title": "Return to proof",
         "proof.copy_source": "Copy source",
+        "statement.label": "Theorem statement",
+        "statement.proof": "Proof",
         "definition.def": "Definition",
         "definition.abbrev": "Abbreviation",
-        "definition.body": "Body",
-        "definition.type": "Type",
+        "definition.body": "Definition body",
+        "definition.bring_head": "Bring definition to front",
+        "definition.bring_body": "Bring definition body to front",
+        "definition.back_title": "Return to definition",
         "proof.lines": "lines",
         "strategy.induction": "By induction,",
         "strategy.complete_induction": "By strong induction,",
@@ -269,13 +386,39 @@ TRANSLATIONS = {
 }
 
 
-def normalize_language(language: str | None) -> str:
-    return language if language in SUPPORTED_LANGUAGES else DEFAULT_LANGUAGE
+def active_languages() -> tuple[str, ...]:
+    return _ACTIVE_LANGUAGES.get()
+
+
+def set_active_languages(languages) -> object:
+    langs = tuple(dict.fromkeys(str(lang) for lang in (languages or SUPPORTED_LANGUAGES) if lang))
+    return _ACTIVE_LANGUAGES.set(langs or SUPPORTED_LANGUAGES)
+
+
+def reset_active_languages(token: object) -> None:
+    _ACTIVE_LANGUAGES.reset(token)
+
+
+def language_display_name(language: str) -> str:
+    if language in BUILTIN_LANGUAGES:
+        return BUILTIN_LANGUAGES[language][1]
+    return language
+
+
+def normalize_language(language: str | None, supported=None) -> str:
+    allowed = tuple(supported) if supported is not None else active_languages()
+    if isinstance(language, str) and (language in allowed or language in BUILTIN_LANGUAGES):
+        return language
+    return DEFAULT_LANGUAGE if DEFAULT_LANGUAGE in allowed else (allowed[0] if allowed else DEFAULT_LANGUAGE)
 
 
 def language_fallbacks(language: str | None) -> tuple[str, ...]:
     language = normalize_language(language)
-    return (language,) + tuple(item for item in SUPPORTED_LANGUAGES if item != language)
+    candidates = [language, DEFAULT_LANGUAGE]
+    for item in SUPPORTED_LANGUAGES:
+        if item not in candidates:
+            candidates.append(item)
+    return tuple(dict.fromkeys(candidates))
 
 
 def tr(key: str, language: str | None = None, **values) -> str:

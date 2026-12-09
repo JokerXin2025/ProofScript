@@ -1,18 +1,35 @@
 import ProofScript.Script.Script
-import ProofScript.Script.ScriptDB
 import ProofScript.Output.Path
+import ProofScript.Output.Proof
 import ProofScript.Page.State
 import ProofScript.Page.Component.Core
 import ProofScript.Output.DeclarationFacts
 import ProofScript.Core.BuildMode
 import ProofScript.Verso.Capture
-import ProofScript.Script.Context
-import ProofScript.Page.Component.DefinitionEncoding
 
 open Lean Parser Elab Command Tactic
 
 namespace ProofScript
 
+
+/- The type telescope is opened once so the declaration head and compiled
+   value share the same local parameter expressions. The type root is rebuilt
+   from that telescope and therefore remains a complete declaration type. -/
+def captureDefinitionExpressions (declaration : Name) (type value : Expr) :
+    TacticM Json := do
+  Meta.forallTelescope type fun parameters resultType => do
+    let declarationExpr ← Meta.mkConstWithFreshMVarLevels declaration
+    let head := mkAppN declarationExpr parameters
+    let body := value.beta parameters
+    let type ← Meta.mkForallFVars parameters resultType
+    let body ← captureExpression body
+    let head ← captureExpression head
+    let type ← captureExpression type
+    return withEncodedExprs do
+      let body ← encodeExpr body
+      let head ← encodeExpr head
+      let type ← encodeExpr type
+      return [("body", body), ("head", head), ("type", type)]
 
 /-! The theorem body may elaborate inside the declaration's namespace prefix.
     Reattach the helper's relative name to the part of the current namespace
@@ -144,13 +161,11 @@ private def commandMessages : CommandElabM MessageLog := do
 
 private def commitTheoremPageData (before : Environment) (declaration : Name)
     (kind : RecordedDeclarationKind) (ref : Syntax) (document : Json) (artifact : Artifact)
-    (semantic : String) (stagedReferences : List RefInfo) (proofSource : Option Name)
-    (scriptRegistration : Option (Syntax × Array Syntax) := none) : CommandElabM Unit := do
+    (semantic : String) (stagedReferences : List RefInfo) (proofSource : Option Name) :
+    CommandElabM Unit := do
   let citations := stagedReferences.filter (!·.isDependency)
   let dependencies ← withRef ref <| liftTermElabM <|
     registerDeclarationFacts before declaration kind citations proofSource
-  if let some (type, statements) := scriptRegistration then
-    modifyEnv fun env => registerScript env declaration type statements
   let moduleName ← getMainModule
   let proofRef := proofOutputPath moduleName declaration
   let sorryAx ← match proofSource with
@@ -231,8 +246,7 @@ private def elabDeclaration (kind : RecordedDeclarationKind) (name helper : TSyn
               check (← `(term| by $wrapped:tacticSeq))
               let document := codeOnlyProofJson moduleName code (← requireRecordingStatement)
               let expressions ← ofExcept <| document.getObjVal? "expressions"
-              let roots ← ofExcept <| document.getObjValAs? (Array JsonPath) "expressionRoots"
-              let dependencies ← ofExcept <| recordedDependencies (← getEnv) expressions document #[] roots
+              let dependencies ← ofExcept <| recordedDependencies (← getEnv) expressions document #[]
               let artifact : Artifact := {
                 key, path, dependencies, declaration := some declaration, contentDigest := document.sha256 }
               pure (document, artifact)
@@ -257,8 +271,7 @@ private def elabDeclaration (kind : RecordedDeclarationKind) (name helper : TSyn
       modifyEnv fun env => sorryProofsExt.modifyState env (·.insert helperName)
     if let some (document, artifact, semantic) := prepared? then
        commitTheoremPageData before declaration kind name document artifact semantic
-         stagedReferences (some helperName)
-           (statements?.map fun statements => (type.raw, scriptStmtsToArray statements))
+          stagedReferences (some helperName)
     modify fun state => { state with messages := saved.messages ++ state.messages }
   catch error =>
     let failed := (← get).messages
@@ -292,17 +305,10 @@ private def elabNativePageDeclarationCore (target : PageDeclarationTarget)
   let path := (proofOutputPath moduleName declaration).toString
   let (prepared, stagedReferences) ← withIsolatedTheoremRefs do
     withRecordingSession do
-      liftTermElabM clearCapturedTheoremStatement
-      let statement ← liftTermElabM do
-        captureTheoremStatementFromType theoremInfo.type
-        let some statement ← capturedTheoremStatement?
-          | throwError "ProofScript: failed to capture native theorem statement"
-        pure statement
-      setRecordingStatement statement
+      liftTermElabM <| captureTheoremStatementFromType theoremInfo.type
       let document := codeOnlyProofJson moduleName code (← requireRecordingStatement)
       let expressions ← ofExcept <| document.getObjVal? "expressions"
-      let roots ← ofExcept <| document.getObjValAs? (Array JsonPath) "expressionRoots"
-      let dependencies ← ofExcept <| recordedDependencies (← getEnv) expressions document #[] roots
+      let dependencies ← ofExcept <| recordedDependencies (← getEnv) expressions document #[]
       let artifact : Artifact := {
         key, path, dependencies, declaration := some declaration, contentDigest := document.sha256 }
       pure (document, artifact)
@@ -336,10 +342,11 @@ elab "script_lemma_impl " source:term helper:declId modifiers:declModifiers name
   elabLegacyPageDeclaration target source.raw helper
 
 elab "native_page_prepare " key:ident modifiers:declModifiers name:declId : command => do
-  let declaration ← resolvePageDeclarationName modifiers name
-  let before ← getEnv
-  modifyEnv fun env => nativePageBeforeExt.modifyState env
-    (·.insert key.getId (declaration, before))
+  allowHashCommandLint do
+    let declaration ← resolvePageDeclarationName modifiers name
+    let before ← getEnv
+    modifyEnv fun env => nativePageBeforeExt.modifyState env
+      (·.insert key.getId (declaration, before))
 
 elab "native_page_postprocess_theorem " key:ident source:term modifiers:declModifiers
      name:declId sig:declSig value:declVal : command => do
@@ -402,10 +409,11 @@ private def elabNativePageDefinition (target : PageDefinitionTarget)
     throw error
 
 elab "native_page_prepare_definition " key:ident modifiers:declModifiers name:declId : command => do
-  let declaration ← resolvePageDeclarationName modifiers name
-  let before ← getEnv
-  modifyEnv fun env => nativePageBeforeExt.modifyState env
-    (·.insert key.getId (declaration, before))
+  allowHashCommandLint do
+    let declaration ← resolvePageDeclarationName modifiers name
+    let before ← getEnv
+    modifyEnv fun env => nativePageBeforeExt.modifyState env
+      (·.insert key.getId (declaration, before))
 
 elab "native_page_postprocess_def " key:ident source:term modifiers:declModifiers
      name:declId sig:optDeclSig value:declVal : command => do

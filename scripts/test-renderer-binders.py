@@ -40,7 +40,7 @@ def definition(name, *, arity=0, binder_infos=None, kind="concept", templates=()
     infos = list(binder_infos) if binder_infos is not None else ["explicit"] * arity
     return {"name": name, "var_name": "", "kind": kind, "wrapper_index": None, "alias_target": None,
             "templates": list(templates), "default_template": default_template, "calc_symbol": None,
-            "parameter_template": None, "extra": {}, "arity": len(infos), "binder_infos": infos,
+            "parameter_template": [], "extra": {}, "arity": len(infos), "binder_infos": infos,
             "parameter_argument_indices": [index for index, info in enumerate(infos) if info == "explicit"],
             **fields}
 

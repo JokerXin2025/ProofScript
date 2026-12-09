@@ -1,22 +1,27 @@
 <section class="theorem-proof" id="${anchor}" data-theorem-id="${theorem_id}" data-language-panel="${language}" ${hidden}>
-  <h2>
-    <span>
-      ${proof_state}
-      ${title}
-    </span>
-    <label class="proof-indent-control" title="${indent_title}">
-      <span class="proof-indent-value">20</span>
-      <input class="proof-indent-slider" type="range" min="15" max="30" value="20" step="1" aria-label="${indent_label}">
-    </label>
-    <button class="flip-btn" type="button" title="${source_title}" data-front-title="${source_title}" data-back-title="${back_title}">
-      <i class="codicon codicon-file-code"></i>
-    </button>
-  </h2>
+  <div class="theorem-head" data-language="${language}" aria-label="${statement_label}">
+    <h2>
+      <span>
+        ${proof_state}
+        ${title}
+      </span>
+      <label class="proof-indent-control" title="${indent_title}">
+        <span class="proof-indent-value">20</span>
+        <input class="proof-indent-slider" type="range" min="15" max="30" value="20" step="1" aria-label="${indent_label}">
+      </label>
+      <button class="flip-btn" type="button" title="${source_title}" data-front-title="${source_title}" data-back-title="${back_title}">
+        <i class="codicon codicon-file-code"></i>
+      </button>
+    </h2>
+
+    ${statement}
+  </div>
+
+  ${statement_divider}
 
   <div class="proof-flip">
     <div class="proof-flip-inner">
       <div class="proof-flip-front">
-        ${statement}
         <div class="proof-children">
 
 ${content}
@@ -31,6 +36,4 @@ ${content}
       </div>
     </div>
   </div>
-
-  <div class="proof-qed">□</div>
 </section>

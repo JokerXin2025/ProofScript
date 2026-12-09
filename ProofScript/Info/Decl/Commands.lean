@@ -9,10 +9,9 @@ namespace ProofScript
 
 open Lean Elab Command
 
-private def commandValue (ref : Syntax) (result : Except String α) : CommandElabM α := do
-  match result with
-  | .ok value => return value
-  | .error error => throwErrorAt ref error
+private def commandValue (ref : Syntax) : Except String α → CommandElabM α
+| .ok value => return value
+| .error error => throwErrorAt ref error
 
 /-- List edits consume only templates, even if another root field is incomplete or ambiguous. -/
 private def currentDefinitionTemplates (target : Name) (ref : Syntax) :
@@ -20,6 +19,12 @@ private def currentDefinitionTemplates (target : Name) (ref : Syntax) :
   let env ← getEnv
   let view ← commandValue ref <| resolveTypedDecl env env.mainModule target
   commandValue ref view.readTemplates
+
+private def currentParameterTemplates (target : Name) (ref : Syntax) :
+    CommandElabM ParameterTemplates := do
+  let env ← getEnv
+  let view ← commandValue ref <| resolveTypedDecl env env.mainModule target
+  commandValue ref view.readParameterTemplates
 
 private def currentNames (target : Name) (ref : Syntax) : CommandElabM InternationalNames := do
   let env ← getEnv
@@ -116,10 +121,47 @@ private def parseTemplateRemovals (stx : TSyntax `term) :
     keys := keys.push key
   return keys
 
+private def parseParameterTemplateAdditions (stx : TSyntax `term) : CommandElabM ParameterTemplates := do
+  liftCoreM <| InfoCodec.annotate (α := ParameterTemplates) stx
+  liftCoreM <| InfoCodec.decode (α := ParameterTemplates) stx
+
+private def parseParameterTemplateRemovals (stx : TSyntax `term) :
+    CommandElabM (Array (Option String)) := do
+  let rawArgs := stx.raw.getArgs
+  let compact := if stx.raw.getKind == `choice then rawArgs[0]! else stx.raw
+  if compact.isOfKind ``internationalNameLanguages then
+    let mut keys : Array (Option String) := #[]
+    for raw in compact[1].getSepArgs do
+      let item : TSyntax `internationalNameLanguage := ⟨raw⟩
+      let some language := item.raw.getArgs[0]? | throwErrorAt item "expected a language or `default`"
+      let lang : TSyntax `ident := ⟨language⟩
+      let key ← if lang.getId.eraseMacroScopes == `default then
+        pure none
+      else
+        some <$> (·.code) <$> (liftCoreM <| InfoCodec.decode (α := Language) lang)
+      if keys.contains key then
+        throwErrorAt item "duplicate parameter_template language"
+      keys := keys.push key
+    return keys
+  let listStx : TSyntax `term :=
+    if stx.raw.getKind == `choice then ⟨rawArgs[1]!⟩ else stx
+  let `(term| [$[$items:term],*]) := listStx
+    | throwErrorAt stx "expected a list of languages"
+  let mut keys : Array (Option String) := #[]
+  for item in items do
+    let key ← match item with
+      | `(term| default) => pure none
+      | _ =>
+        let language := (← liftCoreM <| InfoCodec.decode (α := OptionalInput Language) item).value
+        if language.any (·.code.isEmpty) then
+          throwErrorAt item "lang must not be empty"
+        pure (language.map (·.code))
+    if keys.contains key then
+      throwErrorAt item "duplicate parameter_template language"
+    keys := keys.push key
+  return keys
+
 elab "decl_info" target:ident fields:infoFields : command => do
-  for input in ← InputField.readFields (Field := DeclField) fields do
-    if fieldKeyName input.ref == "name" then
-      throwErrorAt input.ref "`name` has been replaced by `names`; provide a list of language/value objects"
   InputField.annotateFields (Field := DeclField) ``DeclInfo fields
   let declaration ← liftCoreM <| resolveDeclaration target
   let edits ← InputField.parseEdits <| ← InputField.readFields fields
@@ -165,7 +207,7 @@ elab "decl_info" &"tags" target:ident "-" entries:term : command => do
   let declaration ← liftCoreM <| resolveDeclaration target
   let removals ← parseInternationalNames entries
   checkInternationalEntries .tags removals entries
-  if ← pageBuild? then
+  whenPageBuild do
     let previous ← currentTags declaration entries
     let mut remaining := previous.entries
     for entry in removals.entries do
@@ -176,14 +218,14 @@ elab "decl_info" &"tags" target:ident "-" entries:term : command => do
 
 elab "decl_info" &"wrapper" target:ident index:num : command => do
   let declaration ← liftCoreM <| resolveDeclaration target
-  if ← pageBuild? then
+  whenPageBuild do
     TypedInfoChange.commit (.decl declaration #[⟨.kind, .wrapper⟩,
       ⟨.wrapperIndex, ⟨some index.getNat⟩⟩]) index
 
 elab "decl_info" &"alias" target:ident ("→" <|> "->") aliasTarget:ident : command => do
   let declaration ← liftCoreM <| resolveDeclaration target
   let destination ← liftCoreM <| resolveDeclaration aliasTarget
-  if ← pageBuild? then
+  whenPageBuild do
     TypedInfoChange.commit (.decl declaration #[⟨.kind, .alias⟩,
        ⟨.aliasTarget, ⟨some ⟨destination⟩⟩⟩]) aliasTarget
 
@@ -211,6 +253,30 @@ elab "decl_info" &"templates" target:ident "-" entries:term : command => do
         throwErrorAt entries m!"template `{key.1}` with this lang does not exist"
     let templates := previous.entries.filter fun template => !removals.contains template.key
     TypedInfoChange.commit (.decl declaration #[⟨.templates, { entries := templates }⟩]) entries
+
+elab "decl_info" &"parameter_template" target:ident "+" entries:term : command => do
+  let declaration ← liftCoreM <| resolveDeclaration target
+  let additions ← parseParameterTemplateAdditions entries
+  if ← pageBuild? then
+    let previous ← currentParameterTemplates declaration target
+    for template in additions.entries do
+      if previous.entries.any (·.key == template.key) then
+        throwErrorAt entries "parameter_template with this lang already exists"
+    TypedInfoChange.commit (.decl declaration #[⟨.parameterTemplate,
+      { entries := previous.entries ++ additions.entries }⟩]) entries
+  else
+    TypedInfoChange.check (.decl declaration #[⟨.parameterTemplate, additions⟩]) entries
+
+elab "decl_info" &"parameter_template" target:ident "-" entries:term : command => do
+  let declaration ← liftCoreM <| resolveDeclaration target
+  let removals ← parseParameterTemplateRemovals entries
+  if ← pageBuild? then
+    let previous ← currentParameterTemplates declaration target
+    for key in removals do
+      unless previous.entries.any (·.key == key) do
+        throwErrorAt entries "parameter_template with this lang does not exist"
+    let templates := previous.entries.filter fun template => !removals.contains template.key
+    TypedInfoChange.commit (.decl declaration #[⟨.parameterTemplate, { entries := templates }⟩]) entries
 
 private syntax options := "(" sepBy(infoField, ", ") ")"
 
@@ -254,9 +320,14 @@ private def checkSymbolArity (target : TSyntax `ident) (declaration : Name) (exp
     throwErrorAt target m!"symbol shorthand requires exactly {expected} explicit parameters; `{declaration}` has {actual}"
 
 private inductive SymbolLayout where
-  | prefix | postfix | infix | infixl | infixr | relation
+| «prefix»
+| «postfix»
+| «infix»
+| «infixl»
+| «infixr»
+| «relation»
 
-private def elaborateDefinitionSymbol (layout : SymbolLayout) (target : TSyntax `ident)
+private def elabDefinitionSymbol (layout : SymbolLayout) (target : TSyntax `ident)
     (symbol : TSyntax `str) (options : Option (TSyntax ``options)) :
     CommandElabM Unit := do
   let declaration ← liftCoreM <| resolveDeclaration target
@@ -296,26 +367,26 @@ private def elaborateDefinitionSymbol (layout : SymbolLayout) (target : TSyntax 
       ⟨.templates, { entries := #[template] }⟩]) ref
 
 elab "decl_info" &"prefix" target:ident symbol:str options:(options)? : command =>
-  elaborateDefinitionSymbol .prefix target symbol options
+  elabDefinitionSymbol .prefix target symbol options
 
 elab "decl_info" &"postfix" target:ident symbol:str options:(options)? : command =>
-  elaborateDefinitionSymbol .postfix target symbol options
+  elabDefinitionSymbol .postfix target symbol options
 
 elab "decl_info" &"infix" target:ident symbol:str options:(options)? : command =>
-  elaborateDefinitionSymbol .infix target symbol options
+  elabDefinitionSymbol .infix target symbol options
 
 elab "decl_info" &"infixl" target:ident symbol:str options:(options)? : command =>
-  elaborateDefinitionSymbol .infixl target symbol options
+  elabDefinitionSymbol .infixl target symbol options
 
 elab "decl_info" &"infixr" target:ident symbol:str options:(options)? : command =>
-  elaborateDefinitionSymbol .infixr target symbol options
+  elabDefinitionSymbol .infixr target symbol options
 
 elab "decl_info" &"relation" target:ident symbol:str options:(options)? : command =>
-  elaborateDefinitionSymbol .relation target symbol options
+  elabDefinitionSymbol .relation target symbol options
 
 elab "reset" "decl_info" target:ident : command => do
   let declaration ← liftCoreM <| resolveDeclaration target
-  whenPageBuild <|
+  whenPageBuild do
     (TypedInfoChange.resetDecl declaration).commit target
 
 macro "theorem_info" id:ident fields:infoFields : command => do

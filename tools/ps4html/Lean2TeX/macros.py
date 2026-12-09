@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from .model import DisplayTemplate, Macro, TemplateInstruction, Unwrap, visible_node
+from .model import DisplayTemplate, Macro, ParameterTemplate, TemplateInstruction, Unwrap, visible_node
 
 
 MAX_PRECEDENCE = 1024
@@ -217,3 +217,66 @@ def _parse_instruction(name, raw, arity, mode, allow_switch=True) -> TemplateIns
                             max_precedence=raw["max_precedence"],
                             precedence=None if set(raw) == legacy_fields else precedence)
     raise ValueError(f"L2T004: invalid frozen template instruction for {name}")
+
+
+def parse_parameter_templates(name: str, raw_templates, infos: tuple[str, ...]) -> tuple[ParameterTemplate, ...]:
+    if raw_templates is None:
+        return ()
+    if not isinstance(raw_templates, list):
+        raise ValueError(f"L2T008: invalid frozen parameter_template for {name}")
+    templates = tuple(_parse_parameter_template(name, raw, infos) for raw in raw_templates)
+    languages = [template.language for template in templates]
+    if len(languages) != len(set(languages)):
+        raise ValueError(f"L2T008: duplicate parameter_template language for {name}")
+    return templates
+
+
+def select_parameter_template(templates: tuple[ParameterTemplate, ...],
+                              language: str = "zh") -> ParameterTemplate | None:
+    by_language = {template.language: template for template in templates}
+    for candidate in _languages(language):
+        template = by_language.get(candidate)
+        if template is not None:
+            return template
+    return None
+
+
+def _parse_parameter_template(name: str, raw: dict, infos: tuple[str, ...]) -> ParameterTemplate:
+    fields = {"lang", "mode", "content", "auto_arity", "argument_indices", "instructions"}
+    if not isinstance(raw, dict) or set(raw) != fields:
+        raise ValueError(f"L2T008: incomplete or unknown frozen parameter_template fields for {name}")
+    language, mode = raw["lang"], raw["mode"]
+    if ((language is not None and (not isinstance(language, str) or not language)) or
+            not isinstance(mode, str) or mode not in MODES or
+            not isinstance(raw["content"], str) or not raw["content"] or
+            type(raw["auto_arity"]) is not bool):
+        raise ValueError(f"L2T008: invalid frozen parameter_template for {name}")
+    indices = raw["argument_indices"]
+    expected = [i for i, info in enumerate(infos) if info == "explicit"] if raw["auto_arity"] else list(range(len(infos)))
+    if not _indices(indices) or indices != expected:
+        raise ValueError(f"L2T002: invalid frozen parameter_template argument_indices for {name}")
+    if not isinstance(raw["instructions"], list) or not raw["instructions"]:
+        raise ValueError(f"L2T004: missing frozen parameter_template instructions for {name}")
+    instructions = tuple(_parse_parameter_instruction(name, item, len(indices), mode) for item in raw["instructions"])
+    return ParameterTemplate(mode, raw["content"], language, raw["auto_arity"], tuple(indices), instructions)
+
+
+def _parse_parameter_instruction(name: str, raw, arity: int, mode: str,
+                                 allow_switch: bool = True) -> TemplateInstruction:
+    if isinstance(raw, dict):
+        kind = raw.get("kind")
+        if kind == "literal" and set(raw) == {"kind", "content"} and isinstance(raw["content"], str):
+            return TemplateInstruction(kind, content=raw["content"])
+        if (kind == "mode_switch" and allow_switch and set(raw) == {"kind", "mode", "instructions"}
+                and raw["mode"] == ("text" if mode == "formula" else "formula")
+                and isinstance(raw["instructions"], list) and raw["instructions"]):
+            return TemplateInstruction(kind, mode=raw["mode"], instructions=tuple(
+                _parse_parameter_instruction(name, item, arity, raw["mode"], False)
+                for item in raw["instructions"]))
+        if kind in ("self", "type") and set(raw) == {"kind", "mode"} and raw.get("mode") == mode:
+            return TemplateInstruction(kind, mode=mode)
+        if (kind == "argument" and set(raw) == {"kind", "index", "mode"} and
+                type(raw.get("index")) is int and 0 <= raw["index"] < arity and
+                raw.get("mode") == mode):
+            return TemplateInstruction(kind, index=raw["index"], mode=mode)
+    raise ValueError(f"L2T004: invalid frozen parameter_template instruction for {name}")

@@ -17,7 +17,7 @@ def definition(name, *, default_template=None, kind="concept", default=False):
     return {"names": [] if default else [{"lang": "zh", "value": name}],
             "tags": [], "var_name": "", "kind": kind, "wrapper_index": None,
             "alias_target": None, "templates": [], "default_template": default_template,
-            "calc_symbol": None, "parameter_template": None, "extra": {}, "arity": 0,
+            "calc_symbol": None, "parameter_template": [], "extra": {}, "arity": 0,
              "binder_infos": [], "parameter_argument_indices": []}
 
 
@@ -94,6 +94,77 @@ class FrozenNamesTest(unittest.TestCase):
         from Lean2TeX.variable import math_name
         self.assertEqual(math_name("hη₁_bound"), r"hη₁\_bound")
         self.assertEqual(math_name("x₁"), r"x_{1}")
+
+    def test_parameter_template_multilingual_selection_and_rendering(self):
+        fields = definition("Vector")
+        fields.update(
+            arity=2,
+            binder_infos=["implicit", "explicit"],
+            parameter_argument_indices=[1],
+            parameter_template=[
+                {
+                    "lang": None,
+                    "mode": "formula",
+                    "content": "self\\in type",
+                    "auto_arity": True,
+                    "argument_indices": [1],
+                    "instructions": [
+                        {"kind": "self", "mode": "formula"},
+                        {"kind": "literal", "content": "\\in "},
+                        {"kind": "type", "mode": "formula"},
+                    ],
+                },
+                {
+                    "lang": "zh",
+                    "mode": "text",
+                    "content": "$self$ 是长度为 $arg(0)$ 的向量",
+                    "auto_arity": True,
+                    "argument_indices": [1],
+                    "instructions": [
+                        {"kind": "mode_switch", "mode": "formula",
+                         "instructions": [{"kind": "self", "mode": "formula"}]},
+                        {"kind": "literal", "content": " 是长度为 "},
+                        {"kind": "mode_switch", "mode": "formula",
+                         "instructions": [{"kind": "argument", "index": 0, "mode": "formula"}]},
+                        {"kind": "literal", "content": " 的向量"},
+                    ],
+                },
+                {
+                    "lang": "en",
+                    "mode": "text",
+                    "content": "vector $self$ of type $arg(0)$ and length $arg(1)$",
+                    "auto_arity": False,
+                    "argument_indices": [0, 1],
+                    "instructions": [
+                        {"kind": "literal", "content": "vector "},
+                        {"kind": "mode_switch", "mode": "formula",
+                         "instructions": [{"kind": "self", "mode": "formula"}]},
+                        {"kind": "literal", "content": " of type "},
+                        {"kind": "mode_switch", "mode": "formula",
+                         "instructions": [{"kind": "argument", "index": 0, "mode": "formula"}]},
+                        {"kind": "literal", "content": " and length "},
+                        {"kind": "mode_switch", "mode": "formula",
+                         "instructions": [{"kind": "argument", "index": 1, "mode": "formula"}]},
+                    ],
+                },
+            ],
+        )
+        config = interpret({("decl", "Vector"): fields})
+        renderer = Expr2TeX.from_config(config)
+        variable = {"kind": "mdata", "data": {"ProofScript.userName": "v"},
+                    "expr": {"kind": "fvar", "id": "v1"}}
+        type_expr = app(app(constant("Vector"), constant("Nat")), literal(3))
+        zh_text = renderer.render_parameter(variable, type_expr, language="zh")
+        self.assertIn(" 是长度为 $3$ 的向量", zh_text)
+        en_text = renderer.render_parameter(variable, type_expr, language="en")
+        self.assertIn(" of type $\\operatorname{Nat}$ and length $3$", en_text)
+        fr_text = renderer.render_parameter(variable, type_expr, language="fr")
+        self.assertTrue(fr_text.startswith("$") and "\\in " in fr_text and fr_text.endswith("$"))
+
+        duplicate = dict(fields)
+        duplicate["parameter_template"] = [fields["parameter_template"][1], fields["parameter_template"][1]]
+        with self.assertRaisesRegex(ValueError, "duplicate parameter_template language"):
+            interpret({("decl", "Vector"): duplicate})
 
 
 if __name__ == "__main__":

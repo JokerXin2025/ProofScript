@@ -16,7 +16,7 @@
     let scrollTimer = null;
     const language = () => document.documentElement.dataset.language ||
         document.documentElement.dataset.defaultLanguage || "en";
-    const message = (key) => dialog?.dataset[`${key}${language() === "en" ? "En" : "Zh"}`] || key;
+    const message = (key) => dialog?.dataset[`${key}${language() === "zh" ? "Zh" : "En"}`] || key;
     const cache = {records: null, promise: null};
     const view = {status: null, count: 0};
 
@@ -111,7 +111,7 @@
 
     // Keep the protocol helpers inspectable for the small Node-side regression
     // test without making the browser renderer depend on a second implementation.
-    window.PS4HTMLDeclarationSearch = {normalize, entries, leanName, declarations, match, tooltipData, resultName};
+    window.PS4HTMLDeclarationSearch = {normalize, entries, declarations, match, tooltipData, resultName};
     if (!sidebar || !dialog || !trigger) return;
 
     function renderTooltip(entry, detail) {
@@ -248,9 +248,9 @@
 
     function updateLanguage() {
         dialog.querySelectorAll("[data-search-zh]").forEach(element => {
-            element.textContent = language() === "en" ? element.dataset.searchEn : element.dataset.searchZh;
+            element.textContent = language() === "zh" ? element.dataset.searchZh : element.dataset.searchEn;
         });
-        input.placeholder = language() === "en" ? input.dataset.searchPlaceholderEn : input.dataset.searchPlaceholderZh;
+        input.placeholder = language() === "zh" ? input.dataset.searchPlaceholderZh : input.dataset.searchPlaceholderEn;
         input.setAttribute("aria-label", input.placeholder);
         trigger.setAttribute("aria-label", message("searchTitle"));
         trigger.title = trigger.getAttribute("aria-label");

@@ -9,8 +9,8 @@
     const status = dialog.querySelector(".share-dialog-status");
     const projectUrl = document.documentElement.dataset.projectUrl;
     const language = () => document.documentElement.dataset.language || document.documentElement.dataset.defaultLanguage || "en";
-    const text = element => language() === "en" ? element.dataset.shareEn : element.dataset.shareZh;
-    const message = key => dialog.dataset[`${key}${language() === "en" ? "En" : "Zh"}`];
+    const text = element => language() === "zh" ? element.dataset.shareZh : element.dataset.shareEn;
+    const message = key => dialog.dataset[`${key}${language() === "zh" ? "Zh" : "En"}`];
 
     function currentUrl() {
         const url = new URL(window.location.href);

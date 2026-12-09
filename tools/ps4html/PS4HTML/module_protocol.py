@@ -221,7 +221,7 @@ def snapshot_target(manifest, destination):
                 _digest(output, file["sha256"])
         if target["kind"] == "library":
             info = target.get("info")
-            if not isinstance(info, dict) or info.get("path") != f"info/{library}.json":
+            if not isinstance(info, dict) or info.get("path") != f"{library}-info.json":
                 raise PS4HTMLError("Invalid library Info snapshot path")
             source = _relative(root, info["path"])
             _digest(source, info["sha256"])
@@ -229,6 +229,16 @@ def snapshot_target(manifest, destination):
             output.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(source, output)
             _digest(output, info["sha256"])
+        i18n_dir = root / "i18n"
+        if i18n_dir.is_dir():
+            for i18n_file in sorted(i18n_dir.rglob("*.json")):
+                if not i18n_file.is_file() or i18n_file.name.endswith(".next"):
+                    continue
+                rel = i18n_file.relative_to(root).as_posix()
+                source = _relative(root, rel)
+                output = _relative(destination, rel)
+                output.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(source, output)
         return target, modules
 
 
@@ -246,11 +256,15 @@ class ModuleBundle:
         self.library_infos = None
         self.library_declaration_facts = None
         self.library_info_path = None
+        self.languages = ("zh", "en")
+        self.i18n_text = {}
+        self.i18n_title = {}
         selected_proofs = set()
         for module, completion in modules.items():
             paths = {item["path"] for item in completion["files"]}
             if not completion["hasComponents"]:
-                if paths:
+                non_i18n_paths = {p for p in paths if not p.startswith("i18n/")}
+                if non_i18n_paths:
                     raise PS4HTMLError(f"Configuration-only module has outputs: {module}")
                 continue
             info_paths = [path for path in paths if path.startswith("info/")]
@@ -434,6 +448,51 @@ class ModuleBundle:
             self.library_info_path = library_path
         if selected_proofs != set(self._proof_rules):
             raise PS4HTMLError(f"Theorem proof missing from target: {selected_proofs - set(self._proof_rules)}")
+        self._load_i18n()
+
+    def _load_i18n(self):
+        i18n_dir = self.root / "i18n"
+        if not i18n_dir.is_dir():
+            return
+        collected_languages = []
+        index_file = i18n_dir / "i18n.json"
+        if index_file.is_file():
+            doc = _read(self.root, "i18n/i18n.json")
+            if isinstance(doc, dict) and isinstance(doc.get("languages"), list):
+                for lang in doc["languages"]:
+                    if isinstance(lang, str) and lang and lang not in collected_languages:
+                        collected_languages.append(lang)
+        for path in sorted(i18n_dir.rglob("*.json")):
+            if not path.is_file() or path == index_file or path.name.endswith(".next"):
+                continue
+            rel = path.relative_to(self.root).as_posix()
+            doc = _read(self.root, rel)
+            if not isinstance(doc, dict):
+                continue
+            for lang in doc.get("languages", []):
+                if isinstance(lang, str) and lang and lang not in collected_languages:
+                    collected_languages.append(lang)
+            for entry in doc.get("entries", []):
+                if not isinstance(entry, dict):
+                    continue
+                kind = entry.get("kind")
+                label = entry.get("label")
+                translations = entry.get("translations", [])
+                if kind not in ("text", "title") or not isinstance(label, str) or not label or not isinstance(translations, list):
+                    raise PS4HTMLError(f"Invalid i18n entry in {rel}")
+                target_table = self.i18n_text if kind == "text" else self.i18n_title
+                by_lang = target_table.setdefault(label, {})
+                for trans in translations:
+                    if not isinstance(trans, dict) or not isinstance(trans.get("lang"), str) or not trans["lang"]:
+                        raise PS4HTMLError(f"Invalid i18n translation in {rel}")
+                    lang = trans["lang"]
+                    if lang not in collected_languages:
+                        collected_languages.append(lang)
+                    if lang in by_lang:
+                        raise PS4HTMLError(f"Duplicate i18n language {lang!r} for label {label!r} in {rel}")
+                    by_lang[lang] = trans
+        if collected_languages:
+            self.languages = tuple(collected_languages)
 
     def _rules(self, module, document, contracts, records, resolver):
         rules = {}
@@ -538,6 +597,7 @@ class ModuleBundle:
 def render_target(manifest, config=None):
     from PS4HTML.assets import publish_assets
     from PS4HTML.engine import render_index, render_package_index
+    from PS4HTML.i18n import reset_active_languages, set_active_languages
     from PS4HTML.page import Page, PageRenderer, build_label_index, directory_modules
     from PS4HTML.theorem_graph import TheoremGraph, TheoremDestination
     from PS4HTML.verso import VersoFragments
@@ -551,98 +611,104 @@ def render_target(manifest, config=None):
         exported = stage / ".ProofScript"
         target, modules = snapshot_target(manifest, exported)
         bundle = ModuleBundle(exported, target, modules)
-        project_info = config.library_metadata(target["package"], target["library"])
-        pages = []
-        destinations = {}
-        for module, relative in bundle.pages.items():
-            document = bundle.read(relative)
-            page = Page(exported / relative, name_text(list(module)), Path(document["source"]),
-                        document["components"], exported_path=Path(relative).relative_to("pages"))
-            if not isinstance(document["source"], str) or not document["source"]:
-                raise PS4HTMLError(f"Invalid page source: {relative}")
-            for index, component in enumerate(page.components):
-                data = component["data"]
-                tag = "theorem" if "theorem" in data else "lemma" if "lemma" in data else None
-                if tag:
-                    record = bundle.theorem(data[tag]["value"]["proof"])
-                    if record.owner != module or record.declaration_kind != tag:
-                        raise PS4HTMLError(f"Theorem page/proof mismatch: {relative}")
-                    key = record.key
-                    if key in destinations:
-                        raise PS4HTMLError(f"Duplicate theorem destination: {key}")
-                    destinations[key] = TheoremDestination(page.output_path,
-                        f"theorem-{name_text(list(record.declaration))}",
-                        bundle.configuration(record.owner).declaration_info[name_text(list(record.declaration))]["names"],
-                        name_text([record.declaration[-1]]), index)
-            pages.append(page)
-        output_paths = [page.output_path for page in pages]
-        if len(set(output_paths)) != len(output_paths) or any(
-            path.is_absolute() or ".." in path.parts for path in output_paths):
-            raise PS4HTMLError("Duplicate or unsafe module HTML output path")
-        pages.sort(key=lambda page: page.module)
-        graph = TheoremGraph(bundle.theorems.values(), destinations=destinations, modules=modules)
-        site = stage / "site"
-        if bundle.library_info_path is not None:
-            published_info = site / ".ProofScript" / bundle.library_info_path
-            published_info.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(exported / bundle.library_info_path, published_info)
-        executable = os.environ.get("PROOF_SCRIPT_VERSO_RENDERER") or root / ".lake/build/bin/proofscriptVersoRender"
-        verso = VersoFragments(root, stage, pages, bundle, destinations, executable)
-        verso.publish(site)
-        for completion in modules.values():
-            for file in completion["files"]:
-                relative = file["path"]
-                if "/computation/" not in relative or not relative.startswith("resources/"):
+        if config.default_language not in bundle.languages:
+            bundle.languages = bundle.languages + (config.default_language,)
+        lang_token = set_active_languages(bundle.languages)
+        try:
+            project_info = config.library_metadata(target["package"], target["library"])
+            pages = []
+            destinations = {}
+            for module, relative in bundle.pages.items():
+                document = bundle.read(relative)
+                page = Page(exported / relative, name_text(list(module)), Path(document["source"]),
+                            document["components"], exported_path=Path(relative).relative_to("pages"))
+                if not isinstance(document["source"], str) or not document["source"]:
+                    raise PS4HTMLError(f"Invalid page source: {relative}")
+                for index, component in enumerate(page.components):
+                    data = component["data"]
+                    tag = "theorem" if "theorem" in data else "lemma" if "lemma" in data else None
+                    if tag:
+                        record = bundle.theorem(data[tag]["value"]["proof"])
+                        if record.owner != module or record.declaration_kind != tag:
+                            raise PS4HTMLError(f"Theorem page/proof mismatch: {relative}")
+                        key = record.key
+                        if key in destinations:
+                            raise PS4HTMLError(f"Duplicate theorem destination: {key}")
+                        destinations[key] = TheoremDestination(page.output_path,
+                            f"theorem-{name_text(list(record.declaration))}",
+                            bundle.configuration(record.owner).declaration_info[name_text(list(record.declaration))]["names"],
+                            name_text([record.declaration[-1]]), index)
+                pages.append(page)
+            output_paths = [page.output_path for page in pages]
+            if len(set(output_paths)) != len(output_paths) or any(
+                path.is_absolute() or ".." in path.parts for path in output_paths):
+                raise PS4HTMLError("Duplicate or unsafe module HTML output path")
+            pages.sort(key=lambda page: page.module)
+            graph = TheoremGraph(bundle.theorems.values(), destinations=destinations, modules=modules)
+            site = stage / "site"
+            if bundle.library_info_path is not None:
+                published_info = site / ".ProofScript" / bundle.library_info_path
+                published_info.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(exported / bundle.library_info_path, published_info)
+            executable = os.environ.get("PROOF_SCRIPT_VERSO_RENDERER") or root / ".lake/build/bin/proofscriptVersoRender"
+            verso = VersoFragments(root, stage, pages, bundle, destinations, executable)
+            verso.publish(site)
+            for completion in modules.values():
+                for file in completion["files"]:
+                    relative = file["path"]
+                    if "/computation/" not in relative or not relative.startswith("resources/"):
+                        continue
+                    destination = site / ".ProofScript" / relative
+                    destination.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copyfile(exported / relative, destination)
+            labels = build_label_index(pages)
+            renderer = PageRenderer(root, site, labels, pages, theorem_graph=graph,
+                                     export_root=exported, project_info=project_info, bundle=bundle,
+                                     verso=verso,
+                                    default_language=config.default_language,
+                                    reference_metadata=lambda identity: config.reference_metadata(target["package"], identity))
+            by_module = {page.module: page for page in pages}
+            for module in directory_modules(pages):
+                if "." not in module or module in by_module:
                     continue
-                destination = site / ".ProofScript" / relative
-                destination.parent.mkdir(parents=True, exist_ok=True)
-                shutil.copyfile(exported / relative, destination)
-        labels = build_label_index(pages)
-        renderer = PageRenderer(root, site, labels, pages, theorem_graph=graph,
-                                 export_root=exported, project_info=project_info, bundle=bundle,
-                                 verso=verso,
-                                default_language=config.default_language,
-                                reference_metadata=lambda identity: config.reference_metadata(target["package"], identity))
-        by_module = {page.module: page for page in pages}
-        for module in directory_modules(pages):
-            if "." not in module or module in by_module:
-                continue
-            output = site / Path(*module.split(".")[:-1]) / (module.split(".")[-1] + ".html")
-            output.parent.mkdir(parents=True, exist_ok=True)
-            output.write_text(renderer.render_directory(module), encoding="utf-8")
-        for page in pages:
-            if "." not in page.module:
-                continue
-            output = site / page.output_path
-            output.parent.mkdir(parents=True, exist_ok=True)
-            output.write_text(renderer.render(page), encoding="utf-8")
-        roots = {page.module.split(".")[0] for page in pages}
-        home = by_module.get(next(iter(roots))) if len(roots) == 1 else None
-        contents = "\n\n".join(renderer.render_components(home, Path("index.html"))) if home else ""
-        navigation = renderer._theorem_navigation(home, Path("index.html")) if home else ""
-        (site / "index.html").write_text(render_index(pages, module_contents=contents,
-            theorem_navigation=navigation, project_info=project_info,
-            default_language=config.default_language,
-             project_id=bundle.project_id, asset_root="../assets/", package_home_href="../index.html",
-             verso_data=verso.data(home.module) if home else {},
-             declaration_search=bundle.declaration_search_config(Path("index.html"))), encoding="utf-8")
-        (site / "lean2tex-report.json").write_text(json.dumps({
-            "summary": _diagnostic_summary(renderer.diagnostics), "diagnostics": renderer.diagnostics,
-        }, ensure_ascii=False, indent=2), encoding="utf-8")
-        output = root / ".PS4HTML" / "build" / target["library"]
-        with _lock(root / ".PS4HTML" / "build.lock", fcntl.LOCK_EX):
-            build = root / ".PS4HTML" / "build"
-            build.mkdir(parents=True, exist_ok=True)
-            publish_assets(build / "assets")
-            _replace_tree(site, output)
-            libraries = [directory.name for directory in build.iterdir()
-                          if directory.is_dir() and (directory / "index.html").is_file()]
-            libraries.sort()
-            _publish_library_navigation(build, libraries)
-            index = build / "index.html"
-            next_index = index.with_name("index.html.next")
-            next_index.write_text(render_package_index(target["package"], libraries,
-                default_language=config.default_language, project_info=config.metadata(target["package"])), encoding="utf-8")
-            next_index.replace(index)
-        print(f"[PS4HTML] Rendered {target['package']}/{target['library']} from {len(modules)} modules: {output}")
-        return output
+                output = site / Path(*module.split(".")[:-1]) / (module.split(".")[-1] + ".html")
+                output.parent.mkdir(parents=True, exist_ok=True)
+                output.write_text(renderer.render_directory(module), encoding="utf-8")
+            for page in pages:
+                if "." not in page.module:
+                    continue
+                output = site / page.output_path
+                output.parent.mkdir(parents=True, exist_ok=True)
+                output.write_text(renderer.render(page), encoding="utf-8")
+            roots = {page.module.split(".")[0] for page in pages}
+            home = by_module.get(next(iter(roots))) if len(roots) == 1 else None
+            contents = "\n\n".join(renderer.render_components(home, Path("index.html"))) if home else ""
+            navigation = renderer._theorem_navigation(home, Path("index.html")) if home else ""
+            (site / "index.html").write_text(render_index(pages, module_contents=contents,
+                theorem_navigation=navigation, project_info=project_info,
+                default_language=config.default_language,
+                 project_id=bundle.project_id, asset_root="../assets/", package_home_href="../index.html",
+                 verso_data=verso.data(home.module) if home else {},
+                 declaration_search=bundle.declaration_search_config(Path("index.html"))), encoding="utf-8")
+            (site / "lean2tex-report.json").write_text(json.dumps({
+                "summary": _diagnostic_summary(renderer.diagnostics), "diagnostics": renderer.diagnostics,
+            }, ensure_ascii=False, indent=2), encoding="utf-8")
+            output = root / ".PS4HTML" / "build" / target["library"]
+            with _lock(root / ".PS4HTML" / "build.lock", fcntl.LOCK_EX):
+                build = root / ".PS4HTML" / "build"
+                build.mkdir(parents=True, exist_ok=True)
+                publish_assets(build / "assets")
+                _replace_tree(site, output)
+                libraries = [directory.name for directory in build.iterdir()
+                              if directory.is_dir() and (directory / "index.html").is_file()]
+                libraries.sort()
+                _publish_library_navigation(build, libraries)
+                index = build / "index.html"
+                next_index = index.with_name("index.html.next")
+                next_index.write_text(render_package_index(target["package"], libraries,
+                    default_language=config.default_language, project_info=config.metadata(target["package"])), encoding="utf-8")
+                next_index.replace(index)
+            print(f"[PS4HTML] Rendered {target['package']}/{target['library']} from {len(modules)} modules: {output}")
+            return output
+        finally:
+            reset_active_languages(lang_token)

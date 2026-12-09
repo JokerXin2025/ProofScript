@@ -1,479 +1,223 @@
 # ProofText Syntax
 
-ProofText is the lightweight markup language parsed inside ProofScript's `#page text` command. It
-provides semantic blocks and inline markup for prose that is exported with a Lean module.
+ProofText is ProofScript's built-in TeX-style markup DSL, used primarily by the `#page text` component to author semantic blocks and inline markup exported alongside a Lean module. The independent `#page title` component also reuses ProofText's inline syntax subset.
 
-ProofText resembles Typst, but it is a distinct and deliberately small language. In particular,
-`*text*` means strong text, and unordered list items begin with `-`.
+This document describes the complete syntax implemented by the current ProofText parser.
 
-This document describes the syntax implemented by the current ProofText parser.
+## 1. `#page text` Top-Level Command, Outer Delimiters, and I18n Metadata
 
-## 1. Using `#page text`
+`#page text` uses a native `{...}` DSL block and accepts optional `(label := <ident>, lang := <lang>)` metadata. You may place any equal number of `#` characters around the outer braces (such as `#{...}#` or `##{...}##`) when the body contains special characters or unbalanced braces:
 
-The command takes exactly one Lean string literal:
-
-```lean
-#page text "A paragraph."
-```
-
-Multiline raw strings are usually the most convenient form:
-
-````lean
-#page title (label := "introduction") "Introduction"
-#page text r#"
-This is *important* text with $x + y$ inline.
-"#
-````
-
-The payload is decoded by Lean before ProofText parses it. Consequently, there are two possible
-escape layers:
-
-1. Lean string-literal escaping.
-2. ProofText inline escaping.
-
-In an ordinary Lean string, a backslash intended for ProofText must itself be escaped. These two
-commands therefore produce the same ProofText content:
+- `#page text {...}`
+- `#page text (label := <ident>, lang := <lang>) {...}`
+- `#page text #{...}#`
 
 ```lean
-#page text "\\*literal asterisk"
-#page text r"\*literal asterisk"
+#page text (label := IntroText, lang := en) {
+This\ is\ \b{important}\ text\ with\ $x + y$\ inline.
+}
 ```
 
-Raw Lean strings are recommended for multiline text, LaTeX, and text containing many ProofText
-escapes. Increase the number of `#` characters around a raw string when its content contains the
-current closing sequence.
-
-Each successful `#page text` command adds one text component to the current module when `pageBuild` is enabled. With `pageBuild` disabled, it does not record a component.
+- `label` is an optional identifier (such as `label := IntroText` or `label := «intro-text»`) whose name matches `[A-Za-z][A-Za-z0-9_-]*` and is globally unique across the library. When `label` is omitted, the component has no multi-language translations.
+- `lang` is the default language of the inline body, defaulting to `Language.en`. You can specify any of the 100 built-in language constructors (such as `lang := zh` or `lang := fr`) or `lang := Language.custom "..."`.
+- When `pageBuild` is enabled, each successful `#page text` command adds a text component to the current module; when `pageBuild` is disabled, no component is recorded.
 
 ## 2. Complete Example
 
-````lean
-#page title (label := "overview") "ProofText Overview"
-#page text r#"
-This paragraph contains *strong text*, _emphasis_, *_strong emphasis_*,
-~~struck text~~, __underlined text__, ==highlighted text==, x^2^, a~n~,
-`inline code`, $x + y$, and [a link](https://example.com).
-See @<overview>, @thm:Paper.Main.mainResult, and @fig:diagram.
-
-- First item
-- Second item
-
-+ First step
-4. Forced fourth step
-+ Automatic fifth step
-
-> A quoted paragraph with _inline markup_.
-
-$$
-\int_0^1 x^2\,dx = \frac{1}{3}
-$$
-
 ```lean
+#page text {
+This\ paragraph\ contains\ \b{strong\ text},\ \i{emphasis},\ \b{\i{strong\ emphasis}},
+\d{struck\ text},\ \u{underlined\ text},\ \h{highlighted\ text},\ x\^{2},\ a\_{n},
+\rm{serif},\ \sf{sans-serif},\ \tt{monospace},\ \code{inline code},\ \code#{a } b}#,
+$x + y$,\ and\ \link[https://example.com]{a\ link}.
+See\ \title{overview},\ \thm{Paper.Main.mainResult},\ \def{Paper.Main.addOne},\ and\ \fig{diagram}.
+
+\-{First\ item}
+\-{Second\ item
+  \+{Nested\ ordered\ child}
+}
+
+\+{First\ step}
+\4{Forced\ fourth\ step}
+\+{Automatic\ fifth\ step}
+
+\"{A\ quoted\ paragraph\ with\ \i{inline\ markup}.}
+
+\[lean]{
 theorem example : True := by
   trivial
-```
-"#
-````
+}
 
-## 3. Source Normalization and Blocks
-
-ProofText first normalizes indentation so a multiline string can be aligned with surrounding Lean
-code:
-
-- One blank first line and one blank last line are removed when present.
-- The smallest number of leading ASCII spaces among nonblank lines is removed from every line.
-- Tabs do not count toward this common indentation.
-- Blank lines separate blocks and do not create output nodes.
-- An empty or whitespace-only string is valid and produces no blocks.
-
-For example, the following paragraphs are parsed at column zero after normalization:
-
-```lean
-namespace Example
-
-  #page text r#"
-    A first paragraph.
-
-    Another paragraph.
-  "#
-
-end Example
+\elab(expected := "Nat → Nat"){
+fun x : Nat => x + 1
+}
+}
 ```
 
-After common indentation is removed, block markers are column-sensitive. Any remaining spaces or
-tabs before a marker normally cause the line to be parsed as paragraph text.
+## 3. Whitespace, Newlines, and Paragraph Rules
 
-The original decoded string is retained in exported page JSON, while its normalized form is used
-to construct the semantic block tree.
+1. **Ordinary spaces are ignored**: Ordinary ASCII spaces `' '`, tabs `'\t'`, and carriage returns `'\r'` (outside `$...$`, `\code{...}`, `\[lang]{...}`, `\elab(...){...}`, and `\link[url]`) **do not produce spaces in output**.
+2. **Explicit space `\ `**: A backslash `\` followed immediately by a space `' '` outputs a single space `" "` (any subsequent ordinary spaces are still ignored).
+3. **Single newline**: Inside a paragraph or inline container, a single newline `\n` between two lines of inline content is **automatically converted into a single space `" "`**, without splitting the paragraph. Leading whitespace/newlines after `{` and trailing whitespace/newlines before `}` do not produce extra spaces.
+4. **Consecutive newlines (blank lines)**: Two or more consecutive newlines (`\n\n` or more) end the current paragraph and start a new paragraph.
+5. **Empty paragraph**: To insert an empty paragraph between two paragraphs, place `\ ` on its own paragraph separated by blank lines, producing `.paragraph #[.text " "]`.
 
-## 4. Block Syntax
+## 4. Block-Level (Paragraph Element) Syntax
 
-### 4.1 Paragraphs
+Paragraph elements must appear at the start of a block container (such as `#page text {...}`, a list item, or a quote block) or on a new line (`\n`) after preceding content. Putting a block command on the same line as preceding/trailing text or inside an inline element produces a compile-time error.
 
-Consecutive ordinary lines form one paragraph:
+### 4.1 Lists and Nesting
 
-```text
-This is one paragraph
-continued on another source line.
-```
+1. **Syntax forms**:
+   - Unordered list item: `\-{...}` (`Block.unorderedList`)
+   - Auto-numbered ordered list item: `\+{...}` (`Block.orderedList` with `ordinal := none`)
+   - Forced-ordinal ordered list item: `\<num>{...}`, where `<num>` is a non-negative decimal integer such as `\1{...}` or `\4{...}` (`Block.orderedList` with `ordinal := some num`; if the first item specifies `<num>`, `orderedList.start` is set to that number, otherwise `1`).
+2. **Merging and splitting**:
+   - Adjacent list items of the same kind (both unordered `\-`, or both ordered `\+` / `\<num>`) separated by a **single newline (`\n`)** are merged into the same `unorderedList` or `orderedList`.
+   - A **blank line (`\n\n` or more)** between two list items splits them into two separate list blocks.
+   - Switching between unordered and ordered items starts a new list block.
+3. **Recursive nesting**:
+   - The braces `{...}` of `\-{...}`, `\+{...}`, and `\<num>{...}` are recursively parsed as a full `Array Block`, allowing multiple sub-paragraphs, nested lists, quote blocks, code blocks, and elab blocks.
 
-Source newlines inside a paragraph are preserved as newline characters. They are not converted to
-spaces, and the current parser does not generate separate soft-break or hard-break nodes.
+### 4.2 Block Quotes
 
-A paragraph ends at a blank line or before another recognized block. Inline syntax is parsed
-across the complete paragraph. Lines beginning with `=` have no special block meaning; normal
-inline rules still apply, including `==...==` highlighting.
+`\"{...}` creates a quote block (`Block.quote (content : Array Block)`). Its braced body is parsed recursively as `Array Block`.
 
-### 4.2 Unordered Lists
+### 4.3 Code Blocks
 
-Consecutive lines beginning with `- ` form an unordered list:
+`\[lang]{...}` or `\[lang]#...#{...}#...#` creates a code block (`Block.code (language : Option String) (source : String)`):
 
-```text
-- First item
-- Second item with *strong text*
-```
+- `[lang]` is the language name; if empty after trimming whitespace (`\[]{...}`), `language := none`.
+- Any equal number of `#` characters may surround `{...}` for verbatim brace scanning.
+- Leading/trailing blank lines and common leading space indentation across non-blank lines are automatically stripped (`stripIndent`).
 
-Each item line is parsed as one paragraph with inline markup. A nested list is introduced by
-indenting its marker relative to the parent item; the indentation can be any positive number of
-ASCII spaces. Nested lists may use either list kind and may continue to arbitrary depth:
+### 4.4 Block and Inline Elaboration
 
-```text
-- A parent item
-  + An ordered child
-    - An unordered grandchild
-- Another parent item
-```
+`\elab(...){...}` or `\elab{...}` elaborates a Lean expression in the current environment:
 
-The nested list becomes another block in its parent item's `content` array. A list marker at the
-same indentation as its siblings continues that list when it has the same kind; changing between
-`-` and ordered markers starts a separate list block. Non-list continuation lines and blank lines
-still end the current list, as before.
-
-The marker `*` does not create an unordered list.
-
-### 4.3 Ordered Lists
-
-An automatically numbered ordered item begins with `+ `:
-
-```text
-+ First item
-+ Second item
-```
-
-The `n. ` form forces the ordinal of that item. A following `+ ` item continues after the forced
-ordinal:
-
-```text
-+ First item
-4. Forced fourth item
-+ Automatic fifth item
-```
-
-Each ordered list item has `ordinal : null | Nat` in JSON. The `+ ` form produces `null`, while
-`n. ` preserves the explicit number. An ordered item can contain arbitrarily nested unordered or
-ordered lists using the same indentation rule described above.
-
-### 4.4 Block Quotes
-
-Consecutive lines beginning with `> ` form a quote:
-
-```text
-> This is a quoted paragraph.
-> It continues on the next source line.
-```
-
-After one `> ` prefix is removed from every line, the quote body is parsed recursively as complete
-ProofText. It may therefore contain paragraphs, lists, code blocks, display math, and
-nested quotes. For example:
-
-```text
-> A paragraph in a quote.
-> 
-> + A quoted list item
-> + Another item
-```
-
-Every physical line belonging to the outer quote must have the `> ` prefix. An unmarked blank line
-ends the quote. A line containing only `>` is not a quote marker because the space is required.
-
-### 4.5 Display Math
-
-A display-math block is enclosed by lines equal to `$$`:
-
-```text
-$$
-\sum_{i=1}^{n} i = \frac{n(n+1)}{2}
-$$
-```
-
-The opening and closing lines must contain exactly `$$`, without leading or trailing whitespace.
-The body is retained verbatim: inline syntax and ProofText escapes are not processed. The first
-later `$$` line closes the block. A missing closing line is an error.
-
-For inline mathematics, use `$...$` instead.
-
-### 4.6 Fenced Code Blocks
-
-A code block starts with three backticks and ends at the next line beginning with three backticks:
-
-````text
-```lean
-theorem example : True := by
-  trivial
-```
-````
-
-Text after the opening backticks is trimmed and stored as the optional language name. A bare fence
-creates a code block without a language:
-
-````text
-```
-verbatim text
-```
-````
-
-The body is retained verbatim and is not parsed as inline ProofText. Closing-fence recognition is
-prefix-based: a line beginning with three backticks closes the block even if more characters follow
-on that line. Nested fences are not supported, and a missing closing fence is an error.
+- Optional `(...)` supports comma-separated `template := "..."` and `expected := "..."`.
+- `{...}` contains a Lean expression (scanned with balanced braces respecting Lean strings, characters, line comments `--`, and block comments `/- ... -/`).
+- **Block vs. inline rule**:
+  - When `\elab(...){...}` appears immediately at the start of a new paragraph (after `\n\n`, at the start of a block container, or on a new line after a preceding block element) and nothing else follows it on the same line, it is parsed as a **block element** (`Block.elab`).
+  - Otherwise (e.g., after a single newline `\n` continuing a text paragraph, or with inline text on the same line, or inside an inline command), it is parsed as an **inline element** (`Inline.elab`).
 
 ## 5. Inline Syntax
 
-Inline constructs are recognized from left to right. No word-boundary or surrounding-whitespace
-rules apply, so constructs such as `x^2^` work inside ordinary text.
+### 5.1 Text Styles and Font Commands
 
-### 5.1 Formatting
+ProofText defaults to sans-serif (`sf`). All inline style and font commands can be freely nested (e.g. `\b{\i{...}}`), with inner font commands overriding outer ones:
 
-| Syntax | Meaning | Example |
+| Syntax | Meaning | AST Node / Rendered HTML |
 | --- | --- | --- |
-| `*text*` | Strong | `This is *important*.` |
-| `_text_` | Emphasis | `This is _emphasized_.` |
-| `*_text_*` | Strong emphasis | `This is *_very important_*.` |
-| `~~text~~` | Strikethrough | `This is ~~obsolete~~.` |
-| `__text__` | Underline | `This is __underlined__.` |
-| `==text==` | Highlight | `This is ==highlighted==.` |
-| `^text^` | Superscript | `x^2^` |
-| `~text~` | Subscript | `a~n~` |
+| `\b{...}` | Bold | `Inline.strong` (`<strong>`) |
+| `\i{...}` | Italic / emphasis | `Inline.emphasis` (`<em>`) |
+| `\u{...}` | Underline | `Inline.underline` (`<u>`) |
+| `\d{...}` | Strikethrough | `Inline.strike` (`<s>`) |
+| `\h{...}` | Highlight | `Inline.highlight` (`<mark>`) |
+| `\^{...}` | Superscript | `Inline.superscript` (`<sup>`) |
+| `\_{...}` | Subscript | `Inline.subscript` (`<sub>`) |
+| `\rm{...}` | Serif (Roman) | `Inline.rm` (`<span class="proof-text-rm">`) |
+| `\sf{...}` | Sans-serif | `Inline.sf` (`<span class="proof-text-sf">`) |
+| `\tt{...}` | Monospace (Typewriter) | `Inline.tt` (`<span class="proof-text-tt">`) |
 
-Formatting bodies are recursively parsed, so different constructs may be nested:
+### 5.2 Inline Code
 
-```text
-*strong text containing _emphasis_*
+`\code{...}` or `\code#...#{...}#...#` creates verbatim inline code (`Inline.code`). Surrounding `#` characters allow unbalanced braces inside; spaces, backslashes, and `$` are preserved verbatim.
+
+### 5.3 Inline Math
+
+`$...$` creates inline LaTeX math (`Inline.math latex`). All characters inside `$...$` (including spaces, backslashes, and braces) are preserved verbatim until the closing `$`.
+
+Display math is not part of ProofText; use the `#page latex` component instead.
+
+### 5.4 Web Links and Semantic References
+
+- **Web links**: `\link[url]{text}` (`Inline.link`). `[url]` is scanned verbatim with balanced brackets `[...]` on a single line, and `{text}` is parsed recursively as inline ProofText.
+- **Semantic references**:
+  - `\title{label}`: Heading reference (`Inline.reference .heading label`, matching `[A-Za-z][A-Za-z0-9_-]*`)
+  - `\thm{name}`: Theorem reference (`Inline.reference .theorem name`, non-empty dot-separated identifier segments)
+  - `\def{name}`: Definition reference (`Inline.reference .definition name`, same rule as `\thm`)
+  - `\fig{label}`: Figure/media reference (`Inline.reference .figure label`, same rule as `\title`)
+
+### 5.5 Ordinary Characters, Escapes, and Standalone Braces
+
+- All characters other than `$`, `\` (plus `{`, `}` delimiters and whitespace/newlines)—such as `*`, `_`, `~`, `^`, `=`, `@`, `` ` ``, `[`, `]`, `-`, `+`, `>`—are treated as ordinary literal characters.
+- **Escape sequences**:
+  - `\ `: outputs `' '`
+  - `\$`: outputs `'$'`
+  - `\\`: outputs `'\\'`
+  - `\{`: outputs `'{'`
+  - `\}`: outputs `'}'`
+  - Any other unknown `\...` command or trailing `\` reports a compile-time error.
+- **Standalone braces**: Balanced `{...}` not immediately following a `\cmd` are preserved as literal `{` and `}` around their recursively parsed inline content.
+
+## 6. Page Title Component (`#page title`)
+
+`#page title` (defined in `ProofScript.Extensions.Title`) is an **independent top-level page component** separate from `#page text`. It renders section headings (HTML `<h1>`–`<h5>`) and registers optional anchors that can be referenced via `\title{...}`.
+
+### 6.1 Syntax
+
+`#page title` uses the same `{...}` (or `#{...}#`) outer delimiter as `#page text`. Each `sub` keyword before `title` increases the heading depth by one, and optional `(label := <ident>, lang := <lang>)` metadata registers a reference target and default language:
+
+```lean
+#page title (label := introduction, lang := en) { Introduction }
+#page sub title (label := «section-details») { A\ subtitle\ with\ \b{strong\ text}\ and\ $x^2$ }
+#page sub sub title { Level\ three }
 ```
 
-Delimiter matching is intentionally simple. A construct ends at the first literal occurrence of
-its closing delimiter; delimiters are not balanced, and the search does not skip escaped
-characters. Same-delimiter nesting is therefore unsupported, and complex nesting that contains an
-outer closing delimiter may close earlier than expected.
+### 6.2 Supported vs. Unsupported ProofText Syntax in Titles
 
-Every recognized opener must have a closer. An unclosed formatting span is an error rather than
-ordinary text.
+The body inside `#page title {...}` is parsed using **ProofText's inline rules** (`Array Inline`), not as a block document:
 
-### 5.2 Escapes
+- **Supported syntax**:
+  - Whitespace and single-newline rules: ordinary spaces are ignored, `\ ` outputs a space, and a single newline `\n` converts to a space;
+  - All inline style and font commands (`\b`, `\i`, `\u`, `\d`, `\h`, `\^`, `\_`, `\rm`, `\sf`, `\tt`) with arbitrary nesting;
+  - Inline math `$...$` and inline code `\code#* {...}#*`;
+  - Web links `\link[url]{...}` and semantic references (`\title{...}`, `\thm{...}`, `\def{...}`, `\fig{...}`);
+  - Escape sequences (`\ `, `\$`, `\\`, `\{`, `\}`) and standalone balanced braces `{...}`.
+- **Unsupported syntax**:
+  - Blank-line paragraph breaks (`\n\n`): rejected with `paragraph break is not allowed inside an inline element`;
+  - List items (`\-{...}`, `\+{...}`, `\<num>{...}`), quote blocks (`\"{...}`), and code blocks (`\[lang]{...}`): rejected with `block command '\...' cannot be used as an inline element`;
+  - Lean expression elaboration `\elab{...}`: title components do not carry an expression table; `\elab` is supported only inside `#page text`.
 
-A backslash makes exactly the next character ordinary text:
+See [Title Components](Title-Component.md) for further details on heading levels and label rules.
 
-```text
-\*literal asterisk
-\_literal underscore
-\@literal at sign
-\\literal backslash
+## 7. Multi-Language Support (`i18n.lean` and `add_i18n`)
+
+For `#page text` and `#page title` components with a `label`, create an `i18n.lean` file in the same directory, explicitly `import` the sibling page modules, and use `add_i18n text` and `add_i18n title` to supply localized translations:
+
+```lean
+import MyProject.Page
+
+add_i18n title introduction [
+  zh => { 引言 } ;
+  en => { Introduction }
+]
+
+add_i18n text IntroText [
+  zh => { 这是一段包含\ \b{重要内容}\ 和\ \elab{Nat.add 1 2}\ 的中文正文。 } ;
+  en => { This\ is\ an\ English\ paragraph\ with\ \b{important\ content}\ and\ \elab{Nat.add 1 2}. }
+]
 ```
 
-Any character may be escaped, not only punctuation. A backslash at the end of the input is an
-error.
+- Entries inside `[ ... ]` may be separated by semicolons `;` or indented newlines.
+- Language keys accept the 100 built-in language constructors (e.g. `zh`, `en`, `fr`, `ja`) as well as `Language.custom "..."`.
+- The `proofscriptExport` and `ps4html` targets automatically discover sibling `i18n.lean` modules and export them to `.ProofScript/i18n/`. During rendering, PS4HTML merges translations by `label` and falls back to English (`en`) and then to the component's default language when a translation is missing.
 
-ProofText escaping applies only during inline parsing. It is not processed inside inline code,
-inline math, link URLs, fenced code, or display math. It also does not participate in the parser's
-initial search for a closing delimiter, so an escaped character cannot reliably hide an outer
-span's closer.
+## 8. Compile-Time Diagnostics and Source Locations
 
-When an ordinary Lean string is used, remember to escape the backslash for Lean as well. Raw Lean
-strings avoid this extra layer.
-
-### 5.3 Inline Code
-
-One backtick pair creates verbatim inline code:
-
-```text
-Use `assumption` to close a script goal.
-```
-
-The first later backtick closes the code span. Its body is not parsed for markup or escapes.
-Multiple-backtick delimiters are not supported, and a missing closing backtick is an error.
-
-### 5.4 Inline Math
-
-One dollar-sign pair creates inline LaTeX:
-
-```text
-The identity $x + 0 = x$ holds.
-```
-
-The first later `$` closes the span. Its body is retained verbatim and does not process ProofText
-markup or escapes. A missing closing `$` is an error.
-
-### 5.5 Links
-
-Links use the following form:
-
-```text
-[ProofScript repository](https://github.com/example/ProofScript)
-```
-
-The label is recursively parsed as inline ProofText; the URL is retained verbatim and is not
-validated. Empty labels and URLs are accepted by the parser.
-
-The first `](` after `[` separates the label from the URL, and the first following `)` closes the
-link. Parentheses in URLs are not balanced, and ProofText escapes are not processed in URLs. A `[`
-without a later `](` remains ordinary text, but a recognized link opener without a closing `)` is
-an error.
-
-### 5.6 Labels
-
-Title-component and figure labels use the following form:
-
-```text
-[A-Za-z][A-Za-z0-9_-]*
-```
-
-For portability with the exported JSON Schema, use ASCII letters and digits. Labels are
-case-sensitive. Examples:
-
-| Label | Valid | Reason |
-| --- | --- | --- |
-| `main-result` | Yes | Starts with a letter; hyphens are allowed. |
-| `result_2` | Yes | Digits and underscores are allowed after the first letter. |
-| `2-result` | No | Starts with a digit. |
-| `main.result` | No | Dots are not allowed. |
-| `main result` | No | Spaces are not allowed. |
-
-### 5.7 References
-
-ProofText has three reference forms:
-
-| Syntax | Target kind |
-| --- | --- |
-| `@<label>` | Independent title component |
-| `@thm:Lean.DeclarationName` | Theorem (fully qualified Lean declaration name) |
-| `@fig:label` | Figure or TikZ component |
-
-Examples:
-
-```text
-See @<introduction> and @thm:Paper.Main.mainResult.
-See @fig:overview-diagram.
-```
-
-Title references have a closing `>` and resolve the `(label := "...")` of a `#page title`
-component, including forward and cross-page references. Figure references consume letters, digits, hyphens and
-underscores. Theorem references also accept dots for qualified Lean declaration names; trailing
-dots are treated as punctuation. Thus `@thm:Paper.Main.result.` refers to `Paper.Main.result`.
-
-Malformed reference syntax is an error once a recognized marker has been encountered. Unknown
-forms such as `@eq:result` remain ordinary text.
-
-Parsing a reference does not verify that its target exists. References may point forward, and
-cross-page validity is handled later by the renderer or consumer.
-
-## 6. Recognition Rules and Precedence
-
-When several forms could begin at the same location, ProofText uses fixed recognition order.
-
-At the start of a block line, the effective order is:
-
-1. Blank line.
-2. Fenced code block beginning with three backticks.
-3. Display math when the line equals `$$`.
-4. Unordered list item beginning with `- ` at the current block indentation.
-5. Ordered list item beginning with `+ ` or decimal digits and `. ` at the current block
-   indentation.
-6. Quote line beginning with `> `.
-7. Paragraph.
-
-At an inline position, the order is:
-
-1. Backslash escape.
-2. Strong emphasis, `*_..._*`.
-3. Strikethrough, `~~...~~`.
-4. Underline, `__...__`.
-5. Highlight, `==...==`.
-6. Strong, `*...*`.
-7. Emphasis, `_..._`.
-8. Superscript, `^...^`.
-9. Subscript, `~...~`.
-10. Inline code, `` `...` ``.
-11. Inline math, `$...$`.
-12. Link, `[...](...)`.
-13. Heading reference, `@<...>`.
-14. Theorem, figure, or table reference.
-15. Ordinary text.
-
-This is operational precedence, not balanced-delimiter precedence. Closing delimiters are located
-before their bodies are recursively parsed.
-
-## 7. Errors
-
-The `#page text` command fails during elaboration for these malformed forms:
+The ProofText parser maps directly to the `.lean` source file's `FileMap`, reporting syntax and elaboration errors at the exact command or expression range:
 
 | Condition | Typical diagnostic |
 | --- | --- |
-| Trailing inline backslash | `dangling ProofText escape` |
-| Unclosed formatting span | `unclosed ProofText delimiter '...'` |
+| Trailing backslash | `dangling ProofText escape` |
+| Unknown backslash command | `unknown ProofText command '\...'` |
+| Unclosed command braces | `unclosed ProofText command '\...'` |
 | Unclosed inline code | `unclosed inline code` |
 | Unclosed inline math | `unclosed inline math` |
-| Recognized link without `)` | `unclosed ProofText link` |
-| Heading reference without `>` | `unclosed heading reference` |
-| Invalid heading-reference label | `invalid heading label '...'` |
-| Invalid label after `@thm:` or `@fig:` | `invalid reference after '...'` |
-| Unclosed fenced code block | `unclosed code block` |
-| Unclosed display math | `unclosed display math` |
-
-Diagnostics currently point to the complete Lean string literal rather than an exact offset inside
-the ProofText payload.
-
-## 8. Current Limitations
-
-The current parser does not implement:
-
-- multiline list items or continuation lines;
-- balanced or same-delimiter inline nesting;
-- escape-aware closing-delimiter search;
-- multiple-backtick inline code;
-- URL validation or balanced parentheses in URLs;
-- reference-target validation during `#page text` elaboration;
-- Markdown hard-break syntax or generated soft/hard-break nodes;
-- images, HTML, horizontal rules, footnotes, or ProofText table syntax.
-
-## 9. Compact Reference
-
-### Blocks
-
-| Construct | Syntax |
-| --- | --- |
-| Paragraph | Consecutive ordinary nonblank lines |
-| Unordered item | `- text` |
-| Automatic ordered item | `+ text` |
-| Forced-ordinal ordered item | `n. text` |
-| Quote | `> text` |
-| Display math | Exact `$$` lines around the body |
-| Code block | Lines beginning with ` ``` ` around the body |
-
-### Inline Forms
-
-| Construct | Syntax |
-| --- | --- |
-| Strong | `*text*` |
-| Emphasis | `_text_` |
-| Strong emphasis | `*_text_*` |
-| Strikethrough | `~~text~~` |
-| Underline | `__text__` |
-| Highlight | `==text==` |
-| Superscript | `^text^` |
-| Subscript | `~text~` |
-| Code | `` `code` `` |
-| Math | `$latex$` |
-| Link | `[label](url)` |
-| Heading reference | `@<label>` |
-| Theorem reference | `@thm:Lean.DeclarationName` |
-| Figure reference | `@fig:label` |
-| Escape | `\character` |
+| Unclosed `\link` URL | `unclosed '\link' URL` |
+| Invalid reference label | `invalid heading label '...'` / `invalid theorem reference '...'`, etc. |
+| Block command on same line or in inline context | `block command '\...' must be on a new line` / `block command '\...' cannot be used as an inline element` |
+| Trailing content on same line after block element | `paragraph element must start on a new line` |
+| Blank line inside inline context | `paragraph break is not allowed inside an inline element` |
+| Unclosed code block | `unclosed code block` |

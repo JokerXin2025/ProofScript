@@ -12,6 +12,30 @@ from PS4HTML.Rules.infer import rule_infer
 from PS4HTML.Rules.media import render_svg
 from PS4HTML.Rules.admit import rule_admit
 from PS4HTML.engine import ProofEngine
+from PS4HTML.schema import ExpressionResolver
+from Lean2TeX.configuration import interpret
+from Lean2TeX.core import Expr2TeX
+
+
+def relation_config(mode, symbol):
+    def template(mode, symbol):
+        return {"label": "$relation", "lang": None, "mode": mode, "content": symbol,
+                "precedence": 50, "auto_arity": True, "argument_indices": [0, 1],
+                "instructions": [
+                    {"kind": "argument", "index": 0, "mode": mode,
+                     "max_precedence": False, "precedence": None},
+                    {"kind": "literal", "content": symbol},
+                    {"kind": "argument", "index": 1, "mode": mode,
+                     "max_precedence": False, "precedence": None},
+                ]}
+    return {("decl", "Eq"): {
+        "names": [{"lang": None, "value": "Eq"}], "tags": [], "var_name": "",
+        "kind": "relation", "wrapper_index": None, "alias_target": None,
+        "templates": [template(mode, symbol)], "default_template": "$relation",
+        "calc_symbol": symbol, "parameter_template": [], "extra": {}, "arity": 2,
+        "binder_infos": ["explicit", "explicit"],
+        "parameter_argument_indices": [0, 1],
+    }}
 
 
 def document(board):
@@ -63,7 +87,7 @@ class ScriptBoardProtocolTest(unittest.TestCase):
                 validate_record(rule, {**step, **extra})
 
     def test_calc_and_infer_allow_only_hole_proof_slots(self):
-        expression = {"kind": "expression", "value": {"$ref": "e0"}}
+        expression = {"kind": "expr", "value": {"$ref": "e0"}}
         column = lambda *items: {"kind": "array", "value": list(items)}
         for renderer in ("calc", "infer"):
             rule = {"kind": "tactic", "fields": {"renderer": renderer}}
@@ -78,8 +102,19 @@ class ScriptBoardProtocolTest(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "chain"):
                     validate_record(rule, {**step, "chain_rhs": column()})
 
+    def test_calc_relation_uses_formula_mode_for_math(self):
+        resolver = ExpressionResolver({"e0": {"kind": "const", "name": "Eq", "levels": []}})
+        relation = resolver.node("e0")
+        for mode, symbol, expected in (
+                ("formula", r"\leqslant", f"${r'\leqslant'}$"),
+                ("text", "≤", '<span class="proof-text-literal">≤</span>')):
+            with self.subTest(mode=mode):
+                engine = ProofEngine([])
+                engine.renderer = Expr2TeX.from_config(interpret(relation_config(mode, symbol)))
+                self.assertEqual(engine.render_relation(relation), expected)
+
     def test_hidden_special_renderers_still_validate_fields(self):
-        expression = {"kind": "expression", "value": {"$ref": "e0"}}
+        expression = {"kind": "expr", "value": {"$ref": "e0"}}
         column = lambda *items: {"kind": "array", "value": list(items)}
         for renderer in ("calc", "infer"):
             rule = {"kind": "tactic", "fields": {"renderer": renderer, "display": False}}
@@ -139,6 +174,7 @@ class ScriptBoardProtocolTest(unittest.TestCase):
         rendered = render_svg(media, proof, language="en")
         self.assertIn("&lt;figure&gt;", rendered)
         self.assertIn("&lt;value&gt;", rendered)
+        self.assertNotIn("page-media-zoom-slider", rendered)
 
     def test_hidden_strategy_still_validates_branch_structure(self):
         rule = {"kind": "strategy", "fields": {"renderer": "default", "display": False,

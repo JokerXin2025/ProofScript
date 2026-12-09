@@ -4,8 +4,66 @@
 .page-media img { display: block; max-width: 100%; height: auto; margin: 0 auto; }
 .page-media-latex img { width: auto; }
 .page-media-latex { position: relative; }
-.page-media-latex > .page-media-flip-button { display: flex; width: fit-content; margin: 0 0 4px auto; }
-.page-media-flip-inner { width: 100%; }
+.page-media-controls { display: flex; align-items: center; justify-content: flex-end; gap: 6px; margin: 0 0 4px auto; }
+.page-media-latex .page-media-flip-button { display: flex; width: fit-content; margin: 0; }
+.page-media-zoom-control {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: #52525b;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 9px;
+    font-weight: 600;
+    opacity: 0;
+    transition: opacity 0.2s ease;
+}
+.page-media-zoom-control:hover,
+.page-media-zoom-control:has(.page-media-zoom-slider:hover),
+.page-media-zoom-control:has(.page-media-zoom-slider:focus-visible) {
+    opacity: 1;
+}
+.page-media-latex.is-flipped .page-media-zoom-control {
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+}
+.page-media-zoom-value {
+    min-width: 26px;
+    text-align: right;
+}
+.page-media-zoom-slider {
+    width: 76px;
+    height: 4px;
+    margin: 0;
+    -webkit-appearance: none;
+    appearance: none;
+    border-radius: 2px;
+    outline: none;
+    background: #d4d4d8;
+    cursor: ew-resize;
+}
+.page-media-zoom-slider::-webkit-slider-thumb {
+    width: 14px;
+    height: 14px;
+    -webkit-appearance: none;
+    appearance: none;
+    border: 2px solid #fff;
+    border-radius: 50%;
+    background: #18181b;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
+    cursor: ew-resize;
+}
+.page-media-zoom-slider::-moz-range-thumb {
+    width: 14px;
+    height: 14px;
+    box-sizing: border-box;
+    border: 2px solid #fff;
+    border-radius: 50%;
+    background: #18181b;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
+    cursor: ew-resize;
+}
+.page-media-flip-inner { width: 100%; overflow: hidden; }
 .page-media-flip-front { display: grid; min-height: 80px; place-items: center; }
 .page-media-flip-back { text-align: left; }
 .page-media-flip-back .code-header { min-height: 30px; box-sizing: border-box; }

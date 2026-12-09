@@ -1,9 +1,10 @@
-"""Theorem statements share the proof's renderer, allocator and hover scope."""
+"""Theorem statement bodies share the proof's renderer, allocator and hover scope."""
 
 import html
 
 
-def render_statement(statement, engine, *, omit_proof_divider=False):
+def render_statement(statement, engine):
+    """Render a statement body; page templates provide the theorem-head wrapper."""
     if statement is None:
         raise ValueError("Missing reserved theorem statement; rebuild the proof")
     statement = engine.resolve(statement)
@@ -16,9 +17,7 @@ def render_statement(statement, engine, *, omit_proof_divider=False):
                       + "".join(conditions) + '</ul>') if conditions else ""
     conclusion_html = (f'<div class="statement-conclusion"><span class="ps-fit-viewport">'
                        f'<span class="ps-fit-content">{conclusion}</span></span></div>')
-    divider = "" if omit_proof_divider else f'<h3 class="statement-proof-divider">{"证明" if zh else "Proof"}</h3>'
-    return (f'<div class="theorem-statement" data-language="{engine.language}" aria-label="{"定理表述" if zh else "Theorem statement"}">'
-            + parameter_html + condition_html + conclusion_html + '</div>' + divider)
+    return parameter_html + condition_html + conclusion_html
 
 
 def render_context_parts(context, engine):

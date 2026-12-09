@@ -137,6 +137,46 @@ def freezeDefinitionTemplate (facts : DefinitionArgumentFacts) (template : Defin
     precedence: $(template.content.precedence.getD 60),
     argument_indices: $indices, instructions: $instructions }
 
+def compileParameterInstructions (template : ParameterTemplate) :
+    Except String (Array ParameterTemplateInstruction) := do
+  let compileAtom := fun mode part => (do
+    match part with
+      | .literal text => pure (.literal text)
+      | .selfVar => pure (.selfVar mode)
+      | .selfType => pure (.selfType mode)
+      | .argument index => pure (.argument index mode)
+    : Except String ParameterTemplateInstruction)
+  let mut instructions : Array ParameterTemplateInstruction := #[]
+  for part in template.content.parts do
+    let instruction ← match part with
+      | .atom atom => compileAtom template.mode atom
+      | .modeSwitch atoms => do
+        let mode := template.mode.flip
+        pure (.modeSwitch mode (← atoms.mapM (compileAtom mode)))
+    match instruction, instructions.back? with
+    | .literal text, some (.literal previous) =>
+      instructions := instructions.set! (instructions.size - 1) (.literal (previous ++ text))
+    | .literal "", _ => pure ()
+    | _, _ => instructions := instructions.push instruction
+  return instructions
+
+def freezeParameterTemplate (facts : DefinitionArgumentFacts) (template : ParameterTemplate)
+    (active : Bool := true) : Except String Json := do
+  let indices := if template.content.auto_arity then facts.explicit_indices else Array.range facts.arity
+  let instructions ← compileParameterInstructions template
+  if active then
+    for instruction in ParameterTemplateInstruction.flatten instructions do
+      match instruction with
+      | .argument index .. =>
+        if index >= indices.size then
+          throw <| constraint "content" "parameter_template references a missing type argument"
+      | .literal _ | .selfVar _ | .selfType _ | .modeSwitch .. => pure ()
+  return json% {
+    lang: $(template.lang), mode: $(template.mode),
+    content: $(template.content.display),
+    auto_arity: $(template.content.auto_arity),
+    argument_indices: $indices, instructions: $instructions }
+
 private def binderName : BinderInfo → String
   | .default => "explicit"
   | .implicit => "implicit"
@@ -160,15 +200,15 @@ def freezeDeclValue (env : Environment) (target : Name) (value : DeclInfo) :
         | throw <| constraint "wrapper_index" "wrapper_index is required for wrappers"
       if index >= facts.arity then
         throw <| constraint "wrapper_index" "wrapper_index references a missing native argument"
-    if !nativeTheorem then
-      if let some content := value.parameter_template then
-        if (parameterTemplateReferences content).arguments.any (· >= facts.explicit_indices.size) then
-          throw <| constraint "parameter_template" "parameter_template references a missing explicit type argument"
     let active := !nativeTheorem && value.kind != .wrapper && value.kind != .alias
     let templates ← value.templates.entries.mapIdxM fun index template =>
       (freezeDefinitionTemplate facts template active).mapError fun error =>
         infoFieldError "templates" (infoIndexError index error)
-    TypedInfoChange.validate (.decl target #[⟨.names, value.names⟩, ⟨.tags, value.tags⟩])
+    let parameterTemplates ← value.parameter_template.entries.mapIdxM fun index template =>
+      (freezeParameterTemplate facts template (!nativeTheorem)).mapError fun error =>
+        infoFieldError "parameter_template" (infoIndexError index error)
+    TypedInfoChange.validate (.decl target #[⟨.names, value.names⟩, ⟨.tags, value.tags⟩,
+      ⟨.parameterTemplate, value.parameter_template⟩])
     let value : DeclInfo := { value with
       default_template := value.default_template.or ((value.templates.entries[0]?).map (fun (template : DefinitionTemplate) => template.label)) }
     return json% {
@@ -176,7 +216,7 @@ def freezeDeclValue (env : Environment) (target : Name) (value : DeclInfo) :
       tags: $(value.tags), var_name: $(value.var_name), kind: $(value.kind),
       wrapper_index: $(value.wrapper_index), alias_target: $(value.alias_target),
       templates: $templates, default_template: $(value.default_template),
-      calc_symbol: $(value.calc_symbol), parameter_template: $(value.parameter_template),
+      calc_symbol: $(value.calc_symbol), parameter_template: $parameterTemplates,
       extra: $(value.extra), arity: $(facts.arity),
       binder_infos: $(facts.binder_infos.map binderName),
       parameter_argument_indices: $(facts.explicit_indices) }

@@ -1,18 +1,17 @@
 <section class="definition-card definition-form-${form}"
   id="${anchor}" data-definition-id="${owner}" data-language-panel="${language}"${hidden}>
-  <h2><span class="definition-form-label">${form_label}</span> <span>${name}</span>
-    <button class="flip-btn" type="button" title="${source_title}" data-front-title="${source_title}" data-back-title="${back_title}"><i class="codicon codicon-file-code"></i></button>
-  </h2>
+  <button class="flip-btn definition-source-button" type="button" title="${source_title}" aria-label="${source_title}" aria-pressed="false" data-front-title="${source_title}" data-back-title="${back_title}"><i class="codicon codicon-file-code" aria-hidden="true"></i></button>
   <div class="definition-flip proof-flip">
     <div class="proof-flip-inner">
       <div class="proof-flip-front">
-        <div class="definition-head ps-fit-viewport"><span class="ps-fit-content">${head}</span></div>
-        <div class="definition-body-label">${body_label}</div>
-        <div class="definition-body ps-fit-viewport"><span class="ps-fit-content">${body}</span></div>
-        <details class="definition-type">
-          <summary>${type_label}</summary>
-          <div class="definition-type-value ps-fit-viewport"><span class="ps-fit-content">${type_text}</span></div>
-        </details>
+        <div class="definition-stage" data-front-pane="head">
+          <div class="definition-pane definition-head is-front" data-definition-pane="head" data-pane-label="${pane_head}" data-bring-forward-label="${bring_head}" role="group" aria-label="${pane_head}">
+            <div class="definition-pane-content ps-fit-viewport"><span class="ps-fit-content">${head}</span></div>
+          </div>
+          <div class="definition-pane definition-body is-rear" data-definition-pane="body" data-pane-label="${pane_body}" data-bring-forward-label="${bring_body}" role="group" aria-label="${pane_body}" tabindex="0" title="${bring_body}">
+            <div class="definition-pane-content ps-fit-viewport"><span class="ps-fit-content">${body}</span></div>
+          </div>
+        </div>
       </div>
       <div class="proof-flip-back proof-source-card">
         <div class="verso-container">

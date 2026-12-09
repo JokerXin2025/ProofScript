@@ -88,12 +88,13 @@ class PageRenderer:
         self.pages = list(pages or [])
         self.project_info = project_info or {}
         self.reference_metadata = reference_metadata
-        self.default_language = default_language if default_language in ("zh", "en") else "en"
         self.diagnostics = []
         self.resources = ResourceLoader(project_root, export_root)
         if bundle is None or theorem_graph is None:
             raise PS4HTMLError("A completed ProofScript target is required for rendering")
         self.bundle = bundle
+        self.languages = tuple(getattr(bundle, "languages", None) or ("zh", "en"))
+        self.default_language = default_language if default_language in self.languages else ("en" if "en" in self.languages else self.languages[0])
         if verso is None:
             raise PS4HTMLError("Verso source renderer is required")
         self.verso = verso
@@ -123,7 +124,7 @@ class PageRenderer:
 
     def _theorem_navigation(self, page, current_output):
         panels = []
-        for language in ("zh", "en"):
+        for language in self.languages:
             panels.append(self._theorem_navigation_panel(page, current_output, language))
         return "".join(panels)
 
@@ -234,19 +235,49 @@ class PageRenderer:
         envelope = data[tag]
         value = envelope.get("value") if isinstance(envelope, dict) else None
         if tag == "text":
-            resolver = None
-            config = None
             from PS4HTML.schema import ExpressionResolver
-            if isinstance(value, dict) and "expressions" in value:
-                resolver = ExpressionResolver(value["expressions"], value.get("expressionRoots"), value)
             config = self.bundle.configuration(page.module)
+            label = value.get("label") if isinstance(value, dict) else None
+            if isinstance(label, str) and label:
+                translations = getattr(self.bundle, "i18n_text", {}).get(label, {})
+                comp_lang = value.get("lang", "en") if isinstance(value, dict) else "en"
+                panels = []
+                for language in self.languages:
+                    if language in translations:
+                        lang_value = translations[language]
+                    elif language == comp_lang:
+                        lang_value = value
+                    elif "en" in translations:
+                        lang_value = translations["en"]
+                    else:
+                        lang_value = value
+                    resolver = None
+                    if isinstance(lang_value, dict) and "expressions" in lang_value:
+                        resolver = ExpressionResolver(lang_value["expressions"], lang_value)
+                    rendered = ProofTextRenderer(
+                        self.labels, self.build_root, current_output,
+                        expression_resolver=resolver,
+                        lean2tex_config=config,
+                        interactions=self._expression_interactions,
+                        language=language,
+                    ).render(lang_value)
+                    hidden = "" if language == self.default_language else " hidden"
+                    panels.append(f'<div data-language-panel="{html.escape(language, quote=True)}"{hidden}>{rendered}</div>')
+                return "\n".join(panels)
+            resolver = None
+            if isinstance(value, dict) and "expressions" in value:
+                resolver = ExpressionResolver(value["expressions"], value)
             return ProofTextRenderer(self.labels, self.build_root, current_output,
                                      expression_resolver=resolver,
                                      lean2tex_config=config,
                                      interactions=self._expression_interactions,
                                      language=self.default_language).render(value)
         if tag == "title":
-            return TitleRenderer(self.labels, self.build_root, current_output).render(value)
+            label = value.get("label") if isinstance(value, dict) else None
+            translations = getattr(self.bundle, "i18n_title", {}).get(label, {}) if isinstance(label, str) and label else None
+            return TitleRenderer(self.labels, self.build_root, current_output).render(
+                value, translations=translations, languages=self.languages, default_language=self.default_language
+            )
         if tag in {"theorem", "lemma"}:
             return self._theorem(value, page, index)
         if tag == "definition":
@@ -273,7 +304,7 @@ class PageRenderer:
             return render_computation(value)
         if tag == "references":
             panels = []
-            for language in ("zh", "en"):
+            for language in self.languages:
                 panel = render_references(value, self.labels, self.build_root, current_output, language,
                                           project_metadata=self.reference_metadata)
                 hidden = "" if language == self.default_language else " hidden"
@@ -306,16 +337,16 @@ class PageRenderer:
         if "proof" not in proof_document:
             from PS4HTML.statement import render_statement
             panels = []
-            for language in ("zh", "en"):
+            for language in self.languages:
                 name = select_name(names, language, declaration, theorem=True,
                                    lean_last_component=fields["name_last_component"])
                 engine = ProofEngine([], language=language, expression_resolver=expression_resolver,
                                      lean2tex_config=lean2tex_config)
                 engine.renderer.interactions = self._expression_interactions
                 engine.renderer.theorem_id = identity
-                statement = render_statement(proof_document["statement"], engine, omit_proof_divider=True)
+                statement = render_statement(proof_document["statement"], engine)
                 panels.append(_render_code_only_declaration(
-                    name, anchor + ("-en" if language == "en" else ""),
+                    name, anchor if language == "zh" else f"{anchor}-{language}",
                     self.verso.fragment(page.module, index, language), lines, identity, statement, language, self.default_language,
                     code))
                 self.diagnostics.extend({"theorem": name, "proof": record.path, "language": language,
@@ -324,7 +355,7 @@ class PageRenderer:
         proof_data = proof_document["proof"]
         step_rules = self.bundle.proof_rules(proof_relative)
         rendered = []
-        for language in ("zh", "en"):
+        for language in self.languages:
             name = select_name(names, language, declaration, theorem=True,
                                lean_last_component=fields["name_last_component"])
             engine = ProofEngine(
@@ -343,7 +374,7 @@ class PageRenderer:
                 name,
                 lines,
                 self.verso.fragment(page.module, index, language),
-                anchor if language == "zh" else f"{anchor}-en",
+                anchor if language == "zh" else f"{anchor}-{language}",
                 state = state,
                 language = language,
                 default_language = self.default_language,
@@ -373,17 +404,20 @@ def _render_code_only_declaration(name, anchor, code, lines, theorem_id, stateme
     copy_label = html.escape(tr("proof.copy_source", language), quote=True)
     source_title = html.escape(tr("proof.source_title", language), quote=True)
     back_title = html.escape(tr("proof.back_title", language), quote=True)
+    statement_label = html.escape(tr("statement.label", language), quote=True)
     return f'''<section class="theorem-proof theorem-code-only" id="{html.escape(anchor, quote=True)}" data-theorem-id="{html.escape(theorem_id, quote=True)}" data-language-panel="{language}"{hidden}>
-  <h2><span>{html.escape(name)}</span>
-    <button class="flip-btn" type="button" title="{source_title}" data-front-title="{source_title}" data-back-title="{back_title}"><i class="codicon codicon-file-code"></i></button>
-  </h2>
-  <div class="proof-flip">
-    <div class="proof-flip-inner">
-      <div class="proof-flip-front">{statement}</div>
-      <div class="proof-flip-back proof-source-card">
-        <div class="verso-container">
-          <pre class="verso-source">{code}</pre>
-          <button class="verso-copy" type="button" data-verso-source="{html.escape(source, quote=True)}" aria-label="{copy_label}" title="{copy_label}"><i class="codicon codicon-copy" aria-hidden="true"></i></button>
+  <div class="theorem-head" data-language="{language}" aria-label="{statement_label}">
+    <h2><span>{html.escape(name)}</span>
+      <button class="flip-btn" type="button" title="{source_title}" data-front-title="{source_title}" data-back-title="{back_title}"><i class="codicon codicon-file-code"></i></button>
+    </h2>
+    <div class="proof-flip">
+      <div class="proof-flip-inner">
+        <div class="proof-flip-front">{statement}</div>
+        <div class="proof-flip-back proof-source-card">
+          <div class="verso-container">
+            <pre class="verso-source">{code}</pre>
+            <button class="verso-copy" type="button" data-verso-source="{html.escape(source, quote=True)}" aria-label="{copy_label}" title="{copy_label}"><i class="codicon codicon-copy" aria-hidden="true"></i></button>
+          </div>
         </div>
       </div>
     </div>

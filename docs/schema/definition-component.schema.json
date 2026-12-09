@@ -6,7 +6,6 @@
   "type": "object",
   "required": [
     "definitionProtocol",
-    "recordingProtocol",
     "projectId",
     "declaration",
     "form",
@@ -15,12 +14,10 @@
     "body",
     "head",
     "type",
-    "expressions",
-    "expressionRoots"
+    "expressions"
   ],
   "properties": {
     "definitionProtocol": { "const": 1 },
-    "recordingProtocol": { "const": 2 },
     "projectId": { "type": "string", "minLength": 1 },
     "declaration": { "type": "string", "minLength": 1 },
     "form": { "enum": ["def", "abbrev"] },
@@ -62,13 +59,6 @@
     },
     "expressions": {
       "$ref": "recording-proof.schema.json#/$defs/expressions"
-    },
-    "expressionRoots": {
-      "const": [
-        ["body"],
-        ["head"],
-        ["type"]
-      ]
     }
   },
   "additionalProperties": false

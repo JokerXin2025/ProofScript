@@ -62,7 +62,6 @@ Finalized component 示例：
         },
         "renderer": "proofscript/test-json-v1",
         "function": {
-          "recordingProtocol": 2,
           "declaration": "Demo.compute",
           "type": "Bool → Nat",
           "expression": {"$ref": "e1"},
@@ -75,8 +74,7 @@ Finalized component 示例：
             "e3": {"kind": "lit", "lit": {"kind": "literal.nat", "value": 0}},
             "e4": {"kind": "lam", "name": "_", "type": {"$ref": "e2"},
               "body": {"$ref": "e3"}, "binderInfo": "default"}
-          },
-          "expressionRoots": [["expression"], ["implementation"]]
+          }
         },
         "execution": {
           "backend": "wasm",

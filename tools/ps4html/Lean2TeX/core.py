@@ -2,12 +2,12 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from pathlib import Path
-import re
 
 from .expr import flatten_app, unwrap_mdata
 from .configuration import EffectiveConfiguration
-from .macros import MacroRegistry
+from .macros import MacroRegistry, select_parameter_template
 from .model import DisplayNode, RenderDiagnostic, RenderTarget
 from .renderer import LayoutRenderer
 from .interactions import ExpressionInteractions
@@ -15,6 +15,14 @@ from .semantic import SemanticConverter
 from .mixed import atom
 from .variable import VariableAllocator
 from .names import select_name
+
+
+@dataclass(frozen=True)
+class RenderedRelation:
+    """A calc connector rendered as literal text or as formula TeX."""
+
+    text: str
+    mode: str
 
 
 class Expr2TeX:
@@ -54,11 +62,11 @@ class Expr2TeX:
         # A parameter template may reorder or repeat values. Retain the
         # produced fragments, but only display fragments survive page cleanup.
 
-        def render(expr):
+        def render(expr, parent="Formula"):
             if self.interactions:
                 self.interactions._render_depth += 1
             try:
-                result = self.render(expr, parent="Formula", language=language)
+                result = self.render(expr, parent=parent, language=language)
             finally:
                 if self.interactions:
                     self.interactions._render_depth -= 1
@@ -69,27 +77,51 @@ class Expr2TeX:
             name = render(variable)
             head, args = flatten_app(type_expr)
             head, _ = unwrap_mdata(head)
-            configured = self.parameter_templates.get(head.get("name")) if head.get("kind") == "const" else None
-            if configured is not None:
-                template, indices = configured
-                values = {"self": name}
+            templates = self.parameter_templates.get(head.get("name")) if head.get("kind") == "const" else None
+            template = select_parameter_template(templates, language) if templates else None
+            if template is not None:
+                indices = template.argument_indices
+                values: dict[tuple[str, int | None, str], str] = {("self", None, "formula"): name}
 
-                def substitute(match):
-                    key = match.group(1)
+                def render_slot(kind: str, index: int | None, mode: str) -> str:
+                    key = (kind, index, mode)
                     if key not in values:
-                        if key == "type":
-                            values[key] = render(type_expr)
+                        parent = "Formula" if mode == "formula" else "Text"
+                        if kind == "self":
+                            values[key] = render(variable, parent)
+                        elif kind == "type":
+                            values[key] = render(type_expr, parent)
                         else:
-                            index = int(key)
-                            if index >= len(indices) or indices[index] >= len(args):
-                                raise ValueError(f"Parameter template for {head['name']} references missing #{key}")
-                            values[key] = render(args[indices[index]])
+                            if index is None or index >= len(indices) or indices[index] >= len(args):
+                                raise ValueError(
+                                    f"Parameter template for {head['name']} references missing arg({index})")
+                            values[key] = render(args[indices[index]], parent)
                     return values[key]
 
-                result = re.sub(r"#(self\b|type\b|[0-9]+)", substitute, template)
+                def render_instructions(instructions) -> str:
+                    parts = []
+                    for instruction in instructions:
+                        if instruction.kind == "literal":
+                            parts.append(instruction.content)
+                        elif instruction.kind == "mode_switch":
+                            inner = render_instructions(instruction.instructions)
+                            if instruction.mode == "formula":
+                                parts.append(f"${inner}$")
+                            else:
+                                parts.append(self.layout._switch_mode(inner, "text", "formula"))
+                        elif instruction.kind in ("self", "type"):
+                            parts.append(render_slot(instruction.kind, None, instruction.mode))
+                        elif instruction.kind == "argument":
+                            parts.append(render_slot("argument", instruction.index, instruction.mode))
+                        else:
+                            raise ValueError(f"Unsupported parameter template instruction {instruction.kind}")
+                    return "".join(parts)
+
+                body = render_instructions(template.instructions)
+                result = f"${body}$" if template.mode == "formula" else body
             else:
                 structural, _ = unwrap_mdata(type_expr)
-                if structural.get("kind") == "forall":
+                if structural.get("kind") == "forallE":
                     display = self.convert(type_expr)
                     diagnostics.extend(self.diagnostics)
                     if display.metadata.get("isArrow"):
@@ -171,12 +203,13 @@ class Expr2TeX:
             return self.render_display(display, label, parent=parent, language=language,
                                        selections=selections)
 
-    def render_relation(self, relation: dict) -> str | None:
-        """Return literal calc text, or None for the ordinary-expression fallback.
+    def render_relation(self, relation: dict) -> RenderedRelation | None:
+        """Return a calc connector, or None for the ordinary-expression fallback.
 
         Alias lookup uses the final frozen record, while the visible fragment
-        keeps the original constant's identity. The caller must HTML-escape
-        this text and exclude it from formula parsing.
+        keeps the original constant's identity. Formula-mode connectors follow
+        the selected template mode and must be inserted inside math delimiters;
+        text-mode connectors are literal text and must not be parsed as TeX.
         """
         display = self.converter.convert_relation_head(relation)
         self.diagnostics = list(self.converter.diagnostics)
@@ -187,18 +220,30 @@ class Expr2TeX:
         symbol = name if fields is None else (
             fields["calc_symbol"] if fields["calc_symbol"] is not None else
             select_name(fields["names"], self.language_panel or "zh", name))
+        mode = self._relation_mode(name)
         self.layout._check_length(len(symbol), self.layout.MAX_OUTPUT_CHARACTERS, "calc symbol")
         if self.interactions:
             mapping = self.interactions.register(display, self.theorem_id, self.language_panel)
             fragment = self.interactions.new_fragment(mapping[id(display)])
-            symbol = atom(symbol, "plain", fragment)
+            if mode == "formula":
+                symbol = f"\\htmlData{{ps-expr-fragment={fragment}}}{{{symbol}}}"
+            else:
+                symbol = atom(symbol, "plain", fragment)
             try:
                 self.layout._check_length(len(symbol), self.layout.MAX_OUTPUT_CHARACTERS, "calc symbol")
             except Exception:
                 self.interactions.discard(mapping)
                 raise
             self.interactions.collect(symbol)
-        return symbol
+        return RenderedRelation(symbol, mode)
+
+    def _relation_mode(self, name: str) -> str:
+        """Use the relation template's declared mode, defaulting to literal text."""
+        macro = self.registry.get(name)
+        if macro is None:
+            return "text"
+        template = self.registry.template_for(macro, None, None, language=self.language_panel or "zh")
+        return template.mode if template is not None else "text"
 
 
 def load(export_root: str | Path, module: str) -> Expr2TeX:

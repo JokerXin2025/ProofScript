@@ -466,10 +466,6 @@
     }
 
     window.PS4HTMLExpressionInteractions = {
-        getState: () => ({ anchor: state.anchor?.dataset.psExprFragment || null,
-            candidates: [...state.candidates], selected: state.selected,
-            pinned: state.pinned?.id || null }),
-        refresh: refreshIndex,
         resolveTarget(value, x, y) {
             const anchor = Number.isFinite(x) && Number.isFinite(y)
                 ? fragmentAt(x, y) : fragmentTarget(value);

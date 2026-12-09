@@ -12,13 +12,13 @@ script_macro «unfold»
 
 script_recorder «unfold» => do
   with_rollback do
-    record_goal "$goal_before"
-    record_context "$context_before"
+    record_target "$target_before"
+    record_context_before
     record_param "defs_before" defs
     record_value "locations" (← captureLocation (loc.map (·.raw)))
   execute
-  record_goal "$goal_after"
-  record_context "$context_after"
+  record_target "$target_after"
+  record_context_after
 
 script_info «unfold» {
   templates := [{

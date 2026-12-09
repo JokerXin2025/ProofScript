@@ -1,67 +1,138 @@
-import ProofScript.Script.Recording.Expression
-import ProofScript.Script.Recording.RecordEngine
+import ProofScript.Script.Recorder.Value
 
 open Lean Parser Elab Tactic
 
 
 namespace ProofScript
 
+/-- Select which side of a recorded proof step owns a theorem context. -/
+inductive ContextPosition where
+  | before
+  | after
+
+/-- Record an already elaborated ordinary value. -/
+class RecordValue (α : Type) where
+  record : α → Lean.Elab.Tactic.TacticM RecordedValue
+
+/- Record a syntax-level script parameter in a selected goal context. -/
+class RecordParameter (α : Type) where
+  record : α → RecordContext → Lean.Elab.Tactic.TacticM RecordedValue
+
+/-- Record the elaborated type of a syntax-level script parameter. -/
+class RecordParameterType (α : Type) where
+  record : α → RecordContext → Lean.Elab.Tactic.TacticM RecordedValue
+
+section
+variable {α : Type}
+
+instance : RecordValue RecordedValue where
+  record value := return value
+
+instance : RecordValue Json where
+  record value := return .plain value
+
+instance : RecordValue String where
+  record value := return .plain <| toJson value
+
+instance : RecordValue Bool where
+  record value := return .plain <| toJson (if value then "true" else "false")
+
+instance : RecordValue Nat where
+  record value := return .plain <| toJson value
+
+instance : RecordValue Int where
+  record value := return .plain <| toJson value
+
+instance : RecordValue Expr where
+  record value := return .expr <| ← captureExpression value
+
+instance [RecordValue α] : RecordValue (Array α) where
+  record values := return .array <| ← values.mapM RecordValue.record
+
+instance [RecordValue α] : RecordValue (List α) where
+  record values := return .array <| ← values.toArray.mapM RecordValue.record
+
+instance [RecordValue α] : RecordValue (Option α) where
+  record
+  | none      => return .plain <| toJson "null"
+  | some item => RecordValue.record item
+
+end
+
 /-- Elaborate and read an expression in the current recording context. -/
 private def expression (context : RecordContext) (raw : Syntax) : TacticM RecordedValue := do
-  let action : TacticM RecordedValue := do
-    recordExpression (← elabTerm raw none)
+  let action := do
+    RecordValue.record (← elabTerm raw none)
   match context with
   | none => withMainContext action
   | some goal => goal.withContext action
 
 /-- Read the type of an expression-capable input. -/
 private def expressionType (context : RecordContext) (raw : Syntax) : TacticM RecordedValue := do
-  let action : TacticM RecordedValue := do
-    recordExpression (← Meta.inferType (← elabTerm raw none))
+  let action := do
+    RecordValue.record (← Meta.inferType (← elabTerm raw none))
   match context with
   | none => withMainContext action
   | some goal => goal.withContext action
 
-/-- Internal bridge for `record_param_type`; callers should normally use the
-    recorder command rather than elaborating a parameter type themselves. -/
-def recordParameterType (field : String) (value : TSyntax `term)
-    (context : RecordContext := none) : TacticM RecordedValue :=
-  recordValueFrom field (expressionType context value.raw)
-
-namespace ParamRecorder
 variable {α : Type}
 
-scoped instance : RecordParameter (TSyntax `term) where
+instance : RecordParameter (TSyntax `term) where
   record value context := expression context value.raw
 
-scoped instance : RecordParameter (TSyntax `ident) where
+instance : RecordParameterType (TSyntax `term) where
+  record value context := expressionType context value.raw
+
+instance : RecordParameter (TSyntax `ident) where
   record value context := expression context value.raw
 
-scoped instance : RecordParameter (TSyntax `str) where
+instance : RecordParameterType (TSyntax `ident) where
+  record value context := expressionType context value.raw
+
+instance : RecordParameter (TSyntax `str) where
   record value _ := return .plain <| Json.str value.getString
 
-scoped instance : RecordParameter (TSyntax `num) where
+instance : RecordParameterType (TSyntax `str) where
+  record _ _ := RecordValue.record (mkConst ``String)
+
+instance : RecordParameter (TSyntax `num) where
   record value _ := return .plain <| toJson value.getNat
+
+instance : RecordParameterType (TSyntax `num) where
+  record _ _ := RecordValue.record (mkConst ``Nat)
 
 /- A separated parser produces Lean's typed separator array.  Its elements are
    ordinary syntax nodes, so the existing Array instance performs the actual
     record while this instance only removes the separator representation. -/
-scoped instance [RecordParameter α] : RecordParameter (Array α) where
+instance [RecordParameter α] : RecordParameter (Array α) where
   record values context := return .array <| ← values.mapM (RecordParameter.record · context)
 
-scoped instance [RecordParameter α] : RecordParameter (List α) where
+instance [RecordParameterType α] : RecordParameterType (Array α) where
+  record values context := return .array <| ← values.mapM (RecordParameterType.record · context)
+
+instance [RecordParameter α] : RecordParameter (List α) where
   record values context := return .array <| ← values.toArray.mapM (RecordParameter.record · context)
 
-scoped instance [RecordParameter α] : RecordParameter (Option α) where
+instance [RecordParameterType α] : RecordParameterType (List α) where
+  record values context := return .array <| ← values.toArray.mapM (RecordParameterType.record · context)
+
+instance [RecordParameter α] : RecordParameter (Option α) where
   record value context := match value with
   | none       => return .plain (toJson "null")
   | some item  => RecordParameter.record item context
 
-scoped instance {k sep} [RecordParameter (TSyntax k)] :
+instance [RecordParameterType α] : RecordParameterType (Option α) where
+  record value context := match value with
+  | none       => return .plain (toJson "null")
+  | some item  => RecordParameterType.record item context
+
+instance {k sep} [RecordParameter (TSyntax k)] :
     RecordParameter (Syntax.TSepArray k sep) where
   record value context := RecordParameter.record value.getElems context
 
-end ParamRecorder
+instance {k sep} [RecordParameterType (TSyntax k)] :
+    RecordParameterType (Syntax.TSepArray k sep) where
+  record value context := RecordParameterType.record value.getElems context
 
 /-- Preserve the configuration code without interpreting individual options. -/
 def captureConfig (value : TSyntax `Lean.Parser.Tactic.optConfig) : String :=

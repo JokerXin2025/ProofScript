@@ -1,4 +1,5 @@
 import ProofScript.Info.Decl.Commands
+import ProofScript.Page.I18n
 import ProofScript.Page.Component.Declaration
 import ProofScript.Page.Component.References
 import ProofScript.Page.Component.Computation
@@ -11,5 +12,16 @@ import ProofScript.Builtin.Symbols
 import ProofScript.Builtin.Types
 import ProofScript.Builtin.Wrappers
 
-/-- 3  -/
-#page theorem h : True := trivial
+import ProofScript.ProofText.Doc
+
+
+namespace Test
+
+open Classical in
+/-- Test Theorem -/
+@[simp] private
+#page theorem ProofScript : True := trivial
+
+script_macro testScript "test" => `(tactic| intro)
+
+end Test

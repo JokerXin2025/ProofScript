@@ -12,14 +12,14 @@ script_macro «rewrite»
 
 script_recorder «rewrite» => do
   with_rollback do
-    record_goal "$goal_before"
-    record_context "$context_before"
+    record_target "$target_before"
+    record_context_before
     record_value "config" (captureConfig config)
     record_value "rules" (← captureRewriteRules ⟨rules.raw⟩)
     record_value "locations" (← captureLocation (loc.map (·.raw)))
   execute
-  record_goal "$goal_after"
-  record_context "$context_after"
+  record_target "$target_after"
+  record_context_after
 
 script_info «rewrite» {
   templates := [{
@@ -38,14 +38,14 @@ script_macro «rw»
 
 script_recorder «rw» => do
   with_rollback do
-    record_goal "$goal_before"
-    record_context "$context_before"
+    record_target "$target_before"
+    record_context_before
     record_value "config" (captureConfig config)
     record_value "rules" (← captureRewriteRules ⟨rules.raw⟩)
     record_value "locations" (← captureLocation (loc.map (·.raw)))
   execute
-  record_goal "$goal_after"
-  record_context "$context_after"
+  record_target "$target_after"
+  record_context_after
 
 script_info «rw» {
   templates := [{
@@ -68,13 +68,13 @@ script_macro «rwPos»
 
 script_recorder «rwPos» => do
   with_rollback do
-    record_goal "$goal_before"
-    record_context "$context_before"
+    record_target "$target_before"
+    record_context_before
     record_param "h_before" h
     record_value "locations" (← captureLocation (loc.map (·.raw)))
   execute
-  record_goal "$goal_after"
-  record_context "$context_after"
+  record_target "$target_after"
+  record_context_after
 
 script_info «rwPos» {
   templates := [{
@@ -97,13 +97,13 @@ script_macro «rwNeg»
 
 script_recorder «rwNeg» => do
   with_rollback do
-    record_goal "$goal_before"
-    record_context "$context_before"
+    record_target "$target_before"
+    record_context_before
     record_param "h_before" h
     record_value "locations" (← captureLocation (loc.map (·.raw)))
   execute
-  record_goal "$goal_after"
-  record_context "$context_after"
+  record_target "$target_after"
+  record_context_after
 
 script_info «rwNeg» {
   templates := [{

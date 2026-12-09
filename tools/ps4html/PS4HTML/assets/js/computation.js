@@ -38,7 +38,8 @@
   }
   async function createClient(execution, base, cacheKey) {
     const [manifestBytes] = await Promise.all([fetchVerified(base, execution.manifest), fetchVerified(base, execution.module), fetchVerified(base, execution.wasm)]);
-    const manifest = JSON.parse(new TextDecoder().decode(manifestBytes));
+    // Validate the manifest JSON before starting the worker.
+    JSON.parse(new TextDecoder().decode(manifestBytes));
     const source = URL.createObjectURL(new Blob([workerSource()], { type: "text/javascript" }));
     const worker = new Worker(source, { type: "module" });
     URL.revokeObjectURL(source);
@@ -72,7 +73,7 @@
       throw error;
     }
   }
-  window.PS4HTMLComputation = { register, mount, resourceUrl, fetchVerified };
+  window.PS4HTMLComputation = { register };
   document.addEventListener("DOMContentLoaded", () => document.querySelectorAll("[data-computation]").forEach(root => {
     root.querySelector("[data-computation-status]").textContent = "Loading computation renderer...";
     mount(root).catch(error => {

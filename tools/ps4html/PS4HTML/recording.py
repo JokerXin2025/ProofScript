@@ -45,7 +45,7 @@ def render_value(value, proof, path=None):
     if not isinstance(value, dict) or set(value) != {"kind", "value"}:
         raise ValueError("Invalid recorded value")
     kind, data = value["kind"], value["value"]
-    if kind == "expression":
+    if kind == "expr":
         return proof.tex(proof.resolve(data, path=path + ("value",) if path else None))
     if kind == "array":
         if not isinstance(data, list):
@@ -66,7 +66,7 @@ def unpack(value, proof, path):
     kind, data = value["kind"], value["value"]
     if kind == "array":
         return [unpack(item, proof, path + ("value", index)) for index, item in enumerate(data)]
-    if kind == "expression":
+    if kind == "expr":
         return proof.resolve(data, path=path + ("value",))
     if kind == "plain":
         return data

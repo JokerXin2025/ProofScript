@@ -3,7 +3,7 @@ import ProofScript.Utils.Syntax
 import ProofScript.Utils.Sundry
 import ProofScript.Script.Command
 import ProofScript.Script.Script
-import ProofScript.Script.Recording
+import ProofScript.Script.Recorder
 import Batteries.Tactic.Init
 import ProofScript.Core.BuildMode
 import ProofScript.Info.Script.Commands
@@ -39,195 +39,195 @@ import ProofScript.Builtin.Scripts.Remark
 import ProofScript.Builtin.Scripts.Svg
 
 
-#page title "Scripts in *ProofScript*"
+#page title (label := BuiltinScriptsTitle) { Scripts\ in\ \b{ProofScript} }
 
-#page text r#""#
-
-
-#page sub title (label := "BuiltinTactics")
-"Built-in Tactics"
-
-#page text r#"
-These are provided as *built-in tactics*:
-+ *admit*
-  - Lean syntax: `"admit" reason:str`
-+ *assumption*
-  - Lean syntax: `"assumption"`
-+ *betaReduce*
-  - Lean syntax: `"beta_reduce" loc:(location)?`
-+ *by*
-  - Lean syntax: `"by " tac:tactic decr:(str)?`
-+ *change*
-  - Lean syntax: `"change " eq:term loc:(location)?`
-+ *congr*
-  - Lean syntax: `"congr" num:(ppSpace num)?`
-+ *contradiction*
-  - Lean syntax: `"contradiction"`
-+ *decide*
-  - Lean syntax: `"decide" config:optConfig`
-+ *nativeDecide*
-  - Lean syntax: `"native_decide" config:optConfig`
-+ *exfalso*
-  - Lean syntax: `"exfalso"`
-+ *exists*
-  - Lean syntax: `"exists " data:term`
-+ *existsWith*
-  - Lean syntax: `"exists " data:term "with" cond:term`
-+ *left*
-  - Lean syntax: `"left"`
-+ *right*
-  - Lean syntax: `"right"`
-+ *omega*
-  - Lean syntax: `"omega" config:optConfig`
-+ *bvOmega*
-  - Lean syntax: `"bv_omega"`
-+ *pointwise*
-  - Lean syntax: `"pointwise" loc:(location)?`
-+ *quotInduction*
-  - Lean syntax: `"quot_induction " q:term "with" a:ident`
-+ *rewrite*
-  - Lean syntax: `"rewrite" config:optConfig rules:rwRuleSeq loc:(location)?`
-+ *rw*
-  - Lean syntax: `"rw " config:optConfig rules:rwRuleSeq loc:(location)?`
-+ *rwPos*
-  - Lean syntax: `"rw_pos " h:term loc:(location)?`
-+ *rwNeg*
-  - Lean syntax: `"rw_neg " h:term loc:(location)?`
-+ *rfl*
-  - Lean syntax: `"rfl"`
-+ *rfl'*
-  - Lean syntax: `"rfl'"`
-+ *eqRefl*
-  - Lean syntax: `"eq_refl"`
-+ *applyRfl*
-  - Lean syntax: `"apply_rfl"`
-+ *acRfl*
-  - Lean syntax: `"ac_rfl"`
-+ *symm*
-  - Lean syntax: `"symm" loc:(location)?`
-+ *symmSaturate*
-  - Lean syntax: `"symm_saturate"`
-+ *trivial*
-  - Lean syntax: `"trivial"`
-+ *unfold*
-  - Lean syntax: `"unfold" defs:(ppSpace colGt ident)+ loc:(location)?`
-"#
+#page text {}
 
 
-#page sub title (label := "BuiltinStrategies")
-"Built-in Strategies"
+#page sub title (label := BuiltinTactics)
+{ Built-in\ Tactics }
 
-#page text r#"
-These are provided as *built-in strategies*:
-+ *splitAnd*
-  - Lean syntax: `"split_and"`
-  - branches: `left`, `right`
-+ *splitAnd!*
-  - Lean syntax: `"split_and!"`
-  - branches: `goalI`, `goalII`, `goalIII`, etc.
-"#
+#page text (label := BuiltinTacticsText) {
+These\ are\ provided\ as\ \b{built-in\ tactics}:
+\+{\b{admit}
+  \-{Lean\ syntax:\ \code{"admit" reason:str}}}
+\+{\b{assumption}
+  \-{Lean\ syntax:\ \code{"assumption"}}}
+\+{\b{betaReduce}
+  \-{Lean\ syntax:\ \code{"beta_reduce" loc:(location)?}}}
+\+{\b{by}
+  \-{Lean\ syntax:\ \code{"by " tac:tactic decr:(str)?}}}
+\+{\b{change}
+  \-{Lean\ syntax:\ \code{"change " eq:term loc:(location)?}}}
+\+{\b{congr}
+  \-{Lean\ syntax:\ \code{"congr" num:(ppSpace num)?}}}
+\+{\b{contradiction}
+  \-{Lean\ syntax:\ \code{"contradiction"}}}
+\+{\b{decide}
+  \-{Lean\ syntax:\ \code{"decide" config:optConfig}}}
+\+{\b{nativeDecide}
+  \-{Lean\ syntax:\ \code{"native_decide" config:optConfig}}}
+\+{\b{exfalso}
+  \-{Lean\ syntax:\ \code{"exfalso"}}}
+\+{\b{exists}
+  \-{Lean\ syntax:\ \code{"exists " data:term}}}
+\+{\b{existsWith}
+  \-{Lean\ syntax:\ \code{"exists " data:term "with" cond:term}}}
+\+{\b{left}
+  \-{Lean\ syntax:\ \code{"left"}}}
+\+{\b{right}
+  \-{Lean\ syntax:\ \code{"right"}}}
+\+{\b{omega}
+  \-{Lean\ syntax:\ \code{"omega" config:optConfig}}}
+\+{\b{bvOmega}
+  \-{Lean\ syntax:\ \code{"bv_omega"}}}
+\+{\b{pointwise}
+  \-{Lean\ syntax:\ \code{"pointwise" loc:(location)?}}}
+\+{\b{quotInduction}
+  \-{Lean\ syntax:\ \code{"quot_induction " q:term "with" a:ident}}}
+\+{\b{rewrite}
+  \-{Lean\ syntax:\ \code{"rewrite" config:optConfig rules:rwRuleSeq loc:(location)?}}}
+\+{\b{rw}
+  \-{Lean\ syntax:\ \code{"rw " config:optConfig rules:rwRuleSeq loc:(location)?}}}
+\+{\b{rwPos}
+  \-{Lean\ syntax:\ \code{"rw_pos " h:term loc:(location)?}}}
+\+{\b{rwNeg}
+  \-{Lean\ syntax:\ \code{"rw_neg " h:term loc:(location)?}}}
+\+{\b{rfl}
+  \-{Lean\ syntax:\ \code{"rfl"}}}
+\+{\b{rfl'}
+  \-{Lean\ syntax:\ \code{"rfl'"}}}
+\+{\b{eqRefl}
+  \-{Lean\ syntax:\ \code{"eq_refl"}}}
+\+{\b{applyRfl}
+  \-{Lean\ syntax:\ \code{"apply_rfl"}}}
+\+{\b{acRfl}
+  \-{Lean\ syntax:\ \code{"ac_rfl"}}}
+\+{\b{symm}
+  \-{Lean\ syntax:\ \code{"symm" loc:(location)?}}}
+\+{\b{symmSaturate}
+  \-{Lean\ syntax:\ \code{"symm_saturate"}}}
+\+{\b{trivial}
+  \-{Lean\ syntax:\ \code{"trivial"}}}
+\+{\b{unfold}
+  \-{Lean\ syntax:\ \code{"unfold" defs:(ppSpace colGt ident)+ loc:(location)?}}}
+}
 
 
-#page sub title (label := "BuiltinMetadata")
-"Built-in Metadata Collectors"
+#page sub title (label := BuiltinStrategies)
+{ Built-in\ Strategies }
 
-#page text r#"
-These are provided as *built-in metadata collectors*:
-+ *cite*
-  - Lean syntax: `"cite " thm:ident`
-+ *remark*
-  - Lean syntax: `"remark" text:str`
-+ *svg*
-  - Lean syntax: `"svg" code:str`
-"#
-
-
-#page sub title (label := "RestrictedMathlibTactics")
-"Restricted Native Tactics"
-
-#page text r#"
-These Lean native tactics are supported but restricted:
-+ *exists*
-  - origin Lean syntax: `"exists " es:term,+`
-  - restriction: Only one parameter can be provided at a time
-"#
+#page text (label := BuiltinStrategiesText) {
+These\ are\ provided\ as\ \b{built-in\ strategies}:
+\+{\b{splitAnd}
+  \-{Lean\ syntax:\ \code{"split_and"}}
+  \-{branches:\ \code{left},\ \code{right}}}
+\+{\b{splitAnd!}
+  \-{Lean\ syntax:\ \code{"split_and!"}}
+  \-{branches:\ \code{goalI},\ \code{goalII},\ \code{goalIII},\ etc.}}
+}
 
 
-#page sub title (label := "UnsupportedMathlibTactics")
-"Unsupported Native Tactics"
+#page sub title (label := BuiltinMetadata)
+{ Built-in\ Metadata\ Collectors }
 
-#page text r#"
-These Lean native tactics are *not supported*:
-+ *allGoals*
-  - Lean syntax: `"all_goals " tacticSeq`
-  - reason: For metaprogramming only
-+ *anyGoals*
-  - Lean syntax: `"any_goals " tacticSeq`
-  - reason: For metaprogramming only
-+ *dbgTrace*
-  - Lean syntax: `"dbg_trace " str`
-  - reason: For debugging purposes only
-+ *done*
-  - Lean syntax: `"done"`
-  - reason: For metaprogramming only
-+ *fail*
-  - Lean syntax: `"fail" (ppSpace str)?`
-  - reason: For metaprogramming only
-+ *failIfSuccess*
-  - Lean syntax: `"fail_if_success " tacticSeq`
-  - reason: For metaprogramming only
-+ *first*
-  - Lean syntax: `"first " withPosition((ppDedent(ppLine) colGe "| " tacticSeq)+)`
-  - reason: For metaprogramming only
-+ *focus*
-  - Lean syntax: `"focus " tacticSeq`
-  - reason: For metaprogramming only
-+ *repeat*
-  - Lean syntax: `"repeat " tacticSeq`
-  - reason: For metaprogramming only
-+ *repeat'*
-  - Lean syntax: `"repeat' " tacticSeq`
-  - reason: For metaprogramming only
-+ *repeat1'*
-  - Lean syntax: `"repeat1' " tacticSeq`
-  - reason: For metaprogramming only
-+ *rotateLeft*
-  - Lean syntax: `"rotate_left" (ppSpace num)?`
-  - reason: No corresponding semantics
-+ *rotateRight*
-  - Lean syntax: `"rotate_right" (ppSpace num)?`
-  - reason: No corresponding semantics
-+ *skip*
-  - Lean syntax: `"skip"`
-  - reason: For metaprogramming only
-+ *sleep*
-  - Lean syntax: `"sleep " num`
-  - reason: For debugging purposes only
-+ *traceMessage*
-  - Lean syntax: `"trace " str`
-  - reason: For debugging purposes only
-+ *traceState*
-  - Lean syntax: `"trace_state"`
-  - reason: For debugging purposes only
-+ *try*
-  - Lean syntax: `"try " t:tacticSeq`
-  - reason: For metaprogramming only
-+ *unhygienic*
-  - Lean syntax: `"unhygienic " t:tacticSeq`
-  - reason: Not recommended for use
-+ *withReducible*
-  - Lean syntax: `"with_reducible " tacticSeq`
-  - reason: For metaprogramming only
-+ *withReducibleAndInstances*
-  - Lean syntax: `"with_reducible_and_instances " tacticSeq`
-  - reason: For metaprogramming only
-+ *withUnfoldingAll*
-  - Lean syntax: `"with_unfolding_all " tacticSeq`
-  - reason: For metaprogramming only
-+ *withUnfoldingNone*
-  - Lean syntax: `"with_unfolding_none " tacticSeq`
-  - reason: For metaprogramming only
-"#
+#page text (label := BuiltinMetadataText) {
+These\ are\ provided\ as\ \b{built-in\ metadata\ collectors}:
+\+{\b{cite}
+  \-{Lean\ syntax:\ \code{"cite " thm:ident}}}
+\+{\b{remark}
+  \-{Lean\ syntax:\ \code{"remark" text:str}}}
+\+{\b{svg}
+  \-{Lean\ syntax:\ \code{"svg" code:str}}}
+}
+
+
+#page sub title (label := RestrictedMathlibTactics)
+{ Restricted\ Native\ Tactics }
+
+#page text (label := RestrictedMathlibTacticsText) {
+These\ Lean\ native\ tactics\ are\ supported\ but\ restricted:
+\+{\b{exists}
+  \-{origin\ Lean\ syntax:\ \code{"exists " es:term,+}}
+  \-{restriction:\ Only\ one\ parameter\ can\ be\ provided\ at\ a\ time}}
+}
+
+
+#page sub title (label := UnsupportedMathlibTactics)
+{ Unsupported\ Native\ Tactics }
+
+#page text (label := UnsupportedMathlibTacticsText) {
+These\ Lean\ native\ tactics\ are\ \b{not\ supported}:
+\+{\b{allGoals}
+  \-{Lean\ syntax:\ \code{"all_goals " tacticSeq}}
+  \-{reason:\ For\ metaprogramming\ only}}
+\+{\b{anyGoals}
+  \-{Lean\ syntax:\ \code{"any_goals " tacticSeq}}
+  \-{reason:\ For\ metaprogramming\ only}}
+\+{\b{dbgTrace}
+  \-{Lean\ syntax:\ \code{"dbg_trace " str}}
+  \-{reason:\ For\ debugging\ purposes\ only}}
+\+{\b{done}
+  \-{Lean\ syntax:\ \code{"done"}}
+  \-{reason:\ For\ metaprogramming\ only}}
+\+{\b{fail}
+  \-{Lean\ syntax:\ \code{"fail" (ppSpace str)?}}
+  \-{reason:\ For\ metaprogramming\ only}}
+\+{\b{failIfSuccess}
+  \-{Lean\ syntax:\ \code{"fail_if_success " tacticSeq}}
+  \-{reason:\ For\ metaprogramming\ only}}
+\+{\b{first}
+  \-{Lean\ syntax:\ \code{"first " withPosition((ppDedent(ppLine) colGe "| " tacticSeq)+)}}
+  \-{reason:\ For\ metaprogramming\ only}}
+\+{\b{focus}
+  \-{Lean\ syntax:\ \code{"focus " tacticSeq}}
+  \-{reason:\ For\ metaprogramming\ only}}
+\+{\b{repeat}
+  \-{Lean\ syntax:\ \code{"repeat " tacticSeq}}
+  \-{reason:\ For\ metaprogramming\ only}}
+\+{\b{repeat'}
+  \-{Lean\ syntax:\ \code{"repeat' " tacticSeq}}
+  \-{reason:\ For\ metaprogramming\ only}}
+\+{\b{repeat1'}
+  \-{Lean\ syntax:\ \code{"repeat1' " tacticSeq}}
+  \-{reason:\ For\ metaprogramming\ only}}
+\+{\b{rotateLeft}
+  \-{Lean\ syntax:\ \code{"rotate_left" (ppSpace num)?}}
+  \-{reason:\ No\ corresponding\ semantics}}
+\+{\b{rotateRight}
+  \-{Lean\ syntax:\ \code{"rotate_right" (ppSpace num)?}}
+  \-{reason:\ No\ corresponding\ semantics}}
+\+{\b{skip}
+  \-{Lean\ syntax:\ \code{"skip"}}
+  \-{reason:\ For\ metaprogramming\ only}}
+\+{\b{sleep}
+  \-{Lean\ syntax:\ \code{"sleep " num}}
+  \-{reason:\ For\ debugging\ purposes\ only}}
+\+{\b{traceMessage}
+  \-{Lean\ syntax:\ \code{"trace " str}}
+  \-{reason:\ For\ debugging\ purposes\ only}}
+\+{\b{traceState}
+  \-{Lean\ syntax:\ \code{"trace_state"}}
+  \-{reason:\ For\ debugging\ purposes\ only}}
+\+{\b{try}
+  \-{Lean\ syntax:\ \code{"try " t:tacticSeq}}
+  \-{reason:\ For\ metaprogramming\ only}}
+\+{\b{unhygienic}
+  \-{Lean\ syntax:\ \code{"unhygienic " t:tacticSeq}}
+  \-{reason:\ Not\ recommended\ for\ use}}
+\+{\b{withReducible}
+  \-{Lean\ syntax:\ \code{"with_reducible " tacticSeq}}
+  \-{reason:\ For\ metaprogramming\ only}}
+\+{\b{withReducibleAndInstances}
+  \-{Lean\ syntax:\ \code{"with_reducible_and_instances " tacticSeq}}
+  \-{reason:\ For\ metaprogramming\ only}}
+\+{\b{withUnfoldingAll}
+  \-{Lean\ syntax:\ \code{"with_unfolding_all " tacticSeq}}
+  \-{reason:\ For\ metaprogramming\ only}}
+\+{\b{withUnfoldingNone}
+  \-{Lean\ syntax:\ \code{"with_unfolding_none " tacticSeq}}
+  \-{reason:\ For\ metaprogramming\ only}}
+}
 
 open Lean Meta Parser Elab Tactic
 open ProofScript
@@ -241,8 +241,8 @@ script_macro «simp»
 
 script_recorder «simp» => do
   with_rollback do
-    record_goal "$goal_before"
-    record_context "$context_before"
+    record_target "$target_before"
+    record_context_before
     record_value "config" (captureConfig config)
     let (kinds, names, phases, directions, expressions) ← captureSimpArguments ⟨args.raw⟩
     record_value "args_kind_before" kinds
@@ -252,8 +252,8 @@ script_recorder «simp» => do
     record_value "args_expression_before" expressions
     record_value "locations" (← captureLocation (loc.map (·.raw)))
   execute
-  record_goal "$goal_after"
-  record_context "$context_after"
+  record_target "$target_after"
+  record_context_after
 
 script_info «simp» {
   templates := [{
@@ -296,7 +296,17 @@ script_elab «have»
     Elab.Term.addLocalVarInfo h (mkFVar fvarId)
   replaceMainGoal [rest]
 
-script_recorder «have» auto (intro := [h])
+script_recorder «have» => do
+  with_rollback do
+    record_target "$target_before"
+    record_context_before
+    record_param "term_before" term
+  execute
+  with_rollback do
+    record_target "$target_after"
+    record_context_after
+    record_param "h_after" h
+    record_param "term_after" term
 
 script_info «have» {
   templates := [{
@@ -327,17 +337,16 @@ script_elab «let»
   replaceMainGoal [rest]
 
 script_recorder «let» => do
-  record_goal "$goal_before"
-  record_context "$context_before"
+  record_target "$target_before"
+  record_context_before
   execute
   withMainContext do
     let declaration ← getLocalDeclFromUserName h.getId
     record_param "name" h
-    record_value "type" (← recordExpression declaration.type)
-    let value ← recordExpression declaration.value
-    record_value "value" value
-  record_goal "$goal_after"
-  record_context "$context_after"
+    record_value "type" declaration.type
+    record_value "value" declaration.value
+  record_target "$target_after"
+  record_context_after
 
 script_info «let» {
   templates := [{
@@ -358,7 +367,15 @@ script_elab «exact»
   goal.assign expression
   replaceMainGoal []
 
-script_recorder «exact» auto (clear := [value])
+script_recorder «exact» => do
+  with_rollback do
+    record_target "$target_before"
+    record_context_before
+    record_param "value_before" value
+  execute
+  with_rollback do
+    record_target "$target_after"
+    record_context_after
 
 script_info «exact» {
   templates := [{
@@ -407,7 +424,15 @@ script_elab «exact_proj»
   goal.assign proof
   replaceMainGoal []
 
-script_recorder «exact_proj» auto (clear := [value])
+script_recorder «exact_proj» => do
+  with_rollback do
+    record_target "$target_before"
+    record_context_before
+    record_param "value_before" value
+  execute
+  with_rollback do
+    record_target "$target_after"
+    record_context_after
 
 script_info «exact_proj» {
   templates := [{
@@ -435,7 +460,15 @@ script_elab «intro»
     | _ =>
       throwError "intro failed: the current goal has no binder to introduce."
 
-script_recorder «intro» auto (intro := [h])
+script_recorder «intro» => do
+  with_rollback do
+    record_target "$target_before"
+    record_context_before
+  execute
+  with_rollback do
+    record_target "$target_after"
+    record_context_after
+    record_param "h_after" h
 
 script_info «intro» {
   templates := [{
@@ -488,7 +521,16 @@ script_elab «unpack_and»
     remainder := nextRemainder
   replaceMainGoal [goal]
 
-script_recorder «unpack_and» auto (intro := [names], clear := [h])
+script_recorder «unpack_and» => do
+  with_rollback do
+    record_target "$target_before"
+    record_context_before
+    record_param "h_before" h
+  execute
+  with_rollback do
+    record_target "$target_after"
+    record_context_after
+    record_param "names_after" names
 
 script_info «unpack_and» {
   templates := [{
@@ -518,7 +560,17 @@ script_elab «unpack_iff»
     Elab.Term.addLocalVarInfo h₂ second
   replaceMainGoal [subgoal.mvarId]
 
-script_recorder «unpack_iff» auto (intro := [h₁, h₂], clear := [h])
+script_recorder «unpack_iff» => do
+  with_rollback do
+    record_target "$target_before"
+    record_context_before
+    record_param "h_before" h
+  execute
+  with_rollback do
+    record_target "$target_after"
+    record_context_after
+    record_param "h₁_after" h₁
+    record_param "h₂_after" h₂
 
 script_info «unpack_iff» {
   templates := [{
@@ -548,7 +600,17 @@ script_elab «obtain_exist»
     Elab.Term.addLocalVarInfo h₂ second
   replaceMainGoal [subgoal.mvarId]
 
-script_recorder «obtain_exist» auto (intro := [h₁, h₂], clear := [h])
+script_recorder «obtain_exist» => do
+  with_rollback do
+    record_target "$target_before"
+    record_context_before
+    record_param "h_before" h
+  execute
+  with_rollback do
+    record_target "$target_after"
+    record_context_after
+    record_param "h₁_after" h₁
+    record_param "h₂_after" h₂
 
 script_info «obtain_exist» {
   templates := [{
@@ -567,7 +629,18 @@ script_macro «obtain_exist'»
   script_unpack_and ⟨$h₂, $h₃⟩ := existBody
 )
 
-script_recorder «obtain_exist'» auto (intro := [h₁, h₂, h₃], clear := [h])
+script_recorder «obtain_exist'» => do
+  with_rollback do
+    record_target "$target_before"
+    record_context_before
+    record_param "h_before" h
+  execute
+  with_rollback do
+    record_target "$target_after"
+    record_context_after
+    record_param "h₁_after" h₁
+    record_param "h₂_after" h₂
+    record_param "h₃_after" h₃
 
 script_info «obtain_exist'» {
   templates := [{
@@ -593,7 +666,15 @@ script_elab «funext»
     evalTactic <| ← `(tactic| funext $argument:ident)
   | _, _ => throwError "`funext` can only be used on function equality goals"
 
-script_recorder «funext» auto (intro := [argument])
+script_recorder «funext» => do
+  with_rollback do
+    record_target "$target_before"
+    record_context_before
+  execute
+  with_rollback do
+    record_target "$target_after"
+    record_context_after
+    record_param "argument_after" argument
 
 script_info «funext» {
   templates := [{
@@ -618,7 +699,15 @@ script_elab «provide»
   else
     evalTactic (← `(tactic| exact $data))
 
-script_recorder «provide» auto (clear := [data])
+script_recorder «provide» => do
+  with_rollback do
+    record_target "$target_before"
+    record_context_before
+    record_param "data_before" data
+  execute
+  with_rollback do
+    record_target "$target_after"
+    record_context_after
 
 script_info «provide» {
   templates := [{
@@ -661,7 +750,15 @@ script_elab «apply»
   goal.assign (mkApp applied premiseMVar)
   replaceMainGoal [premiseMVar.mvarId!]
 
-script_recorder «apply» auto (clear := [h])
+script_recorder «apply» => do
+  with_rollback do
+    record_target "$target_before"
+    record_context_before
+    record_param "h_before" h
+  execute
+  with_rollback do
+    record_target "$target_after"
+    record_context_after
 
 script_info «apply» {
   templates := [{
@@ -687,11 +784,11 @@ script_elab «claim» (kind := strategy, continuation := `rest)
   setGoals [proofMVar.mvarId!, rest]
   evalTactic (← `(tactic| set_goal_tags [`proof, `rest]))
 
-script_recorder «claim» auto (intro := [h])
-
 script_recorder «claim» => do
-  record_goal "$goal_before"
-  record_context "$context_before"
+  with_rollback do
+    record_target "$target_before"
+    record_context_before
+    record_param "type_before" type
   execute
   record_param "h" h (goal := `rest)
 
@@ -732,11 +829,11 @@ script_elab «claimExistTwo» (kind := strategy, continuation := `rest)
 "claim_exist" "⟨" h₁:ident "," h₂:ident "⟩" ":" type:term =>
   claimExist #[h₁, h₂] type
 
-script_recorder «claimExistTwo» auto (intro := [h₁, h₂])
-
 script_recorder «claimExistTwo» => do
-  record_goal "$goal_before"
-  record_context "$context_before"
+  with_rollback do
+    record_target "$target_before"
+    record_context_before
+    record_param "type_before" type
   execute
   record_param "h₁" h₁ (goal := `rest)
   record_param "h₂" h₂ (goal := `rest)
@@ -755,11 +852,11 @@ script_elab «claimExistThree» (kind := strategy, continuation := `rest)
 "claim_exist" "⟨" h₁:ident "," h₂:ident "," h₃:ident "⟩" ":" type:term =>
   claimExist #[h₁, h₂, h₃] type
 
-script_recorder «claimExistThree» auto (intro := [h₁, h₂, h₃])
-
 script_recorder «claimExistThree» => do
-  record_goal "$goal_before"
-  record_context "$context_before"
+  with_rollback do
+    record_target "$target_before"
+    record_context_before
+    record_param "type_before" type
   execute
   record_param "h₁" h₁ (goal := `rest)
   record_param "h₂" h₂ (goal := `rest)
@@ -855,8 +952,8 @@ script_macro «cases_by» (kind := strategy)
 
 script_recorder «cases_by» => do
   with_rollback do
-    record_goal "$goal_before"
-    record_context "$context_before"
+    record_target "$target_before"
+    record_context_before
     record_param "h" h
     record_param_type "subject" h
   execute
@@ -942,17 +1039,14 @@ script_macro «contra» (kind := strategy)
   set_goal_tags [`proof]
 )
 
-script_recorder «contra» auto (intro := [h])
-
 script_recorder «contra» => do
-  record_goal "$goal_before"
-  record_context "$context_before"
+  record_target "$target_before"
+  record_context_before
   execute
   withRollback <| withMainContext do
     let some localDecl := (← getLCtx).findFromUserName? h.getId
     | throwError "contra did not introduce `{h.getId}`"
-    let hypothesis ← recordValueFrom "hypothesis" <| recordExpression localDecl.type
-    record_value "hypothesis" hypothesis
+    record_value "hypothesis" localDecl.type
 
 script_info «contra» {
   color := (some (163, 59, 69), some (221, 176, 180), some (252, 242, 242)),
@@ -976,8 +1070,8 @@ script_macro «induction» (kind := strategy)
 )
 
 script_recorder «induction» => do
-  record_goal "$goal_before"
-  record_context "$context_before"
+  record_target "$target_before"
+  record_context_before
   record_param "n" n
   execute
 
@@ -1016,8 +1110,8 @@ script_macro «completeInduction» (kind := strategy)
 )
 
 script_recorder «completeInduction» => do
-  record_goal "$goal_before"
-  record_context "$context_before"
+  record_target "$target_before"
+  record_context_before
   record_param "n" n
   execute
 
@@ -1105,8 +1199,8 @@ script_macro «renderCalc»
     `init` is the left side of the first relation; `chain` contains
     `{relation, rhs, proof}` entries, with proofs containing `?_` recorded as holes. -/
 script_recorder «renderCalc» => do
-  record_goal "$goal_before"
-  record_context "$context_before"
+  record_target "$target_before"
+  record_context_before
   -- Replay native step elaboration in temporary state, retaining each expected
   -- type and proof. Temporary goals, nested recordings, and info trees are
   -- discarded before the original script executes below.
@@ -1153,14 +1247,14 @@ script_recorder «renderCalc» => do
       return entries
     let some (_, lhs, _) ← Term.getCalcRelation? (← instantiateMVars entries[0]!.1)
       | throwError "calc: cannot extract the initial relation"
-    let init ← recordExpression lhs
+    let init ← RecordValue.record lhs
     let chain ← (views.zip entries).mapM fun (view, type, proof) => do
       let some (rel, _, rhs) ← Term.getCalcRelation? (← instantiateMVars type)
         | throwErrorAt view.term "calc: cannot extract a binary relation from the step"
       let proof ← if containsSyntheticHole view.proof.raw then
           pure (RecordedValue.plain (toJson "hole"))
-        else recordExpression proof
-      return (← recordExpression rel, ← recordExpression rhs, proof)
+        else RecordValue.record proof
+      return (← RecordValue.record rel, ← RecordValue.record rhs, proof)
     return (init, chain)
   with_rollback do
     record_value "init" init
@@ -1168,8 +1262,8 @@ script_recorder «renderCalc» => do
     record_value "chain_rhs" (RecordedValue.array (chain.map (·.2.1)))
     record_value "chain_proof" (RecordedValue.array (chain.map (·.2.2)))
   execute
-  record_goal "$goal_after"
-  record_context "$context_after"
+  record_target "$target_after"
+  record_context_after
 
 script_info «renderCalc» {
   renderer := «calc»
@@ -1327,20 +1421,20 @@ script_recorder «infer» => do
         if containsSyntheticHole prf.raw || (i > 0 && inferIsTacticProof prf.raw) then
           pure (.plain (toJson "hole"))
         else
-          recordExpression (← elabTerm prf (some rhsExpr))
-      rhsValues := rhsValues.push (← recordExpression rhsExpr)
+          RecordValue.record (← elabTerm prf (some rhsExpr))
+      rhsValues := rhsValues.push (← RecordValue.record rhsExpr)
       proofs := proofs.push proof
     return (rhsValues, proofs)
   with_rollback do
-    record_goal "$goal_before"
-    record_context "$context_before"
+    record_target "$target_before"
+    record_context_before
     record_param "init" init
     let (rhsValues, proofs) ← recordChain
     record_value "chain_rhs" (RecordedValue.array rhsValues)
     record_value "chain_proof" (RecordedValue.array proofs)
   execute
-  record_goal "$goal_after"
-  record_context "$context_after"
+  record_target "$target_after"
+  record_context_after
 
 script_info «infer» {
   renderer := «infer»
@@ -1363,15 +1457,23 @@ script_macro «continuity»
 script_macro «exact_mod_cast»
 "exact_mod_cast" proof:term => `(tactic| exact_mod_cast $proof:term)
 
-script_recorder «exact_mod_cast» auto (clear := [proof])
+script_recorder «exact_mod_cast» => do
+  with_rollback do
+    record_target "$target_before"
+    record_context_before
+    record_param "proof_before" proof
+  execute
+  with_rollback do
+    record_target "$target_after"
+    record_context_after
 
 script_macro «field»
 "field" args:(simpArgs)? => `(tactic| field $[$args:simpArgs]?)
 
 script_recorder «field» => do
   with_rollback do
-    record_goal "$goal_before"
-    record_context "$context_before"
+    record_target "$target_before"
+    record_context_before
     let (kinds, names, phases, directions, expressions) ← match args with
       | some args => captureSimpArguments ⟨args.raw⟩
       | none => pure (#[], #[], #[], #[], #[])
@@ -1381,8 +1483,8 @@ script_recorder «field» => do
     record_value "args_direction_before" directions
     record_value "args_expression_before" expressions
   execute
-  record_goal "$goal_after"
-  record_context "$context_after"
+  record_target "$target_after"
+  record_context_after
 
 script_macro «gcongr»
 "gcongr" template:(ppSpace colGt term)? names:("with" (ppSpace colGt rintroPat)*)? =>
@@ -1394,11 +1496,11 @@ script_macro «gcongr»
       `(tactic| gcongr $[$template]? with $patterns*)
 
 script_recorder «gcongr» => do
-  record_goal "$goal_before"
-  record_context "$context_before"
+  record_target "$target_before"
+  record_context_before
   execute
-  record_goal "$goal_after"
-  record_context "$context_after"
+  record_target "$target_after"
+  record_context_after
 
 declare_syntax_cat scriptITautoArgs
 syntax "*" : scriptITautoArgs
@@ -1416,11 +1518,11 @@ script_macro «itauto»
   | none => `(tactic| itauto)
 
 script_recorder «itauto» => do
-  record_goal "$goal_before"
-  record_context "$context_before"
+  record_target "$target_before"
+  record_context_before
   execute
-  record_goal "$goal_after"
-  record_context "$context_after"
+  record_target "$target_after"
+  record_context_after
 
 script_macro «itauto!»
 "itauto!" args:(scriptITautoArgs)? =>
@@ -1434,31 +1536,31 @@ script_macro «itauto!»
   | none => `(tactic| itauto!)
 
 script_recorder «itauto!» => do
-  record_goal "$goal_before"
-  record_context "$context_before"
+  record_target "$target_before"
+  record_context_before
   execute
-  record_goal "$goal_after"
-  record_context "$context_after"
+  record_target "$target_after"
+  record_context_after
 
 script_macro «linarith»
 "linarith" args:linarithArgsRest => `(tactic| linarith $args:linarithArgsRest)
 
 script_recorder «linarith» => do
-  record_goal "$goal_before"
-  record_context "$context_before"
+  record_target "$target_before"
+  record_context_before
   execute
-  record_goal "$goal_after"
-  record_context "$context_after"
+  record_target "$target_after"
+  record_context_after
 
 script_macro «linarith!»
 "linarith!" args:linarithArgsRest => `(tactic| linarith! $args:linarithArgsRest)
 
 script_recorder «linarith!» => do
-  record_goal "$goal_before"
-  record_context "$context_before"
+  record_target "$target_before"
+  record_context_before
   execute
-  record_goal "$goal_after"
-  record_context "$context_after"
+  record_target "$target_after"
+  record_context_after
 
 script_macro «measurability»
 "measurability" => `(tactic| measurability)
@@ -1467,21 +1569,21 @@ script_macro «nlinarith»
 "nlinarith" args:linarithArgsRest => `(tactic| nlinarith $args:linarithArgsRest)
 
 script_recorder «nlinarith» => do
-  record_goal "$goal_before"
-  record_context "$context_before"
+  record_target "$target_before"
+  record_context_before
   execute
-  record_goal "$goal_after"
-  record_context "$context_after"
+  record_target "$target_after"
+  record_context_after
 
 script_macro «nlinarith!»
 "nlinarith!" args:linarithArgsRest => `(tactic| nlinarith! $args:linarithArgsRest)
 
 script_recorder «nlinarith!» => do
-  record_goal "$goal_before"
-  record_context "$context_before"
+  record_target "$target_before"
+  record_context_before
   execute
-  record_goal "$goal_after"
-  record_context "$context_after"
+  record_target "$target_after"
+  record_context_after
 
 script_macro «norm_cast»
 "norm_cast" loc:(location)? => `(tactic| norm_cast $[$loc:location]?)
@@ -1494,11 +1596,11 @@ script_macro «norm_num»
   | some _ => `(tactic| norm_num $cfg:optConfig only $[$args:simpArgs]? $[$loc:location]?)
 
 script_recorder «norm_num» => do
-  record_goal "$goal_before"
-  record_context "$context_before"
+  record_target "$target_before"
+  record_context_before
   execute
-  record_goal "$goal_after"
-  record_context "$context_after"
+  record_target "$target_after"
+  record_context_after
 
 script_macro «positivity»
 "positivity" => `(tactic| positivity)
@@ -1518,11 +1620,11 @@ script_macro «push_cast»
       pure (Lean.Syntax.node base.raw.getHeadInfo base.raw.getKind withLemmas)
 
 script_recorder «push_cast» => do
-  record_goal "$goal_before"
-  record_context "$context_before"
+  record_target "$target_before"
+  record_context_before
   execute
-  record_goal "$goal_after"
-  record_context "$context_after"
+  record_target "$target_after"
+  record_context_after
 
 script_macro «qify»
 "qify" args:(simpArgs)? loc:(location)? =>
@@ -1572,11 +1674,11 @@ script_macro «wlog»
       `(tactic| wlog $h:ident : $proposition:term generalizing $xs* with $name:ident)
 
 script_recorder «wlog» => do
-  record_goal "$goal_before"
-  record_context "$context_before"
+  record_target "$target_before"
+  record_context_before
   execute
-  record_goal "$goal_after"
-  record_context "$context_after"
+  record_target "$target_after"
+  record_context_after
 
 script_macro «wlog!»
 "wlog!" cfg:optConfig h:ident ":" proposition:term
@@ -1593,11 +1695,11 @@ script_macro «wlog!»
       `(tactic| wlog! $cfg:optConfig $h:ident : $proposition:term generalizing $xs* with $name:ident)
 
 script_recorder «wlog!» => do
-  record_goal "$goal_before"
-  record_context "$context_before"
+  record_target "$target_before"
+  record_context_before
   execute
-  record_goal "$goal_after"
-  record_context "$context_after"
+  record_target "$target_after"
+  record_context_after
 
 script_macro «zify»
 "zify" args:(simpArgs)? loc:(location)? =>

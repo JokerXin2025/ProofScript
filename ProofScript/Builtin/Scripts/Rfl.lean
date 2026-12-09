@@ -5,17 +5,17 @@ import ProofScript.Info.Script.Commands
 script_macro «rfl»
 "rfl" => `(tactic| rfl)
 
-script_recorder «rfl» => do
+script_recorder «rfl» (base := init) => do
   with_rollback do
-    record_goal "$goal_before"
-    record_context "$context_before"
-  execute init
+    record_target "$target_before"
+    record_context_before
+  execute
   -- finished
 
 script_info «rfl» {
   templates := [{
     lang := zh, tag := "自反性",
-    content := "由关系的自反性可知 ${$goal_before}"
+    content := "由关系的自反性可知 ${$target_before}"
   }, {
     lang := en, tag := "refl",
     content := ""

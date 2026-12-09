@@ -294,6 +294,12 @@ def _printed_name_parts(value):
 
 def _validate_module_files(stage: Path, module: list, has_components: bool):
     files = set(_files(stage))
+    for path in sorted(p for p in files if p.startswith("i18n/")):
+        document = _json(stage / path)
+        if document.get("module") != module:
+            raise ValueError(f"invalid i18n identity: {path}")
+        if not isinstance(document.get("languages"), list) or not isinstance(document.get("entries"), list):
+            raise ValueError(f"invalid i18n document: {path}")
     if not has_components:
         if any(path.startswith(("info/", "pages/")) for path in files):
             raise ValueError("configuration-only module exported a page or Info document")
@@ -354,6 +360,7 @@ def _validate_owned_paths(value: dict, files: set[str]):
     module_prefixes = {
         "info/": f"info/{name}",
         "pages/": f"pages/{name}",
+        "i18n/": f"i18n/{name}",
         "proofs/": f"proofs/{prefix}",
         "resources/": f"resources/{prefix}",
         "computations/pending/": f"computations/pending/{prefix}",
@@ -477,6 +484,47 @@ def _commit(root: Path, stage: Path, files: list[str], old_files: set[str],
     shutil.rmtree(transaction)
 
 
+def _update_i18n_index(root: Path):
+    i18n_dir = root / "i18n"
+    if not i18n_dir.is_dir():
+        return
+    index_path = i18n_dir / "i18n.json"
+    languages = []
+    if index_path.is_file():
+        try:
+            existing = _json(index_path)
+            if isinstance(existing, dict) and isinstance(existing.get("languages"), list):
+                for lang in existing["languages"]:
+                    if isinstance(lang, str) and lang and lang not in languages:
+                        languages.append(lang)
+        except Exception:
+            pass
+    module_files = sorted(
+        path for path in i18n_dir.rglob("*.json")
+        if path.is_file() and path != index_path and not path.name.endswith(".next")
+    )
+    if not module_files and not languages:
+        return
+    for path in module_files:
+        doc = _json(path)
+        if isinstance(doc, dict):
+            for lang in doc.get("languages", []):
+                if isinstance(lang, str) and lang and lang not in languages:
+                    languages.append(lang)
+            for entry in doc.get("entries", []):
+                if isinstance(entry, dict):
+                    for trans in entry.get("translations", []):
+                        lang = trans.get("lang") if isinstance(trans, dict) else None
+                        if isinstance(lang, str) and lang and lang not in languages:
+                            languages.append(lang)
+    temporary = index_path.with_name("i18n.json.next")
+    _write(temporary, {"languages": languages})
+    with temporary.open("rb") as stream:
+        os.fsync(stream.fileno())
+    temporary.replace(index_path)
+    _fsync_directory(i18n_dir)
+
+
 def _publish(root: Path, stage: Path, module: list, package: str, library: str,
               manifest: str, has_components: bool):
     root.mkdir(parents=True, exist_ok=True)
@@ -521,6 +569,8 @@ def _publish(root: Path, stage: Path, module: list, package: str, library: str,
             if not current.is_file() or "staging" in current.relative_to(root).parts:
                 continue
             relative = current.relative_to(root).as_posix()
+            if relative == "i18n/i18n.json":
+                continue
             if relative.casefold() in {path.casefold() for path in files + [manifest]} and \
                     relative not in old_files | {manifest} and relative not in files:
                 raise ValueError(f"case-insensitive module output path collision: {relative}")
@@ -533,6 +583,8 @@ def _publish(root: Path, stage: Path, module: list, package: str, library: str,
         for path in old_files:
             _safe(root, path)
         _commit(root, stage, files, old_files, manifest, completion)
+        if any(path.startswith("i18n/") for path in files) or any(path.startswith("i18n/") for path in old_files):
+            _update_i18n_index(root)
 
 
 def publish(descriptor: Path, root: Path, source_root: Path,

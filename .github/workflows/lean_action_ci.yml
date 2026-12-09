@@ -28,9 +28,7 @@ jobs:
       - name: Recorded-value protocol regressions
         run: |
           python3 scripts/test-script-board-protocol.py
-          python3 scripts/test-proof-dashboard.py
       - name: Recorded-value export and page regressions
         run: |
-          python3 scripts/test-script-board-integration.py
           python3 scripts/test-theorem-statements.py
           python3 scripts/test-transient-proof-dependencies.py

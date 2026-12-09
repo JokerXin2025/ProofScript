@@ -1,6 +1,7 @@
 import ProofScript.Info.Freeze
-import ProofScript.Output.TheoremDependencies
+import ProofScript.Output.Theorem
 import ProofScript.Page.State
+import ProofScript.Page.I18n
 import ProofScript.Output.Path
 import ProofScript.Page.Component.Computation
 
@@ -78,6 +79,8 @@ def prepareModule (env : Environment) (registry : ProjectRegistry) (owner : Name
     (source : String) : IO PreparedModule := do
   let components := modulePageComponents env owner
   let mut prepared : PreparedModule := { hasComponents := !components.isEmpty }
+  if let some i18nDoc := moduleI18nDocument env owner then
+    prepared := { prepared with files := prepared.files.push (moduleFile "i18n" owner, i18nDoc) }
   if components.isEmpty then return prepared
   let frozen ← checked <| freezeRequestedInfo env owner
     (moduleInfoRequests env owner)

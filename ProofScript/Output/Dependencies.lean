@@ -81,8 +81,9 @@ where
       dependencies := addExpressionDependency dependencies name
     let fields : Array String := match kind with
       | "app" => #["fn", "arg"]
-      | "lam" | "forall" => #["type", "body"]
-      | "let" => #["type", "value", "body"]
+      | "lam" => #["binderType", "body"]
+      | "forallE" => #["binderType", "body"]
+      | "letE" => #["type", "value", "body"]
       | "proj" => #["expr"]
       | _ => #[]
     for field in fields do
@@ -108,15 +109,56 @@ def validateStepBindings (proof : Array Json) (bindings : Array StepBinding)
     unless matching.size == 1 && matching[0]!.contract.ruleId.toString == ruleId do
       throw s!"missing or mismatched invocation contract at {(toJson path).compress}"
 
-/-- Only the encoder's explicit expression roots may enter expression traversal.
-    Contract-bound theorem steps independently contribute theorem rendering use;
-    field schemas never reinterpret a plain JSON value as an expression. -/
+private def contextExpressions (context : Json) : Except String (Array Json) := do
+  let mut expressions := #[]
+  for condition in ← context.getObjValAs? (Array Json) "conditions" do
+    expressions := expressions.push condition
+  for parameter in ← context.getObjValAs? (Array Json) "parameters" do
+    expressions := expressions.push (← parameter.getObjVal? "type")
+    expressions := expressions.push (← parameter.getObjVal? "variable")
+  return expressions
+
+private partial def valueExpressions (value : Json) : Except String (Array Json) := do
+  match ← value.getObjValAs? String "kind" with
+  | "expr" => return #[← value.getObjVal? "value"]
+  | "array" =>
+      let mut expressions := #[]
+      for item in ← value.getObjValAs? (Array Json) "value" do
+        expressions := expressions ++ (← valueExpressions item)
+      return expressions
+  | "plain" => return #[]
+  | kind => throw s!"invalid recorded value kind '{kind}'"
+
+private partial def stepExpressions (steps : Array Json) : Except String (Array Json) := do
+  let mut expressions := #[]
+  for step in steps do
+    let .obj fields := step | throw "recorded proof step must be a JSON object"
+    for (key, value) in fields.toList do
+      if key == "$ruleId" then continue
+      else if key == "$branches" then
+        for branch in ← fromJson? (α := Array Json) value do
+          expressions := expressions ++ (← stepExpressions (← branch.getObjValAs? (Array Json) "proof"))
+      else if key == "$context_before" || key == "$context_after" then
+        expressions := expressions ++ (← contextExpressions value)
+      else
+        expressions := expressions ++ (← valueExpressions value)
+  return expressions
+
+/-- Only structural statement/context fields and tagged expression leaves may
+    enter expression traversal. Contract-bound theorem steps independently
+    contribute theorem rendering use; field schemas never reinterpret a plain
+    JSON value as an expression. -/
 def recordedDependencies (env : Environment) (table document : Json)
-    (bindings : Array StepBinding) (expressionRoots : Array JsonPath) :
+    (bindings : Array StepBinding) :
     Except String (Array Name) := do
+  let mut roots := #[]
+  if let .ok statement := document.getObjVal? "statement" then
+    roots := roots ++ (← contextExpressions statement)
+    roots := roots.push (← statement.getObjVal? "conclusion")
+  if let .ok proof := document.getObjValAs? (Array Json) "proof" then
+    roots := roots ++ (← stepExpressions proof)
   let mut dependencies := #[]
-  for path in expressionRoots do
-    let expression ← JsonPath.get? path document
+  for expression in roots do
     for dependency in ← expressionDependencies env table expression do
       dependencies := add dependencies dependency
   for binding in bindings do

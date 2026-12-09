@@ -9,7 +9,17 @@ script_macro «quotInduction»
   refine Quot.inductionOn $q (fun $a => ?_)
 )
 
-script_recorder «quotInduction» auto (intro := [a])
+script_recorder «quotInduction» => do
+  with_rollback do
+    record_target "$target_before"
+    record_context_before
+    record_param "q_before" q
+  execute
+  with_rollback do
+    record_target "$target_after"
+    record_context_after
+    record_param "q_after" q
+    record_param "a_after" a
 
 script_info «quotInduction» {
   templates := [{

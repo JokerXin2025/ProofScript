@@ -11,6 +11,8 @@
     transition: opacity 0.35s ease, visibility 0s linear 0s;
 }
 .proof-flip-inner.flipped > .proof-flip-front {
+    max-height: 100%;
+    overflow: hidden;
     opacity: 0;
     visibility: hidden;
     pointer-events: none;
@@ -26,6 +28,10 @@
     border-radius: 0.4167vw;
     border: 0.0521vw solid #e5e7eb;
     box-sizing: border-box;
+}
+.proof-flip-inner:not(.flipped) > .proof-flip-back {
+    max-height: 100%;
+    overflow: hidden;
 }
 .proof-flip-inner.flipped > .proof-flip-back {
     opacity: 1;

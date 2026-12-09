@@ -1,4 +1,4 @@
-import ProofScript.Script.Contract
+import ProofScript.Script.Registry
 import ProofScript.Utils.Json
 import ProofScript.Core.ModuleExtensionEntries
 

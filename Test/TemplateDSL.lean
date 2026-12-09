@@ -238,3 +238,76 @@ run_cmd do
   unless (compileDefinitionInstructions template).toOption ==
       some #[.argument 0 .text, .literal " and ", .argument 1 .text] do
     throwError "symbol shorthand must build typed fragments in the selected mode"
+
+structure TemplateDSLParamType {α : Type} [Inhabited α] (n : Nat) where
+  value : α
+
+decl_info TemplateDSLParamType {
+  parameter_template := [
+    default => template% ${ self "\\in " type }$
+    zh => template% { $ self $ " 是长度为 " $ arg(0) $ " 的对象" }
+    en => template% { $ self $ " of length " $ arg(0) $ }
+  ]
+}
+
+decl_info parameter_template TemplateDSLParamType + [
+  de => template% raw { $ self $ " (" $ arg(0) $ ", " $ arg(2) $ ")" }
+]
+
+decl_info parameter_template TemplateDSLParamType - [en]
+
+run_cmd do
+  let env ← getEnv
+  let .ok view := resolveTypedDecl env env.mainModule ``TemplateDSLParamType
+    | throwError "missing parameter_template configuration"
+  let .ok paramTemplates := view.readParameterTemplates
+    | throwError "missing parameter_template entries"
+  unless paramTemplates.entries.map (·.key) == #[none, some "zh", some "de"] do
+    throwError "parameter_template additions/removals were not applied"
+  let (frozen, _) ← ofExcept <| freezeDeclInfo env env.mainModule ``TemplateDSLParamType
+  let frozenParams ← ofExcept <| frozen.getObjValAs? (Array Json) "parameter_template"
+  unless frozenParams.size == 3 do
+    throwError "expected 3 frozen parameter_template entries"
+  let zhEntry := frozenParams[1]!
+  unless (zhEntry.getObjVal? "argument_indices").toOption == some (toJson (#[2] : Array Nat)) do
+    throwError s!"explicit parameter_template must map arg(0) to explicit slot 2: {zhEntry}"
+  let expectedZh := #[
+    ParameterTemplateInstruction.modeSwitch .formula #[.selfVar .formula],
+    .literal " 是长度为 ",
+    .modeSwitch .formula #[.argument 0 .formula],
+    .literal " 的对象"
+  ]
+  unless (zhEntry.getObjVal? "instructions").toOption == some (toJson expectedZh) do
+    throwError s!"unexpected zh parameter_template instructions: {zhEntry}"
+  let deEntry := frozenParams[2]!
+  unless (deEntry.getObjVal? "argument_indices").toOption == some (toJson (#[0, 1, 2] : Array Nat)) do
+    throwError s!"raw parameter_template must include implicit/instance slots: {deEntry}"
+
+/-- error: self and type are only valid in parameter templates -/
+#guard_msgs in
+decl_info Nat { templates := [{ label := "bad", content := template% ${ self }$ }] }
+
+/-- error: parameter templates support self, type and arg(n) only -/
+#guard_msgs in
+decl_info Nat { parameter_template := template% ${ binder(0, 1) }$ }
+
+/-- error: parameter templates do not take a precedence -/
+#guard_msgs in
+decl_info Nat { parameter_template := template%:70 ${ self }$ }
+
+/-- error: parameter_template: [1]: duplicate parameter_template language -/
+#guard_msgs in
+decl_info Nat {
+  parameter_template := [
+    zh => template% ${ self }$
+    zh => template% ${ type }$
+  ]
+}
+
+run_cmd do
+  let input ← `(term| template% ${ self "\\in " arg(1) }$)
+  let templates ← liftCoreM <| InfoCodec.decode (α := ParameterTemplates) input
+  let facts : DefinitionArgumentFacts := { binder_infos := #[.default], explicit_indices := #[0] }
+  match freezeParameterTemplate facts templates.entries[0]! with
+  | .error "content: parameter_template references a missing type argument" => pure ()
+  | _ => throwError "out-of-range parameter_template argument must fail at freezing"

@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import quote, urlsplit, urlunsplit
 
+from PS4HTML.i18n import BUILTIN_LANGUAGES
 from PS4HTML.project import PS4HTMLError, find_project_root
 
 
@@ -122,6 +123,15 @@ def load_config(root: Path | None = None) -> PS4HTMLConfig:
     values["extra"] = _table(path, "site.extra", site.get("extra", {}))
     _extra(path, "site.extra", values["extra"])
     language = render.get("default_language", "en")
-    if type(language) is not str or language not in ("en", "zh"):
-        _fail(path, "render.default_language", 'expected "en" or "zh"')
+    extra_languages = set()
+    i18n_index = root / ".ProofScript" / "i18n" / "i18n.json"
+    if i18n_index.is_file():
+        try:
+            i18n_doc = json.loads(i18n_index.read_text(encoding="utf-8"))
+            if isinstance(i18n_doc, dict) and isinstance(i18n_doc.get("languages"), list):
+                extra_languages.update(x for x in i18n_doc["languages"] if isinstance(x, str) and x)
+        except Exception:
+            pass
+    if type(language) is not str or (language not in BUILTIN_LANGUAGES and language not in extra_languages):
+        _fail(path, "render.default_language", 'expected a valid ProofScript language code')
     return PS4HTMLConfig(values, language, present)

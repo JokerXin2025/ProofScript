@@ -53,7 +53,7 @@ class ProofTextRenderer(InlineTextRenderer):
         blocks = value.get("blocks", []) if isinstance(value, dict) else []
         source = value.get("source", "") if isinstance(value, dict) else ""
         source = source if isinstance(source, str) else str(source)
-        highlighted, _applied = highlight_code(source, "markdown", theme="light")
+        highlighted, _applied = highlight_code(source, "tex", theme="light")
         return TEMPLATE_PROOF_TEXT.substitute(
             content=self._blocks(blocks),
             source=highlighted,
@@ -96,9 +96,6 @@ class ProofTextRenderer(InlineTextRenderer):
             return self._list(value, ordered = False)
         if tag == "quote":
             return f'<blockquote>{self._blocks(value.get("content", []))}</blockquote>'
-        if tag == "displayMath":
-            latex = value.get("latex", "")
-            return f'<div class="display-math">$${html.escape(str(latex))}$$</div>'
         return self._unsupported(tag)
 
     def _list(self, value, ordered: bool) -> str:

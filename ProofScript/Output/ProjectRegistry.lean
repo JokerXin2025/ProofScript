@@ -15,7 +15,7 @@ structure ProjectRegistry where
   selected : ProjectKey
   projects : Array ProjectKey
   roots : Array Name
-  /-- Complete selected-library inventory, not just this module's import closure. -/
+  /-- Selected-library inventory; module exports may contain only their owner module. -/
   libraryModules : Array Name
   modules : Array (Name × ProjectKey)
   closure : Array (Name × ProjectKey)

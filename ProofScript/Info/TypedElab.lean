@@ -35,7 +35,7 @@ abbrev DeclField.Value : DeclField → Type
 | .templates          => DefinitionTemplates
 | .defaultTemplate    => OptionalInput String
 | .calcSymbol         => OptionalInput String
-| .parameterTemplate  => OptionalInput String
+| .parameterTemplate  => ParameterTemplates
 | .extra _            => Json
 
 abbrev DeclEdit := (field : DeclField) × field.Value
@@ -179,13 +179,20 @@ def validate : TypedInfoChange → Except String Unit
            (infoIndexError index "duplicate label and lang combination")
        keys := keys.push key
   | ⟨.calcSymbol, ⟨some ""⟩⟩ => throw (infoFieldError "calc_symbol" "must not be empty")
-  | ⟨.parameterTemplate, ⟨some template⟩⟩ => do
-    if template.isEmpty then
-      throw <| infoFieldError "parameter_template" "parameter template must not be empty"
-    let refs := parameterTemplateReferences template
-    if refs.unsupported then
-      throw <| infoFieldError "parameter_template"
-        "parameter templates support #self, #type and #N only"
+  | ⟨.parameterTemplate, value⟩ => do
+    let mut keys : Array (Option String) := #[]
+    for index in [:value.entries.size] do
+      let template := value.entries[index]!
+      let atTemplate := fun error => infoFieldError "parameter_template" (infoIndexError index error)
+      if template.lang.value.any (·.code.isEmpty) then
+        throw <| atTemplate (infoFieldError "lang" "lang must not be empty")
+      if template.content.display.isEmpty then
+        throw <| atTemplate (infoFieldError "content" "must not be empty")
+      let key := template.key
+      if keys.contains key then
+        throw <| infoFieldError "parameter_template"
+          (infoIndexError index "duplicate parameter_template language")
+      keys := keys.push key
   | _ => pure ()
 | .script _ edits => edits.forM fun edit => match edit with
   | ⟨.templates, value⟩ => do

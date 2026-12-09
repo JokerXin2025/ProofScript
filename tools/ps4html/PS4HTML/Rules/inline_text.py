@@ -32,7 +32,6 @@ class InlineTextRenderer:
         containers = {
             "strong": ("strong",),
             "emphasis": ("em",),
-            "strongEmphasis": ("strong", "em"),
             "strike": ("s",),
             "underline": ("u",),
             "highlight": ("mark",),
@@ -44,6 +43,14 @@ class InlineTextRenderer:
             for element in reversed(containers[tag]):
                 content = f'<{element}>{content}</{element}>'
             return content
+        font_classes = {
+            "rm": "proof-text-rm",
+            "sf": "proof-text-sf",
+            "tt": "proof-text-tt",
+        }
+        if tag in font_classes:
+            content = self._inlines(value.get("content", []))
+            return f'<span class="{font_classes[tag]}">{content}</span>'
         if tag == "math":
             return f'${html.escape(str(value.get("latex", "")))}$'
         if tag == "elab":
@@ -52,10 +59,6 @@ class InlineTextRenderer:
             return self._link(value)
         if tag == "reference":
             return self._reference(value)
-        if tag == "softBreak":
-            return "\n"
-        if tag == "hardBreak":
-            return "<br>"
         return self._unsupported(tag)
 
     def _link(self, value) -> str:

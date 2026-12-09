@@ -1,44 +1,52 @@
 import ProofScript.Info.Decl.Commands
-import Mathlib
-
 import ProofScript.Extensions.Title
 import ProofScript.Extensions.ProofText
 
+
 -- TODO: determine the precedence of text-templates
 
-#page title "Symbol Configurations"
+#page title (label := BuiltinSymbols) { Symbol\ Configurations }
 
+#page sub title (label := BuiltinRelations) { Relations }
 
-#page sub title (label := "BuiltinRelations")
-"Relations"
-
+/- `Init.Prelude` -/
 decl_info relation Eq r"="                (mode := formula)
-decl_info relation Ne r"\ne"              (mode := formula)
+decl_info alias HEq -> Eq
 decl_info relation LE.le r"\leqslant"     (mode := formula)
 decl_info relation LT.lt r"<"             (mode := formula)
 decl_info relation GE.ge r"\geqslant"     (mode := formula)
 decl_info relation GT.gt r">"             (mode := formula)
-decl_info relation Membership.mem r"\in"  (mode := formula)
+-- `Max.max` is preferably rendered by template "\\max"
+-- `Min.min` is preferably rendered by template "\\min"
 decl_info relation Dvd.dvd r"\mid"        (mode := formula)
+decl_info relation Membership.mem r"\in"  (mode := formula)
+
+/- `Init.Core` -/
+decl_info relation Ne r"\ne"              (mode := formula)
 
 
-#page sub title (label := "BuiltinUnaryOperators")
-"Unary Operators"
+#page sub title (label := BuiltinOperators) { Operators }
 
+/- `Init.Prelude` -/
+-- `Not` is preferably rendered by template "not-true"
 decl_info prefix Neg.neg r"-"         (mode := formula, precedence := 75)
-decl_info postfix Nat.factorial r"!"  (mode := formula, precedence := 100)
-
-
-#page sub title (label := "BuiltinBinaryOperators")
-"Binary Operators"
-
+-- `Inv.inv` is preferably rendered by template "-1"
 decl_info infixl HAdd.hAdd r"+"       (mode := formula, precedence := 65)
 decl_info infixl HSub.hSub r"-"       (mode := formula, precedence := 65)
-decl_info infixl HMul.hMul r""        (mode := formula, precedence := 70)
-decl_info infixr HSMul.hSMul r"\cdot" (mode := formula, precedence := 70)
+decl_info infixl HMul.hMul r"\,"      (mode := formula, precedence := 70)
 -- `HDiv.hDiv` is preferably rendered by template "\\frac"
--- `Inv.inv` is preferably rendered by template "-1"
+decl_info infixr HMod.hMod r"\bmod"   (mode := formula, precedence := 70)
 -- `HPow.hPow` is preferably rendered by template "^"
+decl_info infixr HSMul.hSMul r"\cdot" (mode := formula, precedence := 70)
+decl_info alias Add.add -> HAdd.hAdd
+decl_info alias Sub.sub -> HSub.hSub
+decl_info alias Mul.mul -> HMul.hMul
+decl_info alias Div.div -> HDiv.hDiv
+decl_info alias Mod.mod -> HMod.hMod
+decl_info alias Pow.pow -> HPow.hPow
+decl_info alias NatPow.pow -> HPow.hPow
+decl_info alias HomogeneousPow.pow -> HPow.hPow
+decl_info alias SMul.smul -> HSMul.hSMul
 
 decl_info templates HMul.hMul + [
   "\\cdot" =>

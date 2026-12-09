@@ -5,8 +5,7 @@
 -/
 
 import ProofScript.Output.Dependencies
-import ProofScript.Script.Recording.State
-import ProofScript.Core.RecordedValueEncoding
+import ProofScript.Script.Recorder.State
 
 open Lean
 
@@ -26,41 +25,30 @@ private partial def structuredStepPaths (steps : Array RecordedProofStep) (paren
         (path ++ #[.key "$branches", .index branchIndex, .key "proof"])
   return paths
 
-/-- Assemble one graph owner from separately encoded, typed fields. -/
-private def encodeDocument := encodeExpressionDocument
-
-private def encodeStatement (statement : RecordedTheoremStatement)
-    (path : JsonPath) : EncodingM Json := do
-  let conclusion ← encodeNativeExpression statement.conclusion (path.push (.key "conclusion"))
-  let conditions ← statement.conditions.zipIdx.mapM fun (condition, index) =>
-    encodeNativeExpression condition (path ++ #[.key "conditions", .index index])
-  let parameters ← statement.parameters.zipIdx.mapM fun (parameter, index) => do
-    let root := path ++ #[.key "parameters", .index index]
-    let type ← encodeNativeExpression parameter.typeExpr (root.push (.key "type"))
-    let variableRef ← encodeNativeExpression parameter.variableExpr (root.push (.key "variable"))
+private def encodeStatement (statement : RecordedTheoremStatement) : EncodingM Json := do
+  let conclusion ← encodeExpr statement.conclusion
+  let conditions ← statement.conditions.mapM encodeExpr
+  let parameters ← statement.parameters.mapM fun parameter => do
+    let type ← encodeExpr parameter.typeExpr
+    let variableRef ← encodeExpr parameter.variableExpr
     return Json.mkObj [("variable", variableRef), ("type", type),
       ("instance", toJson parameter.isInstance)]
   return Json.mkObj [("parameters", .arr parameters), ("conditions", .arr conditions),
     ("conclusion", conclusion)]
 
-private def encodeContext (context : RecordedTheoremContext)
-    (path : JsonPath) : EncodingM Json := do
-  let conditions ← context.conditions.zipIdx.mapM fun (condition, index) =>
-    encodeNativeExpression condition (path ++ #[.key "conditions", .index index])
-  let parameters ← context.parameters.zipIdx.mapM fun (parameter, index) => do
-    let root := path ++ #[.key "parameters", .index index]
-    let type ← encodeNativeExpression parameter.typeExpr (root.push (.key "type"))
-    let variableRef ← encodeNativeExpression parameter.variableExpr (root.push (.key "variable"))
+private def encodeContext (context : RecordedTheoremContext) : EncodingM Json := do
+  let conditions ← context.conditions.mapM encodeExpr
+  let parameters ← context.parameters.mapM fun parameter => do
+    let type ← encodeExpr parameter.typeExpr
+    let variableRef ← encodeExpr parameter.variableExpr
     return Json.mkObj [("variable", variableRef), ("type", type),
       ("instance", toJson parameter.isInstance)]
   return Json.mkObj [("parameters", .arr parameters), ("conditions", .arr conditions)]
 
-private partial def encodeProofSteps (steps : Array RecordedProofStep)
-    (path : JsonPath) : EncodingM Json := do
-  let items ← steps.zipIdx.mapM fun (step, index) => do
-    let root := path.push (.index index)
+private partial def encodeProofSteps (steps : Array RecordedProofStep) : EncodingM Json := do
+  let items ← steps.mapM fun step => do
     -- Interleave structural branches with recorder fields by key so expression
-    -- IDs and root paths retain the owner's original lexical traversal order.
+    -- IDs retain the owner's lexical traversal order.
     let entries : List (String × Option RecordedValue) :=
       step.fields.map fun (name, value) => (name, some value)
     let entries := if step.contextBefore.isSome then
@@ -71,32 +59,29 @@ private partial def encodeProofSteps (steps : Array RecordedProofStep)
     let sorted := entries.toArray.qsort fun a b => a.1 < b.1
     let fields ← sorted.mapM fun (name, value) => do
       let encoded ← match name, value with
-        | _, some value => encodeValue value (root.push (.key name))
+        | _, some value => value.toJson
         | "$context_before", none =>
             encodeContext (step.contextBefore.getD { parameters := #[], conditions := #[] })
-              (root.push (.key "$context_before"))
         | "$context_after", none =>
             encodeContext (step.contextAfter.getD { parameters := #[], conditions := #[] })
-              (root.push (.key "$context_after"))
         | "$branches", none => do
-            let branches ← step.branches.zipIdx.mapM fun (branch, branchIndex) => do
+            let branches ← step.branches.mapM fun branch => do
               let proof ← encodeProofSteps branch.proof
-                (root ++ #[.key "$branches", .index branchIndex, .key "proof"])
               return Json.mkObj [("name", toJson branch.name), ("proof", proof)]
             pure (.arr branches)
         | _, none => pure Json.null
       return (name, encoded)
-    return Json.mkObj <| ("$ruleId", toJson step.ruleId.toString) :: fields.toList
+    return Json.mkObj <| ("$ruleId", toJson step.ruleId) :: fields.toList
   return .arr items
 
 /-- Proof and statement share a graph, but neither is a RecordedValue. -/
 def encodeProofDocument (owner : Name) (code : String)
     (statement : RecordedTheoremStatement) (proof : Option (Array RecordedProofStep)) : Json :=
-  encodeDocument do
+  withEncodedExprs do
     let mut fields := [("code", toJson code), ("module", toJson owner.toString)]
     if let some steps := proof then
-      fields := fields ++ [("proof", ← encodeProofSteps steps #[.key "proof"])]
-    fields := fields ++ [("statement", ← encodeStatement statement #[.key "statement"])]
+      fields := fields ++ [("proof", ← encodeProofSteps steps)]
+    fields := fields ++ [("statement", ← encodeStatement statement)]
     return fields
 
 /-- Finish the recording without changing its state. The returned value owns all
@@ -125,16 +110,13 @@ def recordedProofJson {m : Type → Type} [Monad m] [Lean.MonadEnv m]
   let expressions ← match document.getObjVal? "expressions" with
     | .ok expressions => pure expressions
     | .error message => liftM (throw (IO.userError message) : IO Json)
-  let expressionRoots ← match document.getObjValAs? (Array JsonPath) "expressionRoots" with
-    | .ok roots => pure roots
-    | .error message => liftM (throw (IO.userError message) : IO (Array JsonPath))
   if state.contractBindings.any (·.box != boxName) then
     return ← liftM (throw (IO.userError "[ProofScript] Cannot export unassembled child recording contracts.") : IO (Json × Artifact))
   let bindings := (state.contractBindings.filter (·.box == boxName)).map fun entry =>
     { entry.binding with path := #[.key "proof", .index entry.index] ++ entry.binding.path }
   if let .error message := validateStepBindings proof bindings stepPaths then
     return ← liftM (throw (IO.userError message) : IO (Json × Artifact))
-  let dependencies ← match recordedDependencies (← getEnv) expressions document bindings expressionRoots with
+  let dependencies ← match recordedDependencies (← getEnv) expressions document bindings with
     | .ok dependencies => pure dependencies
     | .error message => liftM (throw (IO.userError message) : IO (Array Name))
   let key := artifactKey.getD { owner, kind := .proof, name := boxName.toName }

@@ -34,10 +34,10 @@ class TargetManifestTests(unittest.TestCase):
             entry = json.loads(module.read_text())["modules"][0]
             self.assertEqual(entry["sha256"], hashlib.sha256(source.read_bytes()).hexdigest())
             self.assertEqual(entry, json.loads(library.read_text())["modules"][0])
-            self.assertEqual(json.loads((root / "info/Project.json").read_text())["records"], [])
+            self.assertEqual(json.loads((root / "Project-info.json").read_text())["records"], [])
             self.assertEqual(json.loads(library.read_text())["info"], {
-                "path": "info/Project.json",
-                "sha256": hashlib.sha256((root / "info/Project.json").read_bytes()).hexdigest(),
+                "path": "Project-info.json",
+                "sha256": hashlib.sha256((root / "Project-info.json").read_bytes()).hexdigest(),
             })
 
     def test_failed_module_preserves_previous_target(self):
@@ -72,13 +72,13 @@ class TargetManifestTests(unittest.TestCase):
             published = target.publish(root, "Demo", "Project", "library", "Project",
                                        ["Project.A=Project/A"], info)
             before = published.read_bytes()
-            snapshot = (root / "info/Project.json").read_bytes()
+            snapshot = (root / "Project-info.json").read_bytes()
             info.write_text('{"records": "invalid"}')
             with self.assertRaises(ValueError):
                 target.publish(root, "Demo", "Project", "library", "Project",
                                ["Project.A=Project/A"], info)
             self.assertEqual(published.read_bytes(), before)
-            self.assertEqual((root / "info/Project.json").read_bytes(), snapshot)
+            self.assertEqual((root / "Project-info.json").read_bytes(), snapshot)
 
     def test_declaration_facts_are_validated_and_preserved(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -95,7 +95,7 @@ class TargetManifestTests(unittest.TestCase):
             ]}))
             target.publish(root, "Demo", "Project", "library", "Project",
                            ["Project.A=Project/A"], info)
-            published = json.loads((root / "info/Project.json").read_text())
+            published = json.loads((root / "Project-info.json").read_text())
             self.assertEqual(published["records"][0]["facts"], facts)
 
     def test_invalid_declaration_facts_are_rejected(self):
@@ -133,8 +133,7 @@ class TargetManifestTests(unittest.TestCase):
                                           "module": ["Project", "A"], "files": []}))
             info = root / "snapshot.json"
             info.write_text('{"records": []}')
-            destination = root / "info/Project.json"
-            destination.parent.mkdir()
+            destination = root / "Project-info.json"
             destination.write_text('{"library": {"package": "Other", "library": "Project"}}')
             with self.assertRaisesRegex(ValueError, "owned by another project"):
                 target.publish(root, "Demo", "Project", "library", "Project",

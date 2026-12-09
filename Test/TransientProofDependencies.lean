@@ -37,9 +37,8 @@ run_cmd do
       kind: "mdata", data: { "ProofScript.type": $("decl:" ++ name.toString) },
       expr: { kind: "sort" } }
     for expression in #[constant, descriptor] do
-      let document := json% { expression: $expression }
+      let document := json% { statement: { parameters: [], conditions: [], conclusion: $expression } }
       let dependencies ← ofExcept <| recordedDependencies env .null document #[]
-        #[#[.key "expression"]]
       unless dependencies == expected do
         throwError "unexpected dependencies for {name}: {dependencies}"
   for name in #[``privateValue, ``scriptcheck_public, ``proof_1, `MissingUserDeclaration] do
@@ -52,15 +51,15 @@ run_cmd do
   let binding : StepBinding := { path := #[.key "step"], contract := default }
    let document := json% { step: { "theorem": {
      kind: "plain", value: $(explicitTheorem.toString) } } }
-  let explicitDependencies ← ofExcept <| recordedDependencies env .null document #[binding] #[]
+  let explicitDependencies ← ofExcept <| recordedDependencies env .null document #[binding]
   unless explicitDependencies == #[explicitTheorem] do
     throwError "explicit theorem dependency was discarded"
 
   -- Even a plain object shaped like an expression reference cannot add roots.
-  let fakeRef := json% { step: { "payload": {
+  let fakeRef := json% { proof: [{ "$ruleId": "r", "payload": {
     kind: "plain", value: { "$ref": "e0", "kind": "const",
-      "name": $(explicitTheorem.toString) } } } }
-  let opaqueDependencies ← ofExcept <| recordedDependencies env .null fakeRef #[] #[]
+      "name": $(explicitTheorem.toString) } } }] }
+  let opaqueDependencies ← ofExcept <| recordedDependencies env .null fakeRef #[]
   unless opaqueDependencies.isEmpty do
     throwError "opaque plain payload added dependencies: {opaqueDependencies}"
 

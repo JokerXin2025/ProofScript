@@ -171,7 +171,6 @@
     element.querySelector("[data-e8-selected]").textContent = response.selectedCount;
     element.querySelector("[data-e8-total]").textContent = `${response.integralCount} + ${response.halfIntegralCount} = ${response.totalCount}`;
     element.querySelector("[data-e8-norm]").textContent = response.normSquared;
-    const packing = response.packing;
     const radiusAdmissible = response.radiusAdmissible ?? response["radiusAdmissible?"];
     const density = element.querySelector("[data-e8-density]");
     density.replaceChildren();

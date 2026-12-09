@@ -11,7 +11,15 @@ script_macro «exists»
   try trivial
 )
 
-script_recorder «exists» auto (clear := [data])
+script_recorder «exists» => do
+  with_rollback do
+    record_target "$target_before"
+    record_context_before
+    record_param "data_before" data
+  execute
+  with_rollback do
+    record_target "$target_after"
+    record_context_after
 
 script_info «exists» {
   templates := [{
@@ -32,7 +40,16 @@ script_macro «existsWith»
   try trivial
 )
 
-script_recorder «existsWith» auto (clear := [data, cond])
+script_recorder «existsWith» => do
+  with_rollback do
+    record_target "$target_before"
+    record_context_before
+    record_param "data_before" data
+    record_param "cond_before" cond
+  execute
+  with_rollback do
+    record_target "$target_after"
+    record_context_after
 
 script_info «existsWith» {
   templates := [{

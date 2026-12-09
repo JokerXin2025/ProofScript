@@ -9,7 +9,7 @@ ProofScript 导出与 HTML 渲染是两个独立阶段。`lake build <库>:proof
 ```text
 .ProofScript/
 ├── info/Project/A/A1.json
-├── info/<库名>.json                 # 库目标成功时的全量已配置 Info
+├── <库名>-info.json                 # 库目标成功时的全量已配置 Info
 ├── pages/Project/A/A1.json
 ├── proofs/Project/A/A1/<声明路径>.json
 ├── resources/Project/A/A1/<类型>/<文件>
@@ -37,7 +37,7 @@ ProofScript 导出与 HTML 渲染是两个独立阶段。`lake build <库>:proof
 
 每份 `manifests/modules/<模块路径>.json` 标明 package、library、模块身份、是否有组件、文件清单和 SHA-256 摘要。`manifests/targets/` 指定本次目标包含的模块及其完成清单摘要；库目标清单还记录库级 Info 的路径与 SHA-256。渲染器只读取目标内的模块与库级 Info，拒绝缺失或摘要不匹配的文件。站点级 Verso 前端资源是渲染产物，记录在库内的 `verso/manifest.json`（文件路径、SHA-256 和含渲染器可执行程序摘要的缓存键），不重复写进 Lean 模块导出清单。旧 `info/index.json`、散列 snapshots、按库重组的 bundle 均不是当前输入格式，格式变化后须重新运行 Lake 导出目标；发布器和渲染器不迁移旧数据。
 
-库目标在所有模块导出成功后，将本库所有显式写入或重置过的声明与脚本配置（以及别名依赖）置于共同导入视图中固化，生成 `info/<库名>.json`，包含 `library` 和 `records`；未被页面请求的配置也会校验，冲突或无效配置使库目标失败且不发布新快照。单模块目标不更新库级快照。
+库目标在所有模块导出成功后，将本库所有显式写入或重置过的声明与脚本配置（以及别名依赖）置于共同导入视图中固化，生成 `<库名>-info.json`，包含 `library` 和 `records`；未被页面请求的配置也会校验，冲突或无效配置使库目标失败且不发布新快照。单模块目标不更新库级快照。
 
 ## 定义组件
 

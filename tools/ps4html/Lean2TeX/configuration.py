@@ -4,7 +4,14 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-from .macros import DISPLAY_KINDS, OBSOLETE_FIELDS, MacroRegistry, macro_from_data, native_binders
+from .macros import (
+    DISPLAY_KINDS,
+    OBSOLETE_FIELDS,
+    MacroRegistry,
+    macro_from_data,
+    native_binders,
+    parse_parameter_templates,
+)
 from .model import Unwrap
 from .names import validate_names
 
@@ -44,8 +51,9 @@ def interpret(values: dict) -> EffectiveConfiguration:
             variable_prefixes[target] = fields["var_name"]
             if fields["kind"] == "theorem":
                 continue
-            if fields.get("parameter_template") is not None:
-                parameter_templates[target] = (fields["parameter_template"], fields["parameter_argument_indices"])
+            parsed_parameters = parse_parameter_templates(target, fields.get("parameter_template"), infos)
+            if parsed_parameters:
+                parameter_templates[target] = parsed_parameters
             kind = fields["kind"]
             if kind == "alias":
                 if not isinstance(fields["alias_target"], str) or not fields["alias_target"]:

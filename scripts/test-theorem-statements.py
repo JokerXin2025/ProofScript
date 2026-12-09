@@ -58,7 +58,7 @@ def main():
                              lean2tex_config=configuration)
         rendered = render_statement(document["statement"], engine)
         assert "statement-conclusion" in rendered, proof
-        assert document["expressionRoots"] and document["expressions"], proof
+        assert "expressionRoots" not in document and document["expressions"], proof
         if "proof" in document:
             recorded += 1
         else:
@@ -66,7 +66,7 @@ def main():
     assert native, (recorded, native)
     site = ROOT / f".PS4HTML/build/Test/{module_path}.html"
     html = site.read_text()
-    assert html.count("theorem-statement") >= recorded + native
+    assert html.count('class="theorem-head"') >= recorded + native
     print(f"PASS {recorded} recorded and {native} native theorem statements from module export")
 
 

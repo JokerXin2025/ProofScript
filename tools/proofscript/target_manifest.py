@@ -81,7 +81,7 @@ def publish(root: Path, package: str, library: str, kind: str, target: str,
             if kind == "library":
                 if info is None:
                     raise ValueError("library target requires frozen Info snapshot")
-                snapshot = {"path": f"info/{library}.json"}
+                snapshot = {"path": f"{library}-info.json"}
                 if (not library or library in (".", "..") or "/" in library or "\\" in library
                         or "\0" in library):
                     raise ValueError("unsafe library Info path")

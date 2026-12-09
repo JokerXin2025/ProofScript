@@ -1,15 +1,30 @@
 /-
-    ProofScript.Script.Model
+    ProofScript.Script.Recorder.Value
     Released under Apache 2.0 license as described in the file LICENSE.
     Authors: JokerXin
 -/
 
-import Lean
-import ProofScript.Core.RecordedValue
+import ProofScript.Core.EncodingM
+import ProofScript.Script.Expression
+
+open Lean Elab Tactic
 
 namespace ProofScript
 
-open Lean
+/-- A plain JSON value, a Lean expression, or an array of them. -/
+inductive RecordedValue where
+| plain : Json → RecordedValue
+| expr : Expr → RecordedValue
+| array : Array RecordedValue → RecordedValue
+deriving Inhabited
+
+partial def RecordedValue.toJson : RecordedValue → EncodingM Json
+| .plain val =>
+    return json% { kind: "plain", value: $val }
+| .expr val =>
+    return json% { kind: "expr", value: $(← encodeExpr val) }
+| .array vals =>
+    return json% { kind: "array", value: $(← vals.mapM RecordedValue.toJson) }
 
 /-- A theorem parameter is not a recorder field: its expressions are encoded
     directly into the proof owner's expression graph. -/
@@ -46,5 +61,8 @@ structure RecordedProofBranch where
 deriving Inhabited
 
 end
+
+/-- An explicitly selected goal, or no goal selected by the caller. -/
+abbrev RecordContext := Option MVarId
 
 end ProofScript

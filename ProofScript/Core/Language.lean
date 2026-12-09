@@ -23,7 +23,9 @@ inductive Language where
 | is | ban | cy | mn | gan | kn | be_tarask | br | crh | an | sw | gu | bar | si
 | ne | ckb | ga | zh_min_nan | jv | lb | war | oc | azb | nds | tly
 | custom (code : String)
-deriving Inhabited, BEq
+deriving Inhabited
+
+abbrev I18n (α : Type) : Type := Language → α
 
 namespace Language
 
@@ -140,13 +142,125 @@ def localName (lang : Language) : String := lang.info.2.1
 /-- The language's code in Wikipedia. -/
 def code (lang : Language) : String := lang.info.2.2
 
+/-- Construct a `Language` from its language code, using a built-in constructor when available. -/
+def ofCode : String → Language
+| "en"           => .en
+| "es"           => .es
+| "fr"           => .fr
+| "de"           => .de
+| "zh"           => .zh
+| "ru"           => .ru
+| "pt"           => .pt
+| "it"           => .it
+| "ar"           => .ar
+| "ja"           => .ja
+| "tr"           => .tr
+| "simple"       => .simple
+| "id"           => .id
+| "pl"           => .pl
+| "nl"           => .nl
+| "fa"           => .fa
+| "he"           => .he
+| "vi"           => .vi
+| "sv"           => .sv
+| "ko"           => .ko
+| "uk"           => .uk
+| "hi"           => .hi
+| "cs"           => .cs
+| "ro"           => .ro
+| "no"           => .no
+| "fi"           => .fi
+| "hu"           => .hu
+| "sr"           => .sr
+| "ca"           => .ca
+| "da"           => .da
+| "th"           => .th
+| "bn"           => .bn
+| "el"           => .el
+| "ms"           => .ms
+| "bg"           => .bg
+| "sh"           => .sh
+| "hr"           => .hr
+| "az"           => .az
+| "zh-yue"       => .zh_yue
+| "uz"           => .uz
+| "sk"           => .sk
+| "arz"          => .arz
+| "ta"           => .ta
+| "wuu"          => .wuu
+| "sl"           => .sl
+| "eo"           => .eo
+| "et"           => .et
+| "lt"           => .lt
+| "ur"           => .ur
+| "af"           => .af
+| "la"           => .la
+| "ml"           => .ml
+| "eu"           => .eu
+| "sq"           => .sq
+| "ku"           => .ku
+| "ka"           => .ka
+| "mr"           => .mr
+| "bs"           => .bs
+| "kk"           => .kk
+| "gl"           => .gl
+| "hy"           => .hy
+| "be"           => .be
+| "tl"           => .tl
+| "tg"           => .tg
+| "nn"           => .nn
+| "ast"          => .ast
+| "te"           => .te
+| "lv"           => .lv
+| "ceb"          => .ceb
+| "my"           => .my
+| "ang"          => .ang
+| "sco"          => .sco
+| "mk"           => .mk
+| "als"          => .als
+| "zh-classical" => .zh_classical
+| "is"           => .is
+| "ban"          => .ban
+| "cy"           => .cy
+| "mn"           => .mn
+| "gan"          => .gan
+| "kn"           => .kn
+| "be-tarask"    => .be_tarask
+| "br"           => .br
+| "crh"          => .crh
+| "an"           => .an
+| "sw"           => .sw
+| "gu"           => .gu
+| "bar"          => .bar
+| "si"           => .si
+| "ne"           => .ne
+| "ckb"          => .ckb
+| "ga"           => .ga
+| "zh-min-nan"   => .zh_min_nan
+| "jv"           => .jv
+| "lb"           => .lb
+| "war"          => .war
+| "oc"           => .oc
+| "azb"          => .azb
+| "nds"          => .nds
+| "tly"          => .tly
+| other          => .custom other
+
 end Language
+
+instance : BEq Language where
+  beq a b := a.code == b.code
+
+instance : Hashable Language where
+  hash a := hash a.code
 
 instance : ToJson Language where
   toJson lang := toJson lang.code
 
-/-- Parse a built-in language constructor or `Language.custom` with one code string.
-Built-in names are stored as language codes in configuration input. -/
+instance : FromJson Language where
+  fromJson? json := Language.ofCode <$> fromJson? json
+
+/-- Parse a built-in language constructor or `Language.custom` with one code string. -/
 instance : InfoCodec Language where
   decode stx := do
     if stx.raw.isOfKind ``Lean.Parser.Term.app then
@@ -154,7 +268,7 @@ instance : InfoCodec Language where
       if stx.raw[0].isIdent
           && stx.raw[0].getId.eraseMacroScopes.toString == "Language.custom"
           && args.size == 1 then
-        return .custom (← InfoCodec.decode (⟨args[0]!⟩ : TSyntax `term))
+        return Language.ofCode (← InfoCodec.decode (⟨args[0]!⟩ : TSyntax `term))
       throwErrorAt stx "expected Language.custom with one string literal"
     match stx with
     | `(term| $name:ident) =>
@@ -163,9 +277,8 @@ instance : InfoCodec Language where
       unless identifier == .str .anonymous identifier.getString! &&
           (← getEnv).contains constructor do
         throwErrorAt stx m!"unknown language constructor `{identifier}`"
-      -- configuration persists only the language code, not the constructor's names
       let code := identifier.getString!.replace "_" "-"
-      return .custom code
+      return Language.ofCode code
     | _ => throwErrorAt stx "expected a Language constructor"
 
 end ProofScript

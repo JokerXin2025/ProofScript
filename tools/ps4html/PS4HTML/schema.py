@@ -11,8 +11,8 @@ from PS4HTML.recording import BRANCHES_FIELD, RULE_ID_FIELD
 
 EXPRESSION_ID = re.compile(r"^e(0|[1-9][0-9]*)$")
 BINDER_INFOS = {"default", "implicit", "strictImplicit", "instImplicit"}
-CHILDREN = {"app": ("fn", "arg"), "lam": ("type", "body"),
-            "forall": ("type", "body"), "let": ("type", "value", "body"),
+CHILDREN = {"app": ("fn", "arg"), "lam": ("binderType", "body"),
+            "forallE": ("binderType", "body"), "letE": ("type", "value", "body"),
             "proj": ("expr",), "mdata": ("expr",)}
 REBUILD_HINT = "Rebuild with lake build <Library>:ps4html to regenerate recording data."
 # Only these framework-owned rules give their ordinary field names schema meaning.
@@ -49,7 +49,7 @@ def validate_recorded_value(value, resolver, path, admitted=None):
     """Only tagged expression leaves can own a graph root; plain JSON is opaque."""
     _keys(value, {"kind", "value"}, "recorded value")
     kind, data = value["kind"], value["value"]
-    if kind == "expression":
+    if kind == "expr":
         resolver.require_root(path + ("value",), data)
         if admitted is not None:
             admitted.add(path + ("value",))
@@ -87,7 +87,7 @@ def validate_recorded_columns(step, *, rule_id=None):
         goal_key = f"$goal_{stage}"
         if goal_key in step:
             goal = step[goal_key]
-            if goal["kind"] != "expression" and goal != {"kind": "plain", "value": "completed"}:
+            if goal["kind"] != "expr" and goal != {"kind": "plain", "value": "completed"}:
                 _fail("Invalid recorded goal state")
     columns_for_rule = BUILTIN_RECORDING_COLUMNS.get(rule_id, set())
     if not columns_for_rule:
@@ -97,7 +97,7 @@ def validate_recorded_columns(step, *, rule_id=None):
             ("args", {"kind": {"plain": {"star", "erase", "lemma"}},
                       "name": {"plain": None}, "phase": {"plain": {"pre", "post", "not applicable"}},
                       "direction": {"plain": {"forward", "backward", "not applicable"}},
-                      "expression": {"plain": {"not applicable"}, "expression": None}}),
+                      "expression": {"plain": {"not applicable"}, "expr": None}}),
         )
         for prefix, columns in groups:
             if prefix not in columns_for_rule:
@@ -121,7 +121,7 @@ def validate_recorded_columns(step, *, rule_id=None):
                         else:  # lemma
                             valid = (name == absent and phase in {"pre", "post"} and
                                      direction in {"forward", "backward"} and
-                                     expression["kind"] == "expression")
+                                      expression["kind"] == "expr")
                         if not valid:
                             _fail("Invalid recorded simp argument row")
     if "config" in columns_for_rule:
@@ -130,11 +130,11 @@ def validate_recorded_columns(step, *, rule_id=None):
     if "rules" in columns_for_rule:
         if "rules" not in step:
             _fail("Incomplete recorded rules")
-        _column(step, "rules", {"expression": None})
+        _column(step, "rules", {"expr": None})
     if "locations" in columns_for_rule:
         if "locations" not in step:
             _fail("Incomplete recorded location")
-        _column(step, "locations", {"expression": None, "plain": {"all", "target"}})
+        _column(step, "locations", {"expr": None, "plain": {"all", "target"}})
         locations = step["locations"]["value"]
         markers = [item["value"] for item in locations if item["kind"] == "plain"]
         if markers.count("all") > 1 or markers.count("target") > 1 or (
@@ -148,17 +148,17 @@ def validate_recorded_columns(step, *, rule_id=None):
         if any(key not in step for key in keys):
             _fail(f"Incomplete recorded {prefix} columns")
         allowed = (({"plain": None}, {"plain": None}) if prefix == "metadata_extra" else
-                   ({"expression": None}, {"expression": None, "plain": {"hole"}}))
+                   ({"expr": None}, {"expr": None, "plain": {"hole"}}))
         if _column(step, keys[0], allowed[0]) != _column(step, keys[1], allowed[1]):
             _fail(f"Misaligned recorded {prefix} columns")
     if rule_id == "renderCalc":
         if "chain_relation" not in step:
             _fail("Incomplete recorded calc relation column")
-        if _column(step, "chain_relation", {"expression": None}) != _column(
-                step, "chain_rhs", {"expression": None}):
+        if _column(step, "chain_relation", {"expr": None}) != _column(
+                step, "chain_rhs", {"expr": None}):
             _fail("Misaligned recorded calc relation column")
     if "chain" in columns_for_rule:
-        if "init" not in step or step["init"]["kind"] != "expression":
+        if "init" not in step or step["init"]["kind"] != "expr":
             _fail("Invalid recorded chain init")
         if not step["chain_rhs"]["value"]:
             _fail("Empty recorded chain")
@@ -249,34 +249,15 @@ class Expression(dict):
 class ExpressionResolver:
     """Validate native expression graphs and resolve only registered roots."""
 
-    def __init__(self, expressions, expression_roots=None, owner=None):
+    def __init__(self, expressions, owner=None):
         if not isinstance(expressions, dict):
             _fail("Proof expressions must be an object")
         self.expressions = expressions
         self.owner = owner
         self.roots = set()
+        self._sealed = False
         self._paths = {}
         self._validate()
-        if expression_roots is not None:
-            if not isinstance(expression_roots, list) or owner is None:
-                _fail("Expression roots require an owner and an array manifest")
-            previous = None
-            root_references = []
-            for raw_path in expression_roots:
-                if not isinstance(raw_path, list):
-                    _fail("Expression root paths must be arrays")
-                path = _path(raw_path)
-                if not path or path in self.roots:
-                    _fail("Expression root paths must be nonempty and unique")
-                if path[0] in {"expressions", "expressionRoots", "recordingProtocol"}:
-                    _fail("Expression roots cannot enter the owner expression table or manifest")
-                order = tuple((0, part) if isinstance(part, str) else (1, part) for part in path)
-                if previous is not None and order <= previous:
-                    _fail("Expression root paths must follow object key and array index order")
-                previous = order
-                root_references.append(self.reference(json_path(owner, path)))
-                self.roots.add(path)
-            self._validate_postorder(root_references)
         if owner is not None:
             self._index(owner, ())
 
@@ -300,9 +281,9 @@ class ExpressionResolver:
             fields = {"bvar": {"index"}, "fvar": {"id"}, "mvar": {"id"},
                       "sort": {"level"}, "const": {"name", "levels"},
                       "app": {"fn", "arg"},
-                      "lam": {"name", "type", "body", "binderInfo"},
-                      "forall": {"name", "type", "body", "binderInfo"},
-                      "let": {"name", "type", "value", "body", "nondep"},
+                      "lam": {"binderName", "binderType", "body", "binderInfo"},
+                      "forallE": {"binderName", "binderType", "body", "binderInfo"},
+                      "letE": {"declName", "type", "value", "body", "nondep"},
                       "lit": {"lit"}, "proj": {"typeName", "index", "expr"},
                       "mdata": {"data", "expr"}}
             if not isinstance(kind, str) or kind not in fields:
@@ -310,22 +291,22 @@ class ExpressionResolver:
             _keys(node, fields[kind] | {"kind"}, f"{kind} expression")
             if kind == "mdata":
                 data = node["data"]
-                if not isinstance(data, dict) or not data or any(
+                if not isinstance(data, dict) or any(
                         not isinstance(key, str) or type(value) not in {str, bool, int}
                         for key, value in data.items()):
-                    _fail(f"Expression {reference}.data must be a nonempty object of native metadata scalars")
+                    _fail(f"Expression {reference}.data must be an object of native metadata scalars")
             for edge, value in self._edges(node):
                 child = self.reference(value)
                 if int(child[1:]) >= index:
                     _fail(f"Expression {reference}.{edge} must refer to an earlier node")
-            for key in ("id", "name", "typeName"):
+            for key in ("id", "name", "typeName", "binderName", "declName"):
                 if key in node and not isinstance(node[key], str):
                     _fail(f"Expression {reference}.{key} must be a string")
             if "index" in node and not _nat(node["index"]):
                 _fail(f"Expression {reference}.index must be a natural number")
             if "binderInfo" in node and (not isinstance(node["binderInfo"], str) or node["binderInfo"] not in BINDER_INFOS):
                 _fail(f"Invalid expression binder information: {node['binderInfo']!r}")
-            if kind == "let" and type(node["nondep"]) is not bool:
+            if kind == "letE" and type(node["nondep"]) is not bool:
                 _fail("Expression let.nondep must be a boolean")
             if kind == "sort":
                 _level(node["level"])
@@ -366,7 +347,7 @@ class ExpressionResolver:
                 edges = list(self._edges(self.expressions[reference]))
                 pending.extend((value["$ref"], False) for _, value in reversed(edges))
         if len(visited) != len(self.expressions):
-            _fail("Expression table contains nodes unreachable from expressionRoots")
+            _fail("Expression table contains nodes unreachable from owner roots")
 
     def reference(self, value):
         if isinstance(value, Expression):
@@ -392,12 +373,25 @@ class ExpressionResolver:
             return self._paths[id(value)]
         return None
 
+    def validate_postorder(self):
+        if self.owner is None:
+            _fail("Expression roots require an owner")
+        ordered = sorted(
+            self.roots,
+            key=lambda path: tuple((0, part) if isinstance(part, str) else (1, part) for part in path),
+        )
+        self._validate_postorder([self.reference(json_path(self.owner, path)) for path in ordered])
+        self._sealed = True
+
     def require_root(self, path, value=None):
         path = _path(path)
-        if path not in self.roots:
-            _fail(f"Declared expression is missing from expressionRoots: {list(path)!r}")
         if value is not None:
             self.reference(value)
+        if self._sealed:
+            if path not in self.roots:
+                _fail(f"Declared expression is missing from registered roots: {list(path)!r}")
+        else:
+            self.roots.add(path)
 
     def resolve_at(self, path):
         path = _path(path)
@@ -410,7 +404,7 @@ class ExpressionResolver:
             self.reference(value)
             return value
         path = self.path_of(value, path)
-        if path in self.roots:
+        if path in self.roots or (not self._sealed and isinstance(value, dict) and set(value) == {"$ref"}):
             return self.node(value)
         if path is not None and len(path) >= 2 and path[0] == "proof" and self.owner is not None:
             # A plain tagged payload is opaque even when it resembles a reference.
@@ -431,9 +425,7 @@ def validate_document(document, *, module_protocol=False):
     """Validate the recording envelope and expression root ownership."""
     if not isinstance(document, dict):
         _fail("Proof document must be an object")
-    if document.get("recordingProtocol") != 2 or type(document.get("recordingProtocol")) is not int:
-        _fail(f"Unsupported recording protocol; {REBUILD_HINT}")
-    base = {"recordingProtocol", "module", "code", "statement", "expressions", "expressionRoots"}
+    base = {"module", "code", "statement", "expressions"}
     extras = {"proof", "bindings"} if module_protocol else {"proof"}
     if not base <= set(document) or set(document) - (base | extras | {"semanticCode"}):
         _fail(f"Proof document requires the reserved statement and expression graph fields. {REBUILD_HINT}")
@@ -459,7 +451,7 @@ def validate_document(document, *, module_protocol=False):
             proof_steps(document["proof"])
     except ValueError as error:
         _fail(str(error))
-    resolver = ExpressionResolver(document["expressions"], document["expressionRoots"], document)
+    resolver = ExpressionResolver(document["expressions"], document)
     statement_roots = set()
     context_roots = set()
     if "statement" in document:
@@ -539,62 +531,33 @@ def validate_document(document, *, module_protocol=False):
                     validate_step_values(branch["proof"], step_path + (BRANCHES_FIELD, branch_index, "proof"))
     if "proof" in document:
         validate_step_values(document["proof"], ("proof",))
-    if resolver.roots != statement_roots | admitted_roots | context_roots:
-        _fail("Expression roots must match the theorem statement and tagged recorder expressions")
-    for path in resolver.roots:
-        if path in statement_roots:
-            continue
-        if len(path) < 3 or path[0] != "proof" or not _nat(path[1]):
-            _fail("Proof expression root paths must belong to proof record data")
-        # Structural branch metadata and rule IDs are not expression data.
-        remaining = path[2:]
-        record = document["proof"][path[1]]
-        while remaining:
-            key = remaining[0]
-            if key == RULE_ID_FIELD:
-                _fail("Expression roots cannot target proof protocol fields")
-            if key == BRANCHES_FIELD:
-                if len(remaining) < 5 or not _nat(remaining[1]) or remaining[2] != "proof" or not _nat(remaining[3]):
-                    _fail("Expression roots cannot target branch metadata")
-                record = record[BRANCHES_FIELD][remaining[1]]["proof"][remaining[3]]
-                remaining = remaining[4:]
-            else:
-                break
-        # Every root was admitted by validate_step_values; reject stray roots.
-        if path not in admitted_roots and path not in context_roots:
-            _fail("Proof expression root is not a recorded expression leaf")
+    resolver.validate_postorder()
     return resolver
 
 
 def validate_computation_function(function):
     """Validate one computation's independent expression owner."""
-    if not isinstance(function, dict) or type(function.get("recordingProtocol")) is not int or function["recordingProtocol"] != 2:
-        _fail(f"Unsupported recording protocol; {REBUILD_HINT}")
-    required = {"recordingProtocol", "declaration", "type", "expression", "implementation", "expressions", "expressionRoots"}
+    required = {"declaration", "type", "expression", "implementation", "expressions"}
     _keys(function, required, "computation function")
     if not isinstance(function["declaration"], str) or not isinstance(function["type"], str):
         _fail("Computation function is missing expression provenance")
-    resolver = ExpressionResolver(function["expressions"], function["expressionRoots"], function)
+    resolver = ExpressionResolver(function["expressions"], function)
     # Computation has its own fixed format, independent of script recordings.
     for field in ("expression", "implementation"):
         resolver.require_root((field,), function[field])
-    for path in resolver.roots:
-        if path[0] in {"expressions", "expressionRoots", "declaration", "type"}:
-            _fail("Computation expression roots cannot target protocol metadata")
+    resolver.validate_postorder()
     return resolver
 
 
 def validate_definition(value):
     """Validate one exported definition component and return its graph resolver."""
     required = {
-        "definitionProtocol", "recordingProtocol", "projectId", "declaration", "form",
-        "code", "semanticCode", "body", "head", "type", "expressions", "expressionRoots",
+        "definitionProtocol", "projectId", "declaration", "form",
+        "code", "semanticCode", "body", "head", "type", "expressions",
     }
     _keys(value, required, "definition component")
     if type(value["definitionProtocol"]) is not int or value["definitionProtocol"] != 1:
         _fail(f"Unsupported definition protocol; {REBUILD_HINT}")
-    if type(value["recordingProtocol"]) is not int or value["recordingProtocol"] != 2:
-        _fail(f"Unsupported recording protocol; {REBUILD_HINT}")
     if not isinstance(value["projectId"], str) or not value["projectId"]:
         _fail("Definition component requires a project identity")
     if not isinstance(value["declaration"], str) or not value["declaration"]:
@@ -615,13 +578,10 @@ def validate_definition(value):
             resource["mediaType"] != "application/vnd.proofscript.verso-highlighted+json" or
             resource["encoding"] != "utf-8"):
         _fail("Invalid definition semantic resource reference")
-    roots = value["expressionRoots"]
-    expected_roots = [["body"], ["head"], ["type"]]
-    if roots != expected_roots:
-        _fail("Definition expression roots must be body, head, type in that order")
-    resolver = ExpressionResolver(value["expressions"], roots, value)
+    resolver = ExpressionResolver(value["expressions"], value)
     for path in (("body",), ("head",), ("type",)):
         resolver.require_root(path, json_path(value, path))
+    resolver.validate_postorder()
     return resolver
 
 

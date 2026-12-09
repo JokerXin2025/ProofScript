@@ -20,6 +20,12 @@ TEMPLATE_DIR = Path(__file__).absolute().parent.parent / "Templates"
 TEMPLATE_MEDIA = Template((TEMPLATE_DIR / "media.html").read_text())
 TEMPLATE_LATEX = Template((TEMPLATE_DIR / "latex.html").read_text())
 TEMPLATE_MEDIA_ERROR = Template((TEMPLATE_DIR / "media_error.html").read_text())
+FIGURE_ZOOM_CONTROLS = """  <div class="page-media-controls">
+    <label class="page-media-zoom-control" title="调整图像缩放">
+      <span class="page-media-zoom-value">100%</span>
+      <input class="page-media-zoom-slider" type="range" min="50" max="200" value="100" step="5" aria-label="调整图像缩放">
+    </label>
+  </div>"""
 
 
 def render_svg(value, proof, *, language):
@@ -53,7 +59,7 @@ def render_svg(value, proof, *, language):
         alt=html.escape(_title(metadata, "SVG"), quote=True),
     )
     if source is None:
-        return TEMPLATE_MEDIA.substitute(**parameters, kind="svg", source_block="")
+        return TEMPLATE_MEDIA.substitute(**parameters, kind="svg", controls="", source_block="")
     highlighted = highlight_code(source["code"], source["lang"], theme="light")[0]
     return TEMPLATE_LATEX.substitute(**parameters, source=highlighted,
                                      source_language=html.escape(source["lang"]),
@@ -132,6 +138,7 @@ def _render(kind, metadata, uri, alt, source):
     anchor = f"figure-{label}" if isinstance(label, str) else ""
     return TEMPLATE_MEDIA.substitute(
         kind = kind,
+        controls = FIGURE_ZOOM_CONTROLS,
         anchor = html.escape(anchor, quote = True),
         title = html.escape(_title(metadata, kind.title())),
         uri = html.escape(uri, quote = True),

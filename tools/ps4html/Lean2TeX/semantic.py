@@ -145,9 +145,9 @@ class SemanticConverter:
                                              "variableValue": binding.variable_value})
             self._diagnose("L2T003", f"unbound bvar index {index}", path)
             return DisplayNode(f"bvar {index}", "unknown", metadata={"originalExprKind": kind})
-        if kind in ("forall", "lam"):
+        if kind in ("forallE", "lam"):
             return self._convert_binder(expr, path, bindings, occurrence)
-        if kind == "let":
+        if kind == "letE":
             return self._convert_let(expr, path, bindings, occurrence)
         if kind == "proj":
             child = self._convert(expr.get("expr"), path + (0,), bindings)
@@ -252,7 +252,7 @@ class SemanticConverter:
         })
 
     def _new_binding(self, expr, occurrence) -> tuple[_Binding, DisplayNode]:
-        raw_name = expr.get("name", "")
+        raw_name = expr.get("declName" if expr.get("kind") == "letE" else "binderName", "")
         _, data = unwrap_mdata(occurrence)
         generated = is_anonymous_name(raw_name)
         name = self.allocator.allocate(data.get("ProofScript.type")) if generated else math_name(raw_name)
@@ -275,9 +275,9 @@ class SemanticConverter:
 
     def _convert_binder(self, expr, path, bindings, occurrence) -> DisplayNode:
         binding, binder = self._new_binding(expr, occurrence)
-        type_display = self._convert(expr.get("type"), path + (0,), bindings)
+        type_display = self._convert(expr.get("binderType"), path + (0,), bindings)
         body = self._convert(expr.get("body"), path + (1,), [binding] + bindings)
-        kind = "forall" if expr.get("kind") == "forall" else "lambda"
+        kind = "forall" if expr.get("kind") == "forallE" else "lambda"
         return DisplayNode(kind, kind, [binder, type_display, body], metadata={
             "isArrow": kind == "forall" and not _uses_outer_bvar(expr.get("body"), visit=self._visit),
             "binderInfo": expr.get("binderInfo"),
@@ -326,8 +326,8 @@ def _uses_outer_bvar(expr: object, depth: int = 0, *, visit=None) -> bool:
             if current.get("index") == depth:
                 return True
             continue
-        extra = 1 if kind in ("forall", "lam", "let") else 0
-        for key in ("expr", "value", "body", "type", "arg", "fn"):
+        extra = 1 if kind in ("forallE", "lam", "letE") else 0
+        for key in ("expr", "value", "body", "binderType", "type", "arg", "fn"):
             value = current.get(key)
             if isinstance(value, dict):
                 pending.append((value, depth + extra if key == "body" else depth))

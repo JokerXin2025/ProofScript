@@ -33,18 +33,18 @@ After configuring the Lean project's ProofScript dependency and running `lake up
 `.PS4HTML/build/index.html`, then `ps4html serve` to preview it.
 See [`examples/site/`](examples/site/) and the [PS4HTML guide](tools/ps4html/README.md).
 Computation pages additionally need Node, Emscripten, and a matching Lean/Wasm runtime.
-Each script step has framework-owned `$ruleId` and `$branches`; recorder-owned fields such as `$goal_before` and `$goal_after` use tagged values. Proof and computation exports require `"recordingProtocol": 2`. Rebuild old exports; see [Page Export](#page-export).
+Each script step has framework-owned `$ruleId` and `$branches`; recorder-owned fields such as `$target_before` and `$target_after` use tagged values. Rebuild old exports; see [Page Export](#page-export).
 
 Add ProofScript as a dependency in `lakefile.toml` and run `lake update`. You can then use it in a Lean project.
 
 ```lean
 import ProofScript
 
-#page text r#"
-= Introduction <introduction>
+#page title (label := introduction) { Introduction }
 
-This page contains a recorded theorem. See @thm:mainResult.
-"#
+#page text {
+This\ page\ contains\ a\ recorded\ theorem.\ See\ \thm{mainResult}.
+}
 
 #page theorem mainResult (P : Prop) (h : P) : P := script
   assumption
@@ -95,7 +95,7 @@ The resulting declaration is an ordinary Lean theorem/lemma and keeps its
 public name, type, universe levels, attributes, and visibility.
 
 Native `term` and `by` proofs export a **code-only** proof resource: the
-statement, source, semantic code, expression table, and expression roots are
+statement, source, semantic code, and expression table are
 available, but there is no recorded script-step array. To record ProofScript
 steps, use the explicit `:= script` form instead:
 
@@ -503,7 +503,7 @@ Use `script_macro <id>` / `script_elab <id>` to create a script tactic. The ID i
 script_macro finishRule
 "finish" proof:term => `(tactic| exact $proof:term)
 
-script_elab introNamedRule (intro := [h])
+script_elab introNamedRule
 "intro_named" h:ident => do
   Lean.Elab.Tactic.evalTactic (← `(tactic| intro $h:ident))
 
@@ -511,7 +511,7 @@ macro "finish" proof:term : term => `(script
   finish $proof:term)
 ```
 
-Parameters use `RecordValue α` instances, where `α` is the actual Lean type of the macro binding. Automatic recording supports scalar `TSyntax \`term`, `TSyntax \`ident`, `TSyntax \`str` and `TSyntax \`num` inputs; `Array`, `Option` and `Syntax.TSepArray` compose supported element instances. In recorder bodies, `with_rollback do` is shorthand for `Lean.Elab.Tactic.withRollback do`, restoring tactic state on failure. Structured `location`, `rwRuleSeq`, `simpArgs` and `optConfig` inputs use handwritten recorders: configuration source is saved as `config`, explicit locations as `locations` (`at *` becomes `"all"`, an explicit target becomes `"target"`), and rewrite rule expressions as `rules`; `simpArgs` still uses separate columns. A custom syntax category can define an instance for its own `TSyntax` type. Unsupported automatic inputs cause a declaration-time error rather than silently becoming text. `num` records a JSON number; a numeral parsed as `term` remains a Lean expression reference.
+Parameters use `RecordParameter α` instances, where `α` is the actual Lean type of the macro binding. `RecordParameterType α` provides the corresponding elaborated-type capture. Built-in instances support scalar `TSyntax \`term`, `TSyntax \`ident`, `TSyntax \`str` and `TSyntax \`num` inputs; `Array`, `List`, `Option` and `Syntax.TSepArray` compose supported element instances for both classes. In recorder bodies, `with_rollback do` is shorthand for `Lean.Elab.Tactic.withRollback do`, restoring tactic state on failure. Structured `location`, `rwRuleSeq`, `simpArgs` and `optConfig` inputs use dedicated helpers in handwritten recorders: configuration source is saved as `config`, explicit locations as `locations` (`at *` becomes `"all"`, an explicit target becomes `"target"`), and rewrite rule expressions as `rules`; `simpArgs` still uses separate columns. A custom syntax category can define corresponding instances for its own `TSyntax` type. `num` records a JSON number; a numeral parsed as `term` remains a Lean expression reference.
 
 Script declaration configuration supports:
 
@@ -520,9 +520,7 @@ Script declaration configuration supports:
 | `kind := strategy` | Mark a branching tactic; `kind := metadata` marks a metadata step. |
 | `continuation` | Name the goal that continues the parent recording, for example ``continuation := `rest``. |
 
-Use `intro` / `clear` only with `script_recorder <id> auto (...)`, to indicate parameters available after / before execution respectively.
-
-`params`, per-parameter timing, context selectors and field renaming are removed. Use a handwritten recorder when a declaration needs custom capture order or field names. Parameters are read through their actual `RecordValue α` instance.
+`params`, per-parameter timing, context selectors and field renaming are removed. Use a handwritten recorder to specify capture order and field names. Parameters are read through their actual `RecordParameter α` instance.
 
 ```lean
 script_macro finishRule
@@ -533,31 +531,31 @@ script_recorder finishRule => do
   execute
 ```
 
-Use `script_recorder <id> => ...` when output requires custom capture logic, such as elaborated calc steps or generated media. The recorder receives the bindings from the original `script_macro` or `script_elab` declaration:
+Use `script_recorder <id> => ...` to define parameter, goal, and context capture logic, including elaborated calc steps or generated media. The recorder receives the bindings from the original `script_macro` or `script_elab` declaration:
 
 ```lean
 open ProofScript
 
 script_recorder finishRule => do
   Lean.Elab.Tactic.withRollback do
-    record_goal "$goal_before"
+    record_target "$target_before"
     record_param "evidence" proof
   execute
-  record_goal "$goal_after"
+  record_target "$target_after"
 ```
 
-The recorder ID selects the registration; its parameter bindings and tactic keyword come from that registration. Declaring a script creates V0, which records `$time_before` and `$time_after` while executing the original tactic; the proof-step model owns `$ruleId` separately. Parameter recording requires an explicit `script_recorder <id> auto`, with optional `intro` / `clear` configuration after `auto`. Missing instances or unsupported parameter parsers cause an immediate command error and do not add a version. Structured parameters require a handwritten recorder rather than automatic object recording. Custom parameter readers and conversions of existing values implement `RecordValue.record`. Writes define the available output fields without a separate declaration or schema.
+The recorder ID selects the registration; its parameter bindings and tactic keyword come from that registration. Declaring a script creates V0, which records `$time_before` and `$time_after` while executing the original tactic; the proof-step model owns `$ruleId` separately. Parameter and goal recording requires an explicit `script_recorder <id> => do ...`. Structured parameters are captured and written field by field in the recorder rather than as nested objects. Custom parameter readers implement `RecordParameter.record` and conversions of existing values implement `RecordValue.record`. Writes define the available output fields without a separate declaration or schema.
 
 `script_info` uses the final configuration of the proof's module and all its transitive imports. Local updates after a proof also affect that module's proofs; downstream overrides affect downstream content. Templates use field objects, replace the entire `templates` field, and fall back to the first language. The `script_info templates <ID> +/- [...]` shorthands edit the currently visible list by language. Imported updates use the full ID, such as `script_info MyRules.finishRule`. The renderer reads exact recorded field names, for example `${rules}` or a literal field named `${foo.bar}`; it does not descend into a nested object. Lean preserves template strings verbatim, including unknown fields, `${}` and unclosed `${...`; it checks the surrounding template structure and its compatibility with ordinary or strategy registrations. Rendering determines how placeholders are interpreted and how errors are handled. PS4HTML rejects missing fields when consuming actual steps, including validation during module loading, and displays empty or unclosed placeholders as text. An absent optional parameter is exported as the string `"null"`; a capture error aborts the step. Structured values and text are HTML-escaped. A specialized `renderer` uses the resolved configuration. Overloads sharing a keyword require distinct IDs.
 
-The public DSL and runtime API are exported by `import ProofScript.Script.Recording`; `import ProofScript` also includes the script declaration commands. `script_recorder foo => do ...` opens one recording destination in the main goal's context. Its ordinary Lean `TacticM` body must contain exactly one direct top-level `execute` statement; returning before it reaches V0 raises a runtime error. Goal snapshots are added by explicit `auto` or handwritten recorders; V0 executes the original tactic.
+The public DSL and runtime API are exported by `import ProofScript.Script.Recorder`; `import ProofScript` also includes the script declaration commands. `script_recorder foo => do ...` opens one recording destination in the main goal's context. Its ordinary Lean `TacticM` body must contain exactly one direct top-level `execute` statement; returning before it reaches V0 raises a runtime error. Goal snapshots are added by explicit handwritten recorders; V0 executes the original tactic.
 
 | Statement | Meaning |
 | --- | --- |
-| `record_param "field" value` | Record a parsed parameter with the `ProofScript.ParamRecorder` instance scope. |
+| `record_param "field" value` | Record a parsed parameter with a `RecordParameter` instance. |
 | `record_param "field" value (goal := name)` | Resolve the `Name` value and record the parameter in that goal's context. |
-| `record_value key value` | Record an existing value with the `ProofScript.ValueRecorder` instance scope, without collecting references. |
-| `record_goal "field"` / `record_goal "field" (goal := name)` | Record the main goal or resolve the specified goal name. |
+| `record_value key value` | Record an existing value with a `RecordValue` instance, without collecting references. |
+| `record_target "field"` / `record_target "field" (goal := name)` | Record the main goal or resolve the specified goal name. |
 | `execute` / `execute init` / `execute (label := "...")` | Invoke the version preceding this declaration, V0, or an already labeled version, sharing the same recording step. |
 
 For example, capture a hypothesis before clearing it, write an existing metadata variable, then attempt another capture:
@@ -568,40 +566,31 @@ open Lean ProofScript
 script_macro snapshotThenClear "snapshot_then_clear" h:ident => `(tactic| clear $h:ident)
 script_recorder snapshotThenClear => do
   Lean.Elab.Tactic.withRollback do
-    record_goal "$goal_before"
+    record_target "$target_before"
     record_param "evidence_before" h
   let moduleName := toJson (← getEnv).mainModule
   record_value "module" moduleName
   execute
   Lean.Elab.Tactic.withRollback do
-    record_goal "$goal_after"
+    record_target "$target_after"
     record_param "evidence_after" h
 ```
 
-`record_param` and `record_value` use the same internal writer but open different instance scopes for their individual calls. `ProofScript.ParamRecorder` provides syntax-parameter readers; `ProofScript.ValueRecorder` provides existing-value conversions. Shared `Array`, `List` and `Option` instances follow their element's scope. This is a default instance-visibility distinction, not a strict type-level restriction: explicitly opening a scope or providing another instance can change which values are accepted. Statement order determines the Lean state observed. A genuine read or conversion failure is reported with the field name and propagated to the surrounding `TacticM`; an absent `Option` value is valid and is recorded as the string `"null"`. Each recording operation restores temporary elaboration state before committing its value. Wrap a sequence in `withRollback` when its fields must roll back together after a later failure. Recording saves values without collecting literature references, including expressions containing theorem constants and nested containers. `dependencyCollection` does not affect these operations. Pass distinct field names for manual before and after snapshots.
+`record_param` and `record_value` use the same internal writer but different classes: `RecordParameter` reads syntax-level parameters in a selected context, while `RecordValue` converts already elaborated values. Their built-in instances are available directly; the classes still keep the two APIs and their type signatures distinct. Shared `Array`, `List` and `Option` instances compose their element instances. Statement order determines the Lean state observed. A genuine read or conversion failure is reported with the field name and propagated to the surrounding `TacticM`; an absent `Option` value is valid and is recorded as the string `"null"`. Each recording operation restores temporary elaboration state before committing its value. Wrap a sequence in `withRollback` when its fields must roll back together after a later failure. Recording saves values without collecting literature references, including expressions containing theorem constants and nested containers. `dependencyCollection` does not affect these operations. Pass distinct field names for manual before and after snapshots.
 
-Recorders use `script_recorder foo (label := "...") => do ...` or `script_recorder foo (label := "...") auto (intro := [...], clear := [...])`; labels are optional. The generator uses the script registration's `kind` and `continuation`, manages the recording destination, and prepares strategy branches after the body succeeds. Labels are unique per script ID and can refer only to versions already declared, including imported versions.
+Recorders use `script_recorder foo (label := "...") => do ...`; labels are optional. The generator uses the script registration's `kind` and `continuation`, manages the recording destination, and prepares strategy branches after the body succeeds. Labels are unique per script ID and can refer only to versions already declared, including imported versions.
 
-`record_value` supports `RecordedValue`, `Json`, `String`, `Bool`, `Nat`, `Int` and `Expr`, with composing instances for arrays, lists and options. `RecordValue.record value` returns `TacticM RecordedValue`; the instance decides which facts to capture. Syntax-level `record_param` readers use `RecordParameter.record value context` when a selected goal context is needed. Handwritten `script_recorder` code chooses custom capture logic and timing. Conversion is isolated and required. Use `recordValueFrom` to save a complete value before execution and commit it afterward:
+`record_value` supports `RecordedValue`, `Json`, `String`, `Bool`, `Nat`, `Int` and `Expr`, with composing instances for arrays, lists and options. `RecordValue.record value` returns `TacticM RecordedValue`; the instance decides which facts to capture. Syntax-level `record_param` readers use `RecordParameter.record value context`, while `record_param_type` uses `RecordParameterType.record value context` for the corresponding elaborated type. Handwritten `script_recorder` code chooses custom capture logic and timing. Each recording doElem isolates conversion and restores temporary elaboration state before committing the field. Literature references are collected separately from recorded values.
 
-```lean
--- Inside a script_recorder do block:
-let saved ← recordValueFrom "evidence" (expression h.raw)
-execute
-record_value "evidence" saved
-```
+`RecordedValue` represents one recorder field, with three forms: plain JSON, a native `Lean.Expr`, or an array of recorded values. Structured input is captured once and written as separate, aligned fields; there is no recorder object form. `RecordedValue.expression expr` stores the expression and its existing metadata without contextual queries. The default `Expr` conversion instantiates assigned expression and universe metavariables and always adds free-variable names and naming type descriptors as scalar native `MData` along the original structure. Complete declaration types, local definition values and application binder descriptors are not collected. Containers combine their element conversions; an existing `RecordedValue` passes through unchanged.
 
-This preserves the value read before execution and writes it afterward. Literature references are collected separately from recorded values.
+`recordedProofJson` assigns node IDs once at final proof export and emits the node table `expressions`. Each recorder field is tagged `{"kind":"plain|expression|array","value":...}`; only explicit expression leaves enter the expression graph, and plain JSON (including objects resembling references) stays opaque. Scalar metadata is exported as `mdata.data`, with one structural child `mdata.expr`; syntax values are omitted, while metadata wrappers may contain empty data. Rendering configuration dependencies follow native structural expressions and effective naming-type annotations without expanding declarations. Recorded parameters and values do not populate the literature-reference staging area. The format is specified by the [proof JSON Schema](docs/schema/recording-proof.schema.json). Rebuild exports after format changes; `ps4html make --cache` does not migrate cached data.
 
-`RecordedValue` represents one recorder field, with three forms: plain JSON, a native `Lean.Expr`, or an array of recorded values. Structured input is captured once and written as separate, aligned fields; there is no recorder object form. `RecordedValue.expression expr` stores the expression and its existing metadata without contextual queries. The default `Expr` conversion calls `recordExpression`, which instantiates assigned expression and universe metavariables and always adds free-variable names and naming type descriptors as scalar native `MData` along the original structure. Complete declaration types, local definition values and application binder descriptors are not collected. Containers combine their element conversions; an existing `RecordedValue` passes through unchanged.
-
-`recordedProofJson` assigns node IDs once at final proof export and emits the node table and explicit `expressionRoots`. Proof documents and computation functions require `"recordingProtocol": 2`. Each recorder field is tagged `{"kind":"plain|expression|array","value":...}`; only explicit expression leaves register roots, and plain JSON (including objects resembling references) stays opaque. Scalar metadata is exported as `mdata.data`, with one structural child `mdata.expr`; syntax values and empty wrappers are omitted. Rendering configuration dependencies follow native structural expressions and effective naming-type annotations without expanding declarations. Recorded parameters and values do not populate the literature-reference staging area. The format is specified by the [proof JSON Schema](docs/schema/recording-proof.schema.json). Rebuild exports after format changes; `ps4html make --cache` does not migrate cached data.
-
-Handwritten recorders can capture structured data once and write separate fields. Use `recordExpression` for an expression leaf:
+Handwritten recorders can capture structured data once and write separate fields. Use the `record_value` doElem for an expression leaf:
 
 ```lean
 -- Inside a handwritten script_recorder block, capture once and write each field:
-let evidenceTerm ← recordExpression evidence.term
+let evidenceTerm ← RecordValue.record evidence.term
 let evidenceLabel := evidence.label
 Lean.Elab.Tactic.withRollback do
   record_value "evidence_term" evidenceTerm
@@ -622,7 +611,7 @@ decl_info templates LE.le + [
 ]
 ```
 
-Symbol shorthands default to formula mode and prepend a reserved template without changing an existing default_template; use `mode := text` for text mode. Ordinary labels, including formula, may have any language or none; lookup tries the current language, none, then English. Root fields replace whole values, while extra still merges by key. Independent writes to the same ordinary root field conflict even when equal. Calc connectors are literal text from the final alias target's calc_symbol, falling back to its name; template choices do not change them. `import ProofScript` installs no mathematical display preset. See the [Info command guide](docs/Info-Commands-zh.md) for aliases, template removal, grouping and migration. Dynamic `#*` and old nested declaration fields are unsupported.
+Symbol shorthands default to formula mode and prepend a reserved template without changing an existing default_template; use `mode := text` for text mode. Ordinary labels, including formula, may have any language or none; lookup tries the current language, none, then English. Root fields replace whole values, while extra still merges by key. Independent writes to the same ordinary root field conflict even when equal. Calc connectors use the final alias target's calc_symbol, falling back to its name; their rendering follows the selected template mode: formula connectors are rendered as math, text connectors as literal text. `import ProofScript` installs no mathematical display preset. See the [Info command guide](docs/Info-Commands-zh.md) for aliases, template removal, grouping and migration. Dynamic `#*` and old nested declaration fields are unsupported.
 
 Strategies also use `script_recorder foo => do ...`. The runner supplies proof branch labels and the registration supplies the named continuation, so handwritten recorders do not read or repeat this routing information:
 
@@ -631,26 +620,26 @@ script_macro rememberTrue (kind := strategy, continuation := `rest)
   "remember_true" h:ident => `(tactic| script_claim $h:ident : True)
 
 script_recorder rememberTrue => do
-  record_goal "$goal_before"
+  record_target "$target_before"
   execute
   record_param "hypothesis" h (goal := `rest)
 ```
 
 The block prepares branches automatically after its body succeeds, including after an early `return`. It resolves the final goals and calls `prepareBranches` before closing the recording destination. An exception rolls back the block without preparing branches. The script runner then advances branch proofs and merges them into the parent record.
 
-A capture without a target uses the caller's context. Both `record_param` and `record_goal` select a goal through `(goal := name)`, where `name` is a `Name` value, for example ``record_param "h_after" h (goal := `rest)`` or ``record_goal "rest_goal" (goal := `rest)``. Names use exact matching first and a unique suffix match second. Missing or ambiguous targets are errors.
+A capture without a target uses the caller's context. Both `record_param` and `record_target` select a goal through `(goal := name)`, where `name` is a `Name` value, for example ``record_param "h_after" h (goal := `rest)`` or ``record_target "rest_goal" (goal := `rest)``. Names use exact matching first and a unique suffix match second. Missing or ambiguous targets are errors.
 
-Automatic ordinary recorders write `$goal_before` and `$goal_after`; automatic strategy recorders write only `$goal_before`. Each expression field stores its native expression and the annotations selected by its reader. Handwritten recorders write goals with `record_goal`. When no goal remains, the goal field is the string `"completed"`; ordinary value writes never add citations. Template field names should match the fields supplied by their recorder.
+Ordinary recorders write `$target_before` and `$target_after`; strategy recorders write only `$target_before`. Each expression field stores its native expression and the annotations selected by its reader. Handwritten recorders write goals with `record_target`. When no goal remains, the goal field is the string `"completed"`; ordinary value writes never add citations. Template field names should match the fields supplied by their recorder.
 
 The builtin `cases_by` records `subject` before execution, and `contra` records `hypothesis` afterward. Both are display values written with `record_value`; their `h` arguments use `record_param`. `embed` records its parameters and goal snapshots, and replays its inner recorders for proof data. These recording operations do not collect literature references.
 
 Default captures before execution use `<parameter>_before` field names. Builtin templates therefore use `change.equation_before`, `exact_proj.value_before` and `provide.data_before`. The `let` recorder reads `value` from the newly introduced local definition through parameter capture, and writes `name` and `type` as ordinary values. The `calc` and `infer` recorders capture their `init` and aligned `chain_rhs` / `chain_proof` fields (plus `chain_relation` for calc) at the appropriate point and commit the parallel fields in one rollback scope. See the [recording-value protocol](docs/Recording-Value-Refactor-Protocol-zh.md) for the current field layout.
 
-Automatic ordinary recorders capture ordinary parameters before and after execution; `intro` parameters are captured only after execution and `clear` parameters only before it. Strategy recorders capture non-`intro` parameters before execution and skip `intro` parameters. Handwritten DSL code schedules captures by statement position. User parameter names and recording keys must be nonempty and cannot begin with `$`. Other keys and recordable values are accepted; PS4HTML checks rendering requirements. Within one step, a later successful write to the same field replaces the earlier value; a failed write leaves the previous value intact. Declaration checks reject invalid names and conflicting `intro`/`clear` configuration.
+Handwritten DSL code schedules captures by statement position. User parameter names and recording keys must be nonempty and cannot begin with `$`. Other keys and recordable values are accepted; PS4HTML checks rendering requirements. Within one step, a later successful write to the same field replaces the earlier value; a failed write leaves the previous value intact. Declaration checks reject invalid names.
 
 Successful blocks preserve tactic execution; failed blocks roll back Lean state, recorded values and references. Nested blocks reserve stable destinations, so the outer block remains writable afterward. Pure data can be recorded after the final goal closes. External IO, such as LaTeX compilation and resource files, is outside Lean's rollback boundary. Custom `TacticM` code may run before and after `execute`, but the recorder must still reach V0 through `execute`; reusable recorder helpers take `[RecordingStep]` to use their caller's scope.
 
-See the runnable [recording API example](examples/recording/RecordingAPI.lean). Adding a category requires a `scoped instance` of `RecordValue (TSyntax \`categoryName)` inside `ProofScript.ParamRecorder`; arrays and optional inputs compose it automatically.
+See the runnable [recording API example](examples/recording/RecordingAPI.lean). Adding a category requires corresponding `RecordParameter (TSyntax \`categoryName)` and `RecordParameterType (TSyntax \`categoryName)` instances in the desired namespace; arrays and optional inputs compose them automatically.
 
 Defining script tactics in the style of `macro_rules` / `elab_rules` is not currently supported.
 
@@ -658,7 +647,7 @@ Defining script tactics in the style of `macro_rules` / `elab_rules` is not curr
 
 Declare a page theorem with `#page theorem` or `#page lemma`, then run `lake build MyLibrary:ps4html` to export it. In page JSON, they use the tags `"theorem"` and `"lemma"`, respectively.
 Published proof data is available under `.ProofScript/proofs/<module path>/` in the Lean project. `lake build <Library>:proofscriptExport` exports without rendering HTML.
-At the top level, every proof tree contains `"recordingProtocol": 2`, `module`, the complete Lean source in `code`, `statement`, the expression table `expressions` and registered expression paths `expressionRoots`. Module exports also include step contract `bindings`. Script-mode trees additionally contain the recorded step array `proof`. Each step has a framework-owned `$ruleId` and tagged recorder fields `$time_before` and `$time_after` (monotonic nanosecond integers); strategy steps can also contain `$branches`, whose `proof` uses the same format. An explicit `auto` recorder adds `$goal_before` and `$goal_after` to ordinary steps, and `$goal_before` to strategy steps.
+At the top level, every proof tree contains `module`, the complete Lean source in `code`, `statement`, and the expression table `expressions`. Module exports also include step contract `bindings`. Script-mode trees additionally contain the recorded step array `proof`. Each step has a framework-owned `$ruleId` and tagged recorder fields `$time_before` and `$time_after` (monotonic nanosecond integers); strategy steps can also contain `$branches`, whose `proof` uses the same format. Explicit `script_recorder` declarations add `$target_before` and `$target_after` to ordinary steps, and `$target_before` to strategy steps.
 
 Within `:= script`, use unprefixed DSL names directly; the framework automatically adds the `script_` prefix and checks every step, recording it during page builds. `:= by` accepts ordinary Lean tactics but cannot use ProofScript's script tactics. Its exported tree retains the statement and its expression graph but does not output the step array `proof`. Literature-reference collection is separate from recording; see [Automatic Reference Collection](#automatic-reference-collection).
 
@@ -674,67 +663,66 @@ The repository's default `lake build` builds the ProofScript library.
 
 ## ProofText
 
-`#page text` accepts a Lean string literal and parses it as ProofText, a dedicated lightweight markup language with syntax broadly similar to Typst.
-
-````lean
-#page text r#"
-= ProofText Overview <overview>
-
-This paragraph contains *bold*, _emphasis_, *_bold emphasis_*,
-~~deleted~~, __underlined__, ==highlighted==, x^2^, a~n~,
-`inline code`, $x + y$, and [a link](https://example.com).
-
-- First item
-- Second item
-
-+ First step
-4. Forced fourth step
-+ Automatically numbered fifth step
-
-> A quoted paragraph.
-
-$$
-\int_0^1 x^2\,dx = \frac{1}{3}
-$$
+`#page text` and `#page title` use `{...}` (or `#{...}#`) blocks directly as a built-in TeX-style markup DSL, without string literals, and accept optional `(label := <ident>, lang := <lang>)` i18n metadata.
 
 ```lean
+#page title (label := overview, lang := en) { ProofText\ Overview }
+
+#page text (label := «overview-text», lang := en) #{
+This\ paragraph\ contains\ \b{bold},\ \i{emphasis},\ \b{\i{bold\ emphasis}},
+\d{deleted},\ \u{underlined},\ \h{highlighted},\ x\^{2},\ a\_{n},
+\rm{serif},\ \sf{sans-serif},\ \tt{monospace},\ \code{inline code},
+$x + y$,\ and\ \link[https://example.com]{a\ link}.
+
+\-{First\ item}
+\-{Second\ item}
+
+\+{First\ step}
+\4{Forced\ fourth\ step}
+\+{Automatically\ numbered\ fifth\ step}
+
+\"{A\ quoted\ paragraph.}
+
+\[lean]{
 theorem example : True := by
   trivial
+}
+}#
 ```
-"#
-````
+
+You can create a sibling `i18n.lean` file in the same directory, explicitly `import` the page modules, and use `add_i18n title <label> [ ... ]` and `add_i18n text <label> [ ... ]` to provide localized translations (automatically discovered and exported to `.ProofScript/i18n/` by `proofscriptExport` and `ps4html`).
 
 ### Block-Level Structures
 
-- Level 1 through 4 headings: `= TITLE` / ... / `==== TITLE` at the start of a line, where `TITLE` is the heading text
-- Headings with custom labels: `== TITLE <label>`, where `label` is the label name
-- Ordinary paragraphs
-- Unordered lists: introduced by `-` at the start of a line
-- Ordered lists: introduced by `+` at the start of a line
-- Ordered lists with forced numbering: introduced by `n.` at the start of a line, where `n` is any natural number
-- Block quotes: introduced by `>` at the start of a line
-- Display formulas: enclosed by `$$` lines
-- Full code blocks: enclosed by <code>```</code>, with optional language annotations
+- Independent page headings: `#page title (label := <ident>, lang := <lang>) {...}` and `#page sub ... title {...}`
+- Ordinary paragraphs: single newlines convert to a single space, blank lines (`\n\n`+) split paragraphs, standalone `\ ` creates an empty paragraph
+- Unordered lists: `\-{...}` (adjacent items separated by a single newline merge, blank lines split into separate lists, supports recursive nested blocks)
+- Ordered lists: `\+{...}` (auto-numbered) or `\<num>{...}` (forced numbering, such as `\4{...}`)
+- Block quotes: `\"{...}` (recursively contains paragraphs, lists, code blocks, etc.)
+- Code blocks: `\[lang]{...}` or `\[lang]#...#{...}#...#` (`\[]{...}` for untyped code blocks)
+- Elaboration blocks: `\elab(...){...}` alone on the first line of a new paragraph
 
 ### Inline Structures
 
 | Syntax | Meaning |
 | --- | --- |
-| `*text*` | Bold |
-| `_text_` | Emphasis |
-| `*_text_*` | Bold emphasis |
-| `~~text~~` | Strikethrough |
-| `__text__` | Underline |
-| `==text==` | Highlight |
-| `x^2^` | Superscript |
-| `a~n~` | Subscript |
-| `` `code` `` | Inline code |
+| `\b{text}` | Bold |
+| `\i{text}` | Italic / emphasis |
+| `\u{text}` | Underline |
+| `\d{text}` | Strikethrough |
+| `\h{text}` | Highlight |
+| `x\^{2}` | Superscript |
+| `a\_{n}` | Subscript |
+| `\rm{text}` / `\sf{text}` / `\tt{text}` | Serif / Sans-serif (default) / Monospace |
+| `\code{code}` / `\code#{code}#` | Inline code |
 | `$x + y$` | Inline math |
-| `[text](url)` | Link |
-| `@<label>` | Heading reference |
-| `@thm:Lean.DeclarationName` | Theorem reference (fully qualified across modules) |
-| `@def:Lean.DeclarationName` | Definition or abbreviation reference (fully qualified across modules) |
-| `@fig:label` | Image or LaTeX component reference |
+| `\elab(...){term}` | Inline Lean expression elaboration |
+| `\link[url]{text}` | Link |
+| `\title{label}` | Heading reference |
+| `\thm{Lean.DeclarationName}` | Theorem reference (fully qualified across modules) |
+| `\def{Lean.DeclarationName}` | Definition or abbreviation reference (fully qualified across modules) |
+| `\fig{label}` | Image or LaTeX component reference |
+| `\ ` / `\$` / `\\` / `\{` / `\}` | Space and special character escapes |
 
 ProofScript exports both the ProofText source and the parsed semantic AST to the page JSON file. See the following documentation:
 
@@ -907,17 +895,15 @@ def chooseOffset (large : Bool) : Nat := if large then 128 else 112
 
 The output includes the declaration's full name, readable type, function body, and a structured Lean expression table. These fields are source information and intermediate artifacts; they do not promise a browser ABI for Lean compiler internals. Actual execution is jointly determined by the versioned renderer ID and manifest. See `docs/Frontend-Computation-Handoff-zh.md` for details.
 
-Function provenance uses native expressions with scalar `MData` and an independent pure encoding boundary. The default command and `ComputationFunction.encode` / `ComputationComponent.encode` export the function's own expression node table and `expressionRoots` with paths relative to `function`. The function's declaration name and readable type are explicit fields of this recorder. Finalization preserves the complete function data and supplies resources for JSON-string computation calls.
+Function provenance uses native expressions with scalar `MData` and an independent pure encoding boundary. The default command and `ComputationFunction.encode` / `ComputationComponent.encode` export the function's own expression node table. The function's declaration name and readable type are explicit fields of this recorder. Finalization preserves the complete function data and supplies resources for JSON-string computation calls.
 
-`ComputationFunction` stores its declaration, readable type, expression and implementation directly, not as a `RecordedValue`. It owns an independent expression table and root paths. Export functions and components through `.encode`, which returns `Except String Json`; neither type has an unchecked `ToJson` instance. Protocol-2 proof and function exports are validated separately by `docs/schema/recording-proof.schema.json` and `docs/schema/recording-function.schema.json`.
+`ComputationFunction` stores its declaration, readable type, expression and implementation directly, not as a `RecordedValue`. It owns an independent expression table and root paths. Export functions and components through `.encode`, which returns `Except String Json`; neither type has an unchecked `ToJson` instance. Proof and function exports are validated separately by `docs/schema/recording-proof.schema.json` and `docs/schema/recording-function.schema.json`.
 
 The computation entry point must have the form `α → β` or `α → Except String β`, with `Lean.FromJson α` and `Lean.ToJson β` instances available. The command persists a `String → String` wrapper and build description. `proofscriptExport` constructs executable Wasm before publishing the module; `ps4html` only renders it.
 
 Configure a matching Lean/Wasm runtime with `PROOF_SCRIPT_LEAN_WASM_PREFIX` before exporting computation pages. ProofScript's independent exporter runs the bundling and finalization scripts and publishes only complete module artifacts. See `docs/Frontend-Computation-Handoff-zh.md`.
 
 For the implemented computation pipeline and renderer API, see `docs/Frontend-Computation-Handoff-zh.md`.
-
-Frontend renderers can use the [Fibonacci example](examples/site/PS4HTMLDemo/Fibonacci.lean) for an initial end-to-end test.
 
 ## Unified Info Configuration
 
@@ -962,7 +948,7 @@ See the [Chinese configuration section](README-zh.md#统一-info-配置) for que
 
 ## Page Export
 
-`lake build MyLibrary:proofscriptExport` compiles in page mode and independently publishes each completed module to `.ProofScript/`. After all modules finish, a complete library target freezes every configured declaration and script in a joint import view and publishes `.ProofScript/info/<library>.json`; conflicts or invalid configurations fail the library target. `lake build MyLibrary:ps4html` performs the same exports, then starts Python rendering only after the whole target succeeds. Use `lake build +Project.Module:proofscriptExport` or `lake build +Project.Module:ps4html` for one module. Rebuild exports after format changes. Each module completion manifest under `manifests/modules/` lists its files and SHA-256 digests; target manifests under `manifests/targets/` define the rendering scope. Module Info, pages, proofs and resources mirror Lean module paths; configuration-only modules have no module Info or page JSON. A module's output is replaced only after Info freezing, resource copying and Wasm construction all succeed. Other successfully exported modules remain published if a sibling fails; in that case PS4HTML is not started. `ps4html make --cache` re-renders completed library targets without running Lean or rebuilding Wasm. See [the export layout](docs/ProofScript-Export-Layout-zh.md).
+`lake build MyLibrary:proofscriptExport` compiles in page mode and independently publishes each completed module to `.ProofScript/`. After all modules finish, a complete library target freezes every configured declaration and script in a joint import view and publishes `.ProofScript/<library>-info.json`; conflicts or invalid configurations fail the library target. `lake build MyLibrary:ps4html` performs the same exports, then starts Python rendering only after the whole target succeeds. Use `lake build +Project.Module:proofscriptExport` or `lake build +Project.Module:ps4html` for one module. Rebuild exports after format changes. Each module completion manifest under `manifests/modules/` lists its files and SHA-256 digests; target manifests under `manifests/targets/` define the rendering scope. Module Info, pages, proofs and resources mirror Lean module paths; configuration-only modules have no module Info or page JSON. A module's output is replaced only after Info freezing, resource copying and Wasm construction all succeed. Other successfully exported modules remain published if a sibling fails; in that case PS4HTML is not started. `ps4html make --cache` re-renders completed library targets without running Lean or rebuilding Wasm. See [the export layout](docs/ProofScript-Export-Layout-zh.md).
 
 ## Requirements
 
@@ -985,7 +971,7 @@ dvisvgm --version
 - `#page theorem` and `#page lemma` do not provide page semantics for declarations inside a `mutual` block yet. Use separate non-mutual declarations; mutual page declarations are outside the supported syntax boundary.
 - `script` permits only registered tactics with the `script_` prefix, plus named and anonymous branches; it does not support arbitrary Lean tactics.
 - Native `:= by` proofs use ordinary Lean tactic mode and cannot use ProofScript script tactics implicitly. Use `:= script` when recorded script steps are required.
-- `script_recorder <id> auto` supports a limited set of parser argument forms and reports unsupported ones at declaration time; use a handwritten `script_recorder` for those cases. V0 alone exports no parameters or goal snapshots.
+- V0 alone exports no parameters or goal snapshots; declare an explicit `script_recorder <id> => do ...` to record parameters, goals, and contexts.
 - `complete_induction` is currently a strong-induction template for natural numbers.
 - Literature lists display declarations with registered `theorem_info` metadata. Automatic references come from completed proofs; parameter and value recording do not add literature references.
 - ProofText references are checked only for syntax during elaboration; the referenced target is not guaranteed to exist. Cross-page indexes should be built by downstream consumers.

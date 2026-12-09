@@ -44,11 +44,6 @@
         if (announce) document.dispatchEvent(new CustomEvent("ps4html:displaychange", { detail: state }));
     }
 
-    window.PS4HTMLDisplayOptions = {
-        getState: currentState,
-        setOption,
-    };
-
     function closeMenus() {
         document.querySelectorAll(".display-options.is-open, .language-switcher.is-open").forEach(menu => {
             menu.classList.remove("is-open");

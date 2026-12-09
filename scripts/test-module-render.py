@@ -92,6 +92,8 @@ class ModuleRenderTests(unittest.TestCase):
                      "resource": {"$resource": descriptor}}
             html, diagnostics = render_figure(value, exported)
             self.assertIn("data:image/svg+xml;base64,", html)
+            self.assertIn("page-media-figure", html)
+            self.assertIn("page-media-zoom-slider", html)
             self.assertEqual(diagnostics, [])
             with self.assertRaisesRegex(PS4HTMLError, "no matching exported resource"):
                 render_figure({key: item for key, item in value.items() if key != "resource"}, exported)
@@ -164,9 +166,17 @@ class ModuleRenderTests(unittest.TestCase):
         result = render(LIBRARY)
         self.assertEqual(result.returncode, 0, result.stderr)
         for name in ("PageBetaReduction", "ClassicalFormula", "PageTheoremExpressionGallery",
-                     "PageTheoremExpressionInteractions", "PageTheoremExpressionBoundaries", "PageScriptBoard"):
+                     "PageTheoremExpressionInteractions", "PageTheoremExpressionBoundaries"):
             self.assertTrue((SITE / f"Test/{name}.html").is_file(), name)
         self.assertFalse((SITE / "Test/UnusedModule.html").exists())
+        classical_page = (SITE / "Test/ClassicalFormula.html").read_text()
+        self.assertIn('id="heading-classical-formula-title"', classical_page)
+        self.assertIn('Classical Mathematical Formulas', classical_page)
+        self.assertIn('经典数学公式', classical_page)
+        proof_text_page = (SITE / "Test/PageComponent/ProofText.html").read_text()
+        self.assertIn('id="heading-proof-text"', proof_text_page)
+        self.assertIn('ProofText 画廊', proof_text_page)
+        self.assertIn('<strong><span class="proof-text-literal">加粗</span></strong>', proof_text_page)
         report = json.loads((SITE / "lean2tex-report.json").read_text())
         self.assertEqual(report["summary"]["total"], 0, report["summary"])
 

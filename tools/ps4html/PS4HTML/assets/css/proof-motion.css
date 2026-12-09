@@ -1,4 +1,5 @@
 details.proof-branch[open] > *:not(summary),
+details.proof-branch[open]::after,
 details.reference-item[open] > .reference-theorems {
     animation: sweep 0.35s ease-out forwards;
     will-change: transform, opacity;
@@ -31,6 +32,7 @@ details[open] .proof-step {
 
 @media (prefers-reduced-motion: reduce) {
     details.proof-branch[open] > *:not(summary),
+    details.proof-branch[open]::after,
     details.reference-item[open] > .reference-theorems,
     details[open] .proof-step {
         animation: none !important;

@@ -5,7 +5,7 @@
 -/
 
 import ProofScript.Script.Expression
-import ProofScript.Core.ExpressionEncoding
+import ProofScript.Core.EncodingM
 import ProofScript.Utils.Tactic
 
 namespace ProofScript
@@ -26,13 +26,13 @@ def captureComputationFunction (declaration : Name)
     let message ← ex.toMessageData.toString
     throwError "failed to capture computation function `{declaration}`: {message}"
 
-/-- Export one complete function owner without querying Lean. Root paths are
-    relative to the function object, and both expressions share its node table. -/
+/-- Export one complete function owner without querying Lean. Both expressions
+    share its node table. -/
 def encodeComputationFunction (declaration : Name) (type : String)
     (expression implementation : Expr) : Except String Json :=
-  return encodeExpressionDocument do
-    let expression ← encodeNativeExpression expression #[.key "expression"]
-    let implementation ← encodeNativeExpression implementation #[.key "implementation"]
+  return withEncodedExprs do
+    let expression ← encodeExpr expression
+    let implementation ← encodeExpr implementation
     return [("declaration", toJson declaration.toString),
       ("type", toJson type), ("expression", expression),
       ("implementation", implementation)]

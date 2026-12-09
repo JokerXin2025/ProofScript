@@ -37,11 +37,11 @@ concept、relation、prefix、infix、postfix 共用同一模板模型。wrapper
 
 ## 冻结数据与浏览器重绘
 
-Lean 为根记录导出 arity、binder_infos、parameter_argument_indices，为每条模板导出 argument_indices 和 instructions。指令为 literal（content）、argument（index/mode/max_precedence/precedence）、binder（index/depth/mode）、body（index/depth/mode/max_precedence/precedence）和 mode_switch（mode/instructions）。`precedence` 为 null 时继承模板优先级。模式切换的子指令不可再含 mode_switch；选择器的 mode 必须匹配所在片段。index 是模板参数编号，经该模板映射读取 native 槽。输入配置不能填写这些派生字段。
+Lean 为根记录导出 arity、binder_infos、parameter_argument_indices，为每条表达式模板和参数模板（`parameter_template`）导出 argument_indices 和 instructions。表达式模板指令为 literal（content）、argument（index/mode/max_precedence/precedence）、binder（index/depth/mode）、body（index/depth/mode/max_precedence/precedence）和 mode_switch（mode/instructions）；参数模板指令为 literal（content）、self（mode）、type（mode）、argument（index/mode）和 mode_switch（mode/instructions）。`precedence` 为 null 时继承模板优先级。模式切换的子指令不可再含 mode_switch；选择器的 mode 必须匹配所在片段。index 是模板参数编号，经该模板映射读取 native 槽。输入配置不能填写这些派生字段。
 
 DisplayTree 保留稳定的原始参数槽，所有候选模板复用同一批节点和变量身份。Python 和浏览器执行相同指令、语言/结构回退与括号规则，切换 auto_arity 不重分配变量。每个 render root 保存原始常量身份、候选模板、初始选择、冻结名称和实际模板身份；alias 与目标独立选择。内置 label 的菜单标题本地化，kind 分类细分 prefix/infix/postfix。
 
-calc 使用独立纯文本入口，从 alias 最终目标读取 calc_symbol，缺省为该目标 name。删除模板、改变 mode 或用户选择均不改变它。HTML、美元符号及 TeX 命令均按字面转义显示，保留原始常量的交互身份但不加入模板重绘；局部关系走普通表达式回退，infer 保持公式箭头。
+calc 从 alias 最终目标读取 calc_symbol，缺省为该目标 name。连接符的渲染模式跟随该目标被选中的模板：formula 模式下输出 `$...$` 公式并交给 KaTeX，text 模式下按字面 HTML 文本转义。删除模板或用户选择不改变 calc_symbol；没有可用模板时回退为 text。保留原始常量的交互身份但不加入模板重绘；局部关系走普通表达式回退，infer 保持公式箭头。
 
 模块在编译完成后固化本模块及 imports 中的最终可见配置；后置更新也生效，下游不会改变已导出的上游模块。旧嵌套字段和旧符号类别没有兼容通路。旧输出目录移走后重新运行 Lake 页面目标。
 
@@ -76,7 +76,7 @@ tex = renderer.render(expr)
 
 默认表达式读取器补充 `ProofScript.userName` 和命名类型描述 `ProofScript.type`。所有标量元数据（包括自定义键）始终导出，没有启用开关。类型描述由 Lean 在有效上下文中分类，Python 只读取描述，不查询上下文或展开类型。
 
-每个模块从 `.ProofScript/info/<模块路径>.json` 加载冻结配置。`renderer.convert(expr)` 返回 DisplayTree，`renderer.render_display(display)` 排版已有树。`renderer.render_relation(expr)` 返回 calc 的字面文本，或对非常量关系返回 None，调用方使用普通表达式渲染；文本调用方负责 HTML 转义并排除公式解释。`ProofEngine.render_relation` 已完成这些处理。每个渲染器拥有独立的变量分配和诊断状态；无可用模板时静默回退，缺失模块 Info 则阻止发布。
+每个模块从 `.ProofScript/info/<模块路径>.json` 加载冻结配置。`renderer.convert(expr)` 返回 DisplayTree，`renderer.render_display(display)` 排版已有树。`renderer.render_relation(expr)` 返回 `RenderedRelation(text, mode)`，或对非常量关系返回 None，调用方使用普通表达式渲染；调用方根据 `mode` 决定按公式加美元符号还是按纯文本 HTML 转义。`ProofEngine.render_relation` 已完成这些处理。每个渲染器拥有独立的变量分配和诊断状态；无可用模板时静默回退，缺失模块 Info 则阻止发布。
 
 自定义自由变量名称应在捕获时写入该 occurrence 的原生 `MData` 键 `ProofScript.userName`；绑定变量名称取自所属的 `lam`、`forall` 或 `let`。匿名变量按 `ProofScript.type` 选择前缀：`decl:` 查询冻结的 `decl_info.var_name`，为空时取最后一个声明名分量的首字母；`proof/sort:Prop/sort:Type/function/unknown` 分别使用 `h/P/T/f/v`。自定义原样 recorder 缺少类型注解时使用 `v`。调用者应传入包含相应 binder 的表达式根。表达式类型统一使用 `PS4HTML.schema.Expression`。格式变化后须运行 `lake build <Library>:ps4html` 重新构建录制产物。
 

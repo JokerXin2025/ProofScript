@@ -1,13 +1,34 @@
-.theorem-statement {
+.theorem-head {
     --statement-ink: #1e293b;
     --statement-muted: #64748b;
     --statement-line: #cbd5e1;
     --statement-blue: #2563eb;
     --statement-marker-width: 12px;
     --statement-marker-gap: 14px;
-    margin: 20px 8px 28px;
     color: var(--statement-ink);
-    line-height: 1.8;
+    line-height: 1.5;
+}
+
+/* The source flip button stays out of sight until the theorem head is hovered
+   or one of its controls receives keyboard focus. */
+.theorem-head > h2 .flip-btn {
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity .2s ease, background-color .2s, color .2s;
+}
+
+.theorem-head:hover > h2 .flip-btn,
+.theorem-head:focus-within > h2 .flip-btn,
+.theorem-head > h2 .flip-btn:focus-visible {
+    opacity: 1;
+    pointer-events: auto;
+}
+
+@media (hover: none) {
+    .theorem-head > h2 .flip-btn {
+        opacity: 1;
+        pointer-events: auto;
+    }
 }
 
 .statement-parameters {
@@ -40,7 +61,7 @@
     transition: opacity .25s, visibility 0s linear .25s;
 }
 
-.theorem-statement[data-language="zh"] .statement-parameters::before { content: "参数"; }
+.theorem-head[data-language="zh"] .statement-parameters::before { content: "参数"; }
 
 .statement-parameters:hover,
 .statement-parameters:focus-within {
@@ -84,7 +105,7 @@
     grid-template-columns: minmax(0, 1fr);
     gap: 0;
     margin: 0;
-    padding: 16px 18px 12px;
+    padding: 12px 18px 8px;
     border: 1px solid transparent;
     border-radius: 12px;
     list-style: none;
@@ -107,7 +128,7 @@
     transition: opacity .25s, visibility 0s linear .25s;
 }
 
-.theorem-statement[data-language="zh"] .statement-conditions::before { content: "已知条件"; }
+.theorem-head[data-language="zh"] .statement-conditions::before { content: "已知条件"; }
 
 .statement-conditions:hover,
 .statement-conditions:focus-within {
@@ -127,7 +148,7 @@
     min-height: 0;
     box-sizing: border-box;
     min-width: 0;
-    padding: 6px 16px 6px calc(var(--statement-marker-width) + var(--statement-marker-gap));
+    padding: 4px 16px 4px calc(var(--statement-marker-width) + var(--statement-marker-gap));
     border: 0;
     border-left: 0;
     border-radius: 8px;
@@ -189,7 +210,7 @@
     transition: opacity .25s, visibility 0s linear .25s;
 }
 
-.theorem-statement[data-language="zh"] .statement-conclusion::after { content: "待证目标"; }
+.theorem-head[data-language="zh"] .statement-conclusion::after { content: "待证目标"; }
 
 .statement-conclusion:hover,
 .statement-conclusion:focus-within {
@@ -221,8 +242,7 @@
 .statement-proof-divider {
     display: flex;
     align-items: center;
-    gap: 14px;
-    margin: 30px 0;
+    margin: 12px 0;
     color: var(--statement-ink);
     font-family: system-ui, -apple-system, sans-serif;
     font-size: 19px;
@@ -230,23 +250,12 @@
     letter-spacing: .12em;
 }
 
-.statement-proof-divider::before {
-    content: "";
-    width: 4px;
-    height: 24px;
-    border-radius: 3px;
-    background: var(--statement-blue);
-}
-
-.statement-proof-divider::after {
-    content: none;
-}
-
 @media (max-width: 700px) {
     .statement-parameters { padding-top: 18px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
+    .theorem-head > h2 .flip-btn,
     .statement-conditions li,
     .statement-conditions,
     .statement-conditions::before,

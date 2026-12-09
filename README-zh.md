@@ -14,7 +14,7 @@ python3 -m pip install -e ./tools/ps4html
 在用户 Lean 项目中配置 ProofScript 依赖、执行 `lake update` 后，运行 `lake build MyLibrary:ps4html`（将 `MyLibrary` 替换为实际库名），输出为
 `.PS4HTML/build/index.html`；`ps4html serve` 提供本地预览。完整示例位于 [`examples/site/`](examples/site/)，
 其中计算页面另需 Node、Emscripten 和匹配的 Lean/Wasm runtime。
-每个 script 步骤对应一个对象：框架管理 `$ruleId` 和 `$branches`，录制器写入的 `$goal_before`、`$goal_after` 等字段使用带标记的单值协议。证明与计算函数产物要求 `"recordingProtocol": 2`；旧产物需重新运行 Lake 导出目标构建。
+每个 script 步骤对应一个对象：框架管理 `$ruleId` 和 `$branches`，录制器写入的 `$target_before`、`$target_after` 等字段使用带标记的单值协议。旧产物需重新运行 Lake 导出目标构建。
 详细使用说明见 [PS4HTML 文档](tools/ps4html/README.md)。
 
 普通 `lake build` 和 IDE 默认只检查证明。`#page theorem` / `#page lemma` 生成原生 Lean theorem；普通 `term`、`by` 和 equation proof 不录制步骤，页面目标才会持久化页面证明、组件和依赖数据，也不会在普通构建中启动 LaTeX 或计算资源构建。Info 命令仍校验字段和目标；`pageBuild = false` 区间不记录 Info、组件或请求，之后重新开启也不会补录。`lake build MyLibrary:ps4html`
@@ -42,11 +42,11 @@ python3 -m pip install -e ./tools/ps4html
 ```lean
 import ProofScript
 
-#page text r#"
-= Introduction <introduction>
+#page title (label := introduction) { Introduction }
 
-This page contains a recorded theorem. See @thm:mainResult.
-"#
+#page text {
+This\ page\ contains\ a\ recorded\ theorem.\ See\ \thm{mainResult}.
+}
 
 #page theorem mainResult (P : Prop) (h : P) : P := script
   assumption
@@ -95,7 +95,7 @@ Equation compiler、递归调用、termination 检查以及原生 modifier 语�
 保持不变。
 
 原生 `term` 和 `by` proof 导出 **code-only** proof resource：保留 statement、源码、
-semantic code、expression table 和 expression roots，但不包含 recorded script steps。
+semantic code 和 expression table，但不包含 recorded script steps。
 如果需要录制 ProofScript 步骤，必须显式使用 `:= script`：
 
 ```lean
@@ -485,7 +485,7 @@ norm_num only [Nat.add_zero Nat.zero_add] at *
 script_macro finishRule
 "finish" proof:term => `(tactic| exact $proof:term)
 
-script_elab introNamedRule (intro := [h])
+script_elab introNamedRule
 "intro_named" h:ident => do
   Lean.Elab.Tactic.evalTactic (← `(tactic| intro $h:ident))
 
@@ -493,7 +493,7 @@ macro "finish" proof:term : term => `(script
   finish $proof:term)
 ```
 
-参数统一由 `RecordValue α` 实例解释，其中 `α` 就是宏绑定的实际 Lean 类型。自动录制支持标量 `TSyntax \`term`、`TSyntax \`ident`、`TSyntax \`str`、`TSyntax \`num`；`Array`、`Option` 和 `Syntax.TSepArray` 可组合受支持的元素实例。录制器中的 `with_rollback do` 为 `Lean.Elab.Tactic.withRollback do` 的简写，执行失败时恢复 tactic 状态。结构化的 `location`、`rwRuleSeq`、`simpArgs`、`optConfig` 改由手写 recorder 捕获；配置源码写入 `config`，明确指定的位置写入 `locations`（`at *` 为 `"all"`，显式目标为 `"target"`），重写规则表达式写入 `rules`；`simpArgs` 仍按类别等信息拆为多个字段。自定义语法类别可为自己的 `TSyntax` 类型定义实例。不受支持的自动录制输入在声明时报错，不会静默转换成文本；`num` 输出 JSON 数字，按 `term` 解析的数值仍输出 Lean 表达式引用。
+参数统一由 `RecordParameter α` 实例解释，其中 `α` 就是宏绑定的实际 Lean 类型。`RecordParameterType α` 提供对应的 elaboration 类型捕获。内置实例支持标量 `TSyntax \`term`、`TSyntax \`ident`、`TSyntax \`str`、`TSyntax \`num`；`Array`、`List`、`Option` 和 `Syntax.TSepArray` 会为两个 class 组合受支持的元素实例。录制器中的 `with_rollback do` 为 `Lean.Elab.Tactic.withRollback do` 的简写，执行失败时恢复 tactic 状态。结构化的 `location`、`rwRuleSeq`、`simpArgs`、`optConfig` 由手写 recorder 中的辅助函数捕获；配置源码写入 `config`，明确指定的位置写入 `locations`（`at *` 为 `"all"`，显式目标为 `"target"`），重写规则表达式写入 `rules`；`simpArgs` 仍按类别等信息拆为多个字段。自定义语法类别可为自己的 `TSyntax` 类型定义对应实例。`num` 输出 JSON 数字，按 `term` 解析的数值仍输出 Lean 表达式引用。
 
 script 声明配置包括：
 
@@ -502,9 +502,7 @@ script 声明配置包括：
 | `kind := strategy` | 标记有证明分支的策略；`kind := metadata` 标记元数据步骤。 |
 | `continuation` | 使用目标名称指定回到父录制流程的目标，例如 ``continuation := `rest``。 |
 
-`intro` / `clear` 仅写在 `script_recorder <id> auto (...)` 中，分别表示执行后／执行前可用的参数。
-
-不再提供 `params`、逐参数时机、上下文选择或字段重命名。需要自定义读取顺序或字段名时，使用手写 recorder。参数直接使用实际绑定类型的 `RecordValue α` 实例读取。
+不再提供 `params`、逐参数时机、上下文选择或字段重命名。使用手写 recorder 指定读取顺序与字段名。参数直接使用实际绑定类型的 `RecordParameter α` 实例读取。
 
 ```lean
 script_macro finishRule
@@ -515,31 +513,31 @@ script_recorder finishRule => do
   execute
 ```
 
-对于已 elaboration 的 calc 结果或生成媒体等输出，可用 `script_recorder <id> => ...` 自定义捕获逻辑。录制器直接获得原 `script_macro` 或 `script_elab` 声明中的参数绑定：
+使用 `script_recorder <id> => ...` 定义参数、目标与上下文捕获逻辑（包括已 elaboration 的 calc 结果或生成媒体等输出）。录制器直接获得原 `script_macro` 或 `script_elab` 声明中的参数绑定：
 
 ```lean
 open ProofScript
 
 script_recorder finishRule => do
   Lean.Elab.Tactic.withRollback do
-    record_goal "$goal_before"
+    record_target "$target_before"
     record_param "evidence" proof
   execute
-  record_goal "$goal_after"
+  record_target "$target_after"
 ```
 
-ID 选择对应注册；参数绑定和策略关键字都来自原注册声明。声明 script 时自动建立 V0，记录 `$time_before` 和 `$time_after`，并执行原始策略；步骤模型单独持有 `$ruleId`。参数录制需要显式声明 `script_recorder <id> auto`，可在 `auto` 后配置 `intro` / `clear`；缺少实例或参数 parser 不受支持时，命令立即报错，不添加版本。结构化参数须手写 recorder，不能自动生成对象。自定义参数读取器和已有值的转换统一实现 `RecordValue.record`。实际写入决定可用的输出字段，不使用单独的输出字段声明或 schema。
+ID 选择对应注册；参数绑定和策略关键字都来自原注册声明。声明 script 时自动建立 V0，记录 `$time_before` 和 `$time_after`，并执行原始策略；步骤模型单独持有 `$ruleId`。参数与目标录制需要显式声明 `script_recorder <id> => do ...`。结构化参数在手写 recorder 中捕获并逐字段写入，不生成嵌套对象。自定义参数读取器实现 `RecordParameter.record`，已有值的转换实现 `RecordValue.record`。实际写入决定可用的输出字段，不使用单独的输出字段声明或 schema。
 
 `script_info` 的模板使用字段对象，配置读取证明所属模块及其传递导入模块的最终状态。证明后提交的本地更新也作用于本模块证明；下游覆盖作用于下游内容。`templates` 整体替换，`script_info templates <ID> +/- [...]` 可按语言增删当前可见列表，首项为语言缺失时的回退；导入后修改规则使用完整 ID，例如 `script_info MyRules.finishRule`。渲染端按完整字段名取值，例如 `${rules}`，名为 `foo.bar` 的字段则用 `${foo.bar}`；不沿点号展开对象或数组。Lean 原样保存模板字符串，包括未知字段、`${}` 和未闭合的 `${...`；仍检查模板外层结构及其与普通/策略注册的类型是否相符。占位符解释与错误处理由渲染端决定。PS4HTML 在消费实际步骤时检查缺失字段，包括模块加载时的数据校验；空或未闭合占位符作为文本显示。缺失的 optional 参数导出为字符串 `"null"`，捕获错误会中止步骤。文本和 JSON 代码均进行 HTML 转义。特定 renderer 使用最终配置；相同关键字的重载须使用不同 ID。
 
-公共 DSL 与运行时接口由 `import ProofScript.Script.Recording` 导出；`import ProofScript` 还包含脚本声明命令。`script_recorder foo => do ...` 自动在主目标上下文中开启一个录制对象，块内是普通 Lean `TacticM` 代码；最外层 `do` 必须恰好包含一次直接的 `execute`。前面的代码若提前返回，运行时会因未经过 V0 而报错。目标快照由显式 `auto` 或手写记录器添加；V0 负责执行原始策略。
+公共 DSL 与运行时接口由 `import ProofScript.Script.Recorder` 导出；`import ProofScript` 还包含脚本声明命令。`script_recorder foo => do ...` 自动在主目标上下文中开启一个录制对象，块内是普通 Lean `TacticM` 代码；最外层 `do` 必须恰好包含一次直接的 `execute`。前面的代码若提前返回，运行时会因未经过 V0 而报错。目标快照由显式手写记录器添加；V0 负责执行原始策略。
 
 | 语句 | 含义 |
 | --- | --- |
-| `record_param "field" value` | 在 `ProofScript.ParamRecorder` 实例 scope 中记录语法参数。 |
+| `record_param "field" value` | 使用 `RecordParameter` 实例记录语法参数。 |
 | `record_param "field" value (goal := name)` | 解析 `Name` 类型的目标名称，并在该目标上下文中记录参数。 |
-| `record_value key value` | 在 `ProofScript.ValueRecorder` 实例 scope 中记录已有值，始终不收集引用。 |
-| `record_goal "field"` / `record_goal "field" (goal := name)` | 记录主目标或按名称解析的指定目标。 |
+| `record_value key value` | 使用 `RecordValue` 实例记录已有值，始终不收集引用。 |
+| `record_target "field"` / `record_target "field" (goal := name)` | 记录主目标或按名称解析的指定目标。 |
 | `execute` / `execute init` / `execute (label := "...")` | 调用声明时的上一版、V0 或已有标签的记录器；各版本共享同一个录制步骤。 |
 
 例如，先捕获一个假设，写入已有元数据变量，清除假设后再尝试捕获：
@@ -550,40 +548,31 @@ open Lean ProofScript
 script_macro snapshotThenClear "snapshot_then_clear" h:ident => `(tactic| clear $h:ident)
 script_recorder snapshotThenClear => do
   Lean.Elab.Tactic.withRollback do
-    record_goal "$goal_before"
+    record_target "$target_before"
     record_param "evidence_before" h
   let moduleName := toJson (← getEnv).mainModule
   record_value "module" moduleName
   execute
   Lean.Elab.Tactic.withRollback do
-    record_goal "$goal_after"
+    record_target "$target_after"
     record_param "evidence_after" h
 ```
 
-`record_param` 和 `record_value` 共用内部写入函数，但各自仅为该次调用打开不同的实例 scope：`ProofScript.ParamRecorder` 提供语法参数读取器，`ProofScript.ValueRecorder` 提供已有值转换。共享的 `Array`、`List`、`Option` 实例由元素所属 scope 决定是否可用。这只是默认实例可见性约定，并非严格的类型限制；显式打开 scope 或提供其他实例会改变可接受的类型。语句顺序决定读取到的 Lean 状态。真正的读取或转换失败会附带字段名报错并继续向外抛出；缺失的 `Option` 值属于正常结果，记录为字符串 `"null"`。每项记录会恢复临时 elaboration 状态，再提交值。若后续记录失败时需要回滚整个语句序列的字段，请用 `withRollback` 包住这段序列。录制只保存值，包含定理常量的表达式及嵌套容器也不收集文献引用；`dependencyCollection` 不影响这些操作。字段名直接传给录制语句；前后快照应使用不同字段名。
+`record_param` 和 `record_value` 共用内部写入函数，但使用不同的 class：`RecordParameter` 在指定上下文中读取语法参数，`RecordValue` 转换已经 elaboration 的值。内置实例直接可用；两个 class 仍保持 API 及类型签名上的区分。共享的 `Array`、`List`、`Option` 实例会组合其元素实例。语句顺序决定读取到的 Lean 状态。真正的读取或转换失败会附带字段名报错并继续向外抛出；缺失的 `Option` 值属于正常结果，记录为字符串 `"null"`。每项记录会恢复临时 elaboration 状态，再提交值。若后续记录失败时需要回滚整个语句序列的字段，请用 `withRollback` 包住这段序列。录制只保存值，包含定理常量的表达式及嵌套容器也不收集文献引用；`dependencyCollection` 不影响这些操作。字段名直接传给录制语句；前后快照应使用不同字段名。
 
-`script_recorder` 支持手写 `script_recorder foo (label := "...") => do ...` 和 `script_recorder foo (label := "...") auto (intro := [...], clear := [...])`，标签可省略。生成器读取原始 script 注册的 `kind` 和 `continuation`，自动管理录制对象，并为 strategy 在 body 成功后准备分支。同一 ID 的标签不能重复，只能引用声明前已存在的版本（包括导入的版本）。
+`script_recorder` 支持手写 `script_recorder foo (label := "...") => do ...`，标签可省略。生成器读取原始 script 注册的 `kind` 和 `continuation`，自动管理录制对象，并为 strategy 在 body 成功后准备分支。同一 ID 的标签不能重复，只能引用声明前已存在的版本（包括导入的版本）。
 
-`record_value` 支持 `RecordedValue`、`Json`、`String`、`Bool`、`Nat`、`Int` 和 `Expr`，数组、列表、optional 会组合其元素的实例。`RecordValue.record value` 返回 `TacticM RecordedValue`，由实例决定记录哪些事实。需要目标上下文的语法参数由 `RecordParameter.record value context` 读取。特殊需求由手写 `script_recorder` 选择捕获逻辑和时机。转换过程隔离执行，失败时必须报错。若需在执行前捕获、执行后写入，使用 `recordValueFrom` 保存完整值：
+`record_value` 支持 `RecordedValue`、`Json`、`String`、`Bool`、`Nat`、`Int` 和 `Expr`，数组、列表、optional 会组合其元素的实例。`RecordValue.record value` 返回 `TacticM RecordedValue`，由实例决定记录哪些事实。需要目标上下文的语法参数由 `RecordParameter.record value context` 读取；`record_param_type` 使用 `RecordParameterType.record value context` 读取对应的 elaboration 类型。特殊需求由手写 `script_recorder` 选择捕获逻辑和时机。每个录制 doElem 都会隔离转换过程，在提交字段前恢复临时 elaboration 状态；失败时会报错。文献引用通过独立于录制值的路径收集。
 
-```lean
--- 放在 script_recorder 的 do 块内：
-let saved ← recordValueFrom "evidence" (expression h.raw)
-execute
-record_value "evidence" saved
-```
+`RecordedValue` 只表示一个 recorder 字段值，有普通 JSON、原生 `Lean.Expr` 和录制值数组三种形式，没有对象构造子。结构化输入应捕获一次，再在同一个 `withRollback` 范围内写入独立、等长的字段。`RecordedValue.expression expr` 原样保存表达式及其已有元数据，不查询上下文。默认 `Expr` 转换会实例化已赋值的表达式及 universe 元变量，再沿原结构始终将自由变量名称和命名类型描述添加为原生标量 `MData`。完整声明类型、局部定义值及应用 binder 描述不再收集。容器组合元素的转换结果；已有 `RecordedValue` 原样通过。
 
-这段代码保留执行前读取的值，再在执行后写入。文献引用通过独立于录制值的路径收集。
+`recordedProofJson` 在最终证明导出时统一分配节点编号并输出节点表 `expressions`。每个 recorder 字段标记为 `{"kind":"plain|expression|array","value":...}`，只有表达式叶子进入表达式图，`plain` JSON 对象（包括形似 `$ref` 的数据）保持不透明。标量元数据导出为 `mdata.data`，唯一结构子项为 `mdata.expr`；语法值不导出，元数据包装的 `data` 可以为空。渲染配置依赖沿原生表达式结构和有效的命名类型注解解析，不展开声明；录制参数和值不写入文献引用暂存区。结构见[证明 JSON Schema](docs/schema/recording-proof.schema.json)。格式变化后须重新运行 `lake build MyLibrary:ps4html`，`ps4html make --cache` 不迁移旧数据。
 
-`RecordedValue` 只表示一个 recorder 字段值，有普通 JSON、原生 `Lean.Expr` 和录制值数组三种形式，没有对象构造子。结构化输入应捕获一次，再在同一个 `withRollback` 范围内写入独立、等长的字段。`RecordedValue.expression expr` 原样保存表达式及其已有元数据，不查询上下文。默认 `Expr` 转换调用 `recordExpression`，实例化已赋值的表达式及 universe 元变量，再沿原结构始终将自由变量名称和命名类型描述添加为原生标量 `MData`。完整声明类型、局部定义值及应用 binder 描述不再收集。容器组合元素的转换结果；已有 `RecordedValue` 原样通过。
-
-`recordedProofJson` 在最终证明导出时统一分配节点编号，输出节点表及显式 `expressionRoots`。证明文档和计算函数对象均要求 `"recordingProtocol": 2`；每个 recorder 字段标记为 `{"kind":"plain|expression|array","value":...}`，只有表达式叶子注册根路径，`plain` JSON 对象（包括形似 `$ref` 的数据）保持不透明。标量元数据导出为 `mdata.data`，唯一结构子项为 `mdata.expr`；语法值及空包装不导出。渲染配置依赖沿原生表达式结构和有效的命名类型注解解析，不展开声明；录制参数和值不写入文献引用暂存区。结构见[证明 JSON Schema](docs/schema/recording-proof.schema.json)。格式变化后须重新运行 `lake build MyLibrary:ps4html`，`ps4html make --cache` 不迁移旧数据。
-
-手写 recorder 可以捕获一次结构化输入并逐字段写入；表达式叶子使用 `recordExpression`：
+手写 recorder 可以捕获一次结构化输入并逐字段写入；表达式叶子使用 `record_value` doElem：
 
 ```lean
 -- 位于手写 script_recorder 的 do 块内：
-let evidenceTerm ← recordExpression evidence.term
+let evidenceTerm ← RecordValue.record evidence.term
 let evidenceLabel := evidence.label
 Lean.Elab.Tactic.withRollback do
   record_value "evidence_term" evidenceTerm
@@ -604,7 +593,7 @@ decl_info templates LE.le + [
 ]
 ```
 
-符号简写默认 formula 模式；需要文本模式时填写 `mode := text`。简写将保留模板放到列表首位，不更改已有 default_template。普通 label（包括 formula）均可无语言或带语言，查找顺序是当前语言、无语言、英语。普通根字段整体替换，extra 按键合并；独立模块对同一普通根字段写入相同值也算冲突。calc 只按字面显示 alias 最终目标的 calc_symbol，缺省取该目标 name，不受模板选择影响。`import ProofScript` 不安装数学展示预设。别名、模板删除、括号和迁移见 [Info 命令说明](docs/Info-Commands-zh.md)。动态 `#*` 及旧嵌套字段不受支持。
+符号简写默认 formula 模式；需要文本模式时填写 `mode := text`。简写将保留模板放到列表首位，不更改已有 default_template。普通 label（包括 formula）均可无语言或带语言，查找顺序是当前语言、无语言、英语。普通根字段整体替换，extra 按键合并；独立模块对同一普通根字段写入相同值也算冲突。calc 的连接符取自 alias 最终目标的 calc_symbol，缺省取该目标 name；其渲染模式跟随该目标被选中的模板：formula 模式下按公式交给 KaTeX，text 模式下按字面文本显示。`import ProofScript` 不安装数学展示预设。别名、模板删除、括号和迁移见 [Info 命令说明](docs/Info-Commands-zh.md)。动态 `#*` 及旧嵌套字段不受支持。
 
 策略也使用 `script_recorder foo => do ...`。证明分支标签由执行器提供，命名 continuation 来自注册信息，手写 recorder 无需读取或重复传入这些路由信息：
 
@@ -613,26 +602,26 @@ script_macro rememberTrue (kind := strategy, continuation := `rest)
   "remember_true" h:ident => `(tactic| script_claim $h:ident : True)
 
 script_recorder rememberTrue => do
-  record_goal "$goal_before"
+  record_target "$target_before"
   execute
   record_param "hypothesis" h (goal := `rest)
 ```
 
 块在 body 成功后自动准备分支，body 提前 `return` 也不会跳过收尾。收尾会重新解析最终目标，并在关闭录制对象前调用 `prepareBranches`；异常时回滚整个块，不准备分支。之后由 script 执行器推进分支证明，并将其合并回父步骤。
 
-省略目标时使用调用处的上下文。`record_param` 和 `record_goal` 统一通过 `(goal := name)` 指定 `Name` 类型的目标名称，例如 ``record_param "h_after" h (goal := `rest)`` 或 ``record_goal "rest_goal" (goal := `rest)``。名称先做完整匹配，再做唯一后缀匹配。目标不存在或名称有歧义都会报错。
+省略目标时使用调用处的上下文。`record_param` 和 `record_target` 统一通过 `(goal := name)` 指定 `Name` 类型的目标名称，例如 ``record_param "h_after" h (goal := `rest)`` 或 ``record_target "rest_goal" (goal := `rest)``。名称先做完整匹配，再做唯一后缀匹配。目标不存在或名称有歧义都会报错。
 
-普通自动录制器写入 `$goal_before` 和 `$goal_after`，策略自动录制器只写入 `$goal_before`；每个表达式字段保存原生表达式及其读取函数选定的注解。手写录制器通过 `record_goal` 写入目标。没有剩余目标时，目标字段值为字符串 `"completed"`；普通值写入始终不添加文献。模板字段名应与对应 recorder 实际提供的字段匹配。
+普通录制器写入 `$target_before` 和 `$target_after`，策略录制器只写入 `$target_before`；每个表达式字段保存原生表达式及其读取函数选定的注解。手写录制器通过 `record_target` 写入目标。没有剩余目标时，目标字段值为字符串 `"completed"`；普通值写入始终不添加文献。模板字段名应与对应 recorder 实际提供的字段匹配。
 
 内置 `cases_by` 在执行前记录 `subject`，`contra` 在执行后记录 `hypothesis`。这两个展示值使用 `record_value`，其 `h` 参数使用 `record_param`。`embed` 记录实际参数和目标快照，回放时由内部 recorder 记录证明数据；这些录制操作都不收集文献引用。
 
 默认执行前捕获使用 `<参数名>_before` 字段名，内置模板相应使用 `change.equation_before`、`exact_proj.value_before` 和 `provide.data_before`。`let` 从新引入的局部定义读取 `value` 作为参数捕获，`name`、`type` 作为普通值写入；`calc` 和 `infer` 在各自时机捕获 `init` 及等长的 `chain_rhs` / `chain_proof`（calc 另有 `chain_relation`），并在同一个回滚范围内写入。当前字段映射见[录制值协议](docs/Recording-Value-Refactor-Protocol-zh.md)。
 
-普通自动录制器对普通参数在执行前后分别捕获；`intro` 参数只在执行后捕获，`clear` 参数只在执行前捕获。strategy 自动录制器在执行前捕获非 `intro` 参数，并跳过 `intro` 参数。手写 DSL 直接由语句位置决定时机。用户参数名和录制键名必须非空，且不能以 `$` 开头；其他自定义字段允许写入，展示所需字段及值结构由 PS4HTML 检查。同一步骤内后一次成功写入同名字段会覆盖前一次值；写入失败时保留此前的值。声明阶段检查无效名称以及 `intro` / `clear` 冲突。
+手写 DSL 直接由语句位置决定捕获时机。用户参数名和录制键名必须非空，且不能以 `$` 开头；其他自定义字段允许写入，展示所需字段及值结构由 PS4HTML 检查。同一步骤内后一次成功写入同名字段会覆盖前一次值；写入失败时保留此前的值。声明阶段检查无效名称。
 
 块成功时保留 tactic 执行结果，失败时回滚 Lean 状态、录制值和文献引用。嵌套块预留固定录制位置，内层结束后外层仍可继续写入；最后一个目标关闭后也可记录纯数据。LaTeX 编译、资源文件写入等外部 IO 不随 Lean 状态回滚。自定义 `TacticM` 代码可在 `execute` 前后运行，但录制器仍须通过 `execute` 到达 V0；可复用的录制辅助函数声明 `[RecordingStep]`，使用调用方的录制作用域。
 
-参见可运行的[录制 API 示例](examples/recording/RecordingAPI.lean)。新增类别在 `ProofScript.ParamRecorder` 命名空间中定义 `RecordValue (TSyntax \`categoryName)` 的 `scoped instance`，数组和 optional 输入自动组合该实例。
+参见可运行的[录制 API 示例](examples/recording/RecordingAPI.lean)。新增类别可在需要的命名空间中定义对应的 `RecordParameter (TSyntax \`categoryName)` 和 `RecordParameterType (TSyntax \`categoryName)` 实例，数组和 optional 输入会自动组合它们。
 
 暂不支持使用像 `macro_rules` / `elab_rules` 一样的方式定义脚本策略.
 
@@ -641,7 +630,7 @@ script_recorder rememberTrue => do
 使用 `#page theorem` 或 `#page lemma` 声明页面定理，再运行 `lake build MyLibrary:ps4html` 导出。两者在页面 JSON 中分别使用
 `"theorem"` 和 `"lemma"` 标签。
 发布后的证明数据位于 Lean 项目的 `.ProofScript/proofs/<模块路径>/`。`lake build <库名>:proofscriptExport` 可只导出数据，不渲染 HTML。
-每个证明树顶层都包含 `"recordingProtocol": 2`、`module`、完整 Lean 源码 `code`、`statement`、表达式表 `expressions` 和根路径清单 `expressionRoots`；模块导出还包含步骤契约绑定 `bindings`。脚本模式另有录制的步骤数组 `proof`。每项步骤有框架管理的 `$ruleId`，以及带标记的 `$time_before`、`$time_after` 字段（单调时钟纳秒整数）；策略还可包含 `$branches`，各分支的 proof 使用相同格式。显式 `auto` 为普通录制器写入 `$goal_before` / `$goal_after`，为策略录制器写入 `$goal_before`。
+每个证明树顶层都包含 `module`、完整 Lean 源码 `code`、`statement` 和表达式表 `expressions`；模块导出还包含步骤契约绑定 `bindings`。脚本模式另有录制的步骤数组 `proof`。每项步骤有框架管理的 `$ruleId`，以及带标记的 `$time_before`、`$time_after` 字段（单调时钟纳秒整数）；策略还可包含 `$branches`，各分支的 proof 使用相同格式。显式 `script_recorder` 为普通录制器写入 `$target_before` / `$target_after`，为策略录制器写入 `$target_before`。
 
 `:= script` 中直接使用无前缀 DSL 名称，框架会自动补全 `script_` 前缀并检查每一步，在页面构建时录制；`:= by` 接受普通 Lean
 策略，但不能使用 ProofScript 的脚本策略。后者仍导出定理陈述及其表达式图，但不输出步骤数组 `proof`。文献引用收集独立于录制，参见[自动文献采集](#自动文献采集)。
@@ -657,67 +646,66 @@ Info 命令在普通模式仍检查字段与目标，但不记录更新；两种
 
 ## ProofText
 
-`#page text` 接受一个 Lean 字符串字面量, 并作为专属的轻量标记语言 ProofText 进行解析, 其在语法上与 Typst 大致相近.
-
-````lean
-#page text r#"
-= ProofText Overview <overview>
-
-This paragraph contains *bold*, _emphasis_, *_bold emphasis_*,
-~~deleted~~, __underlined__, ==highlighted==, x^2^, a~n~,
-`inline code`, $x + y$, and [a link](https://example.com).
-
-- First item
-- Second item
-
-+ First step
-4. Forced fourth step
-+ Automatically numbered fifth step
-
-> A quoted paragraph.
-
-$$
-\int_0^1 x^2\,dx = \frac{1}{3}
-$$
+`#page text` 与 `#page title` 直接采用 `{...}`（或 `#{...}#`）包裹的 TeX 风格内建标记语言 ProofText DSL，无需字符串字面量，并支持可选的 `(label := <ident>, lang := <lang>)` 多语言元数据。
 
 ```lean
+#page title (label := overview, lang := en) { ProofText\ Overview }
+
+#page text (label := «overview-text», lang := en) #{
+This\ paragraph\ contains\ \b{bold},\ \i{emphasis},\ \b{\i{bold\ emphasis}},
+\d{deleted},\ \u{underlined},\ \h{highlighted},\ x\^{2},\ a\_{n},
+\rm{serif},\ \sf{sans-serif},\ \tt{monospace},\ \code{inline code},
+$x + y$,\ and\ \link[https://example.com]{a\ link}.
+
+\-{First\ item}
+\-{Second\ item}
+
+\+{First\ step}
+\4{Forced\ fourth\ step}
+\+{Automatically\ numbered\ fifth\ step}
+
+\"{A\ quoted\ paragraph.}
+
+\[lean]{
 theorem example : True := by
   trivial
+}
+}#
 ```
-"#
-````
+
+可在同目录旁创建 `i18n.lean` 文件，显式 `import` 页面模块并使用 `add_i18n title <label> [ ... ]` 和 `add_i18n text <label> [ ... ]` 为带 `label` 的标题与正文补充多语言翻译（`proofscriptExport` 与 `ps4html` 会自动发现并导出至 `.ProofScript/i18n/`）。
 
 ### 块级结构
 
-- 1 至 4 级标题: 置于行首的 `= TITLE` / ... / `==== TITLE` , 其中 `TITLE` 为标题名称
-- 自定义标签的标题: `== TITLE <label>` , 其中 `label` 为标签名称
-- 普通段落
-- 无序列表: 由行首的 `-` 引导
-- 有序列表: 由行首的 `+` 引导
-- 强制序号的有序列表: 由行首的 `n.` 引导, 其中 `n` 是任意自然数
-- 引用块: 由行首的 `>` 引导
-- 行间公式: 由独占整行的 `$$` 包裹
-- 整段代码块: 由 <code>```</code> 包裹, 支持语言标注
+- 独立页面标题: `#page title (label := <ident>, lang := <lang>) {...}` 与 `#page sub ... title {...}`
+- 普通段落: 单次换行自动转化为空一格，连续两次及以上换行（空行）分段，单独 `\ ` 占据空段落
+- 无序列表: `\-{...}`（相邻单次换行自动合并，空行拆分为独立列表，支持递归嵌套子段落与子列表）
+- 有序列表: `\+{...}`（自动编号）或 `\<num>{...}`（强制序号，如 `\4{...}`）
+- 引用块: `\"{...}`（内部可递归包含多段落、列表、代码块等）
+- 独立代码块: `\[lang]{...}` 或 `\[lang]#...#{...}#...#`（`\[]{...}` 表示无语言标注）
+- Elaboration 块: 新段落起始处独占一行的 `\elab(...){...}`
 
 ### 行内结构
 
 | 语法 | 含义 |
 | --- | --- |
-| `*text*` | 粗体 |
-| `_text_` | 强调 |
-| `*_text_*` | 粗体强调 |
-| `~~text~~` | 删除线 |
-| `__text__` | 下划线 |
-| `==text==` | 高亮 |
-| `x^2^` | 上标 |
-| `a~n~` | 下标 |
-| `` `code` `` | 行内代码 |
+| `\b{text}` | 粗体 |
+| `\i{text}` | 斜体 |
+| `\u{text}` | 下划线 |
+| `\d{text}` | 删除线 |
+| `\h{text}` | 高亮 |
+| `x\^{2}` | 上标 |
+| `a\_{n}` | 下标 |
+| `\rm{text}` / `\sf{text}` / `\tt{text}` | 衬线体 / 非衬线体（默认） / 等宽体 |
+| `\code{code}` / `\code#{code}#` | 行内代码 |
 | `$x + y$` | 行内数学公式 |
-| `[text](url)` | 链接 |
-| `@<label>` | 标题引用 |
-| `@thm:Lean.DeclarationName` | 定理引用（跨模块使用完整限定名） |
-| `@def:Lean.DeclarationName` | 定义或缩写定义引用（跨模块使用完整限定名） |
-| `@fig:label` | 图片或 LaTeX 组件引用 |
+| `\elab(...){term}` | 行内 Lean 表达式 elaboration |
+| `\link[url]{text}` | 链接 |
+| `\title{label}` | 标题引用 |
+| `\thm{Lean.DeclarationName}` | 定理引用（跨模块使用完整限定名） |
+| `\def{Lean.DeclarationName}` | 定义或缩写定义引用（跨模块使用完整限定名） |
+| `\fig{label}` | 图片或 LaTeX 组件引用 |
+| `\ ` / `\$` / `\\` / `\{` / `\}` | 空格与特殊字符转义 |
 
 ProofText 源代码和解析后的语义 AST 将由 ProofScript 统一导出至页面 JSON 文件中, 以下文档供参考:
 
@@ -900,16 +888,14 @@ def chooseOffset (large : Bool) : Nat := if large then 128 else 112
 不承诺 Lean 编译器内部 IR 的浏览器 ABI；实际执行方式由版本化 renderer ID 和 manifest 共同决定。
 详见 `docs/Frontend-Computation-Handoff-zh.md`。
 
-函数来源信息使用带标量 `MData` 的原生表达式和独立的纯编码边界。默认命令及 `ComputationFunction.encode` / `ComputationComponent.encode` 输出函数自有表达式节点表及 `expressionRoots`；根路径相对于 `function`。声明名称和可读类型是该 recorder 明确输出的普通字段。finalizer 保留完整 function 数据，并提供 JSON 字符串调用所需的资源。
+函数来源信息使用带标量 `MData` 的原生表达式和独立的纯编码边界。默认命令及 `ComputationFunction.encode` / `ComputationComponent.encode` 输出函数自有表达式节点表。声明名称和可读类型是该 recorder 明确输出的普通字段。finalizer 保留完整 function 数据，并提供 JSON 字符串调用所需的资源。
 
-`ComputationFunction` 分别保存声明、可读类型、函数表达式及实现，不使用 `RecordedValue` 包装；它拥有独立的表达式表及根路径。函数和组件均通过返回 `Except String Json` 的 `.encode` 校验后完整导出，不提供绕过校验的 `ToJson` 实例。协议 2 的证明与函数导出分别对照 `docs/schema/recording-proof.schema.json` 和 `docs/schema/recording-function.schema.json`。
+`ComputationFunction` 分别保存声明、可读类型、函数表达式及实现，不使用 `RecordedValue` 包装；它拥有独立的表达式表及根路径。函数和组件均通过返回 `Except String Json` 的 `.encode` 校验后完整导出，不提供绕过校验的 `ToJson` 实例。证明与函数导出分别对照 `docs/schema/recording-proof.schema.json` 和 `docs/schema/recording-function.schema.json`。
 
 计算入口必须形如 `α → β` 或 `α → Except String β`，并存在 `Lean.FromJson α` 与
 `Lean.ToJson β`。命令将 `String → String` wrapper 和构建描述持久化到 `.olean`；设置与项目 Lean 版本匹配的 `PROOF_SCRIPT_LEAN_WASM_PREFIX` 后，`lake build MyLibrary:proofscriptExport` 会在模块发布前构建、封存可执行 Wasm，并将页面 execution 更新为 `ready`。`ps4html` 只渲染已完成的资源。前端实现参见 `docs/Frontend-Computation-Handoff-zh.md`。
 
 当前计算构建流程与 renderer API 参见 `docs/Frontend-Computation-Handoff-zh.md`。
-
-前端 renderer 可先使用 [Fibonacci 示例](examples/site/PS4HTMLDemo/Fibonacci.lean)做端到端测试。
 
 ## 统一 Info 配置
 
@@ -957,7 +943,7 @@ run_cmd do
 
 ## 页面导出
 
-`lake build MyLibrary:proofscriptExport` 以页面模式编译，并在每个模块成功后独立固化 Info、生成 JSON、复制图片和构建可执行 Wasm；完整库目标还在所有模块完成后统一固化所有已配置声明和脚本，发布 `.ProofScript/info/<库名>.json`，有冲突或无效配置则库目标失败。`lake build MyLibrary:ps4html` 等全部模块导出成功才启动 Python 渲染。单模块目标使用 `lake build +Project.Module:proofscriptExport` 或 `:ps4html`。格式变化后需重新构建导出产物。`.ProofScript/manifests/modules/` 中的完成清单记录各模块文件与 SHA-256，`manifests/targets/` 定义本次渲染范围。`info`、`pages`、`proofs`、`resources` 按 Lean 模块路径组织，纯配置模块没有模块级 Info 或页面 JSON。模块固化或资源构建失败时保留旧模块输出，其他成功模块不回滚，但本次不会启动渲染。`ps4html make --cache` 只用已完成的库目标清单重新渲染，不调用 Lean。见[导出布局说明](docs/ProofScript-Export-Layout-zh.md)。
+`lake build MyLibrary:proofscriptExport` 以页面模式编译，并在每个模块成功后独立固化 Info、生成 JSON、复制图片和构建可执行 Wasm；完整库目标还在所有模块完成后统一固化所有已配置声明和脚本，发布 `.ProofScript/<库名>-info.json`，有冲突或无效配置则库目标失败。`lake build MyLibrary:ps4html` 等全部模块导出成功才启动 Python 渲染。单模块目标使用 `lake build +Project.Module:proofscriptExport` 或 `:ps4html`。格式变化后需重新构建导出产物。`.ProofScript/manifests/modules/` 中的完成清单记录各模块文件与 SHA-256，`manifests/targets/` 定义本次渲染范围。`info`、`pages`、`proofs`、`resources` 按 Lean 模块路径组织，纯配置模块没有模块级 Info 或页面 JSON。模块固化或资源构建失败时保留旧模块输出，其他成功模块不回滚，但本次不会启动渲染。`ps4html make --cache` 只用已完成的库目标清单重新渲染，不调用 Lean。见[导出布局说明](docs/ProofScript-Export-Layout-zh.md)。
 
 ## 环境要求
 
@@ -980,7 +966,7 @@ dvisvgm --version
 - `#page theorem` 和 `#page lemma` 目前不为 `mutual` block 中的声明提供页面语义；请使用独立的非 mutual 声明。mutual 页面定理不在当前支持的语法边界内。
 - `script` 只允许带 `script_` 前缀的已注册策略，不支持任意 Lean tactic，也不支持 bullet `·`。
 - 原生 `:= by` 使用普通 Lean tactic mode，不会隐式启用 ProofScript script tactics；需要 recorded script steps 时必须使用 `:= script`。
-- `script_recorder <id> auto` 只支持有限的 parser 参数形式；不支持时命令立即报错，可改用手写 `script_recorder`。仅使用 V0 时不导出参数或目标快照。
+- 仅使用 V0 时不导出参数或目标快照；需显式声明 `script_recorder <id> => do ...` 来记录参数、目标和上下文。
 - `complete_induction` 当前是自然数强归纳模板。
 - 文献列表展示已注册 `theorem_info` 元数据的声明。自动引用来自完成后的证明；参数和值的录制不产生文献引用。
 - ProofText 引用在 elaboration 时只检查语法，不验证引用目标一定存在；跨页面索引应由下游消费者建立。

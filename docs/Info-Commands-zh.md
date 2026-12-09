@@ -134,7 +134,7 @@ script_info snapshotRule {
 
 第二项是录制对象的完整字面键名，`"foo.bar"` 不表示嵌套路径。字段顺序就是展示顺序，允许重复展示名或重复引用同一字段；字段缺失显示“未记录”，录制值为字符串 `"completed"` 只在目标状态字段表示完成；其他 `plain` JSON（如 `null`）按 JSON 代码展示。`board := []` 清空并隐藏下方区域。手写录制器可用 `record_param "evidence" h`、`record_value "label" "captured"` 等记录对应值。
 
-仪表盘左右侧的上下文分别取 `$context_before` / `$context_after`，每个字段都是与定理表述相同形状的对象：`parameters` 保存变量、类型和 `instance` 标记，`conditions` 保存命题条件。参数通过统一的 `parameter_template` 渲染；条件只显示表达式，不显示 Lean 局部变量名。目标取 `$goal_before` / `$goal_after`。自动录制器会在录制目标前后同步录制上下文；手写录制器仍使用 `record_context "$context_before"` 或 `record_context "$context_after"`（也可加 `(goal := `标签)`）。未记录上下文时不显示该侧上下文；空上下文是两个空数组。目标缺失显示“未记录”，目标值为 `"completed"` 才显示“✓目标已完成”。当前只有普通 script 的自动模板步骤支持仪表盘；`unknown`、`calc`、`infer`、`introducer` 等特殊步骤暂不支持，即使在相应配置上写了 `board` 也不会显示。
+仪表盘左右侧的上下文分别取 `$context_before` / `$context_after`，每个字段都是与定理表述相同形状的对象：`parameters` 保存变量、类型和 `instance` 标记，`conditions` 保存命题条件。参数通过统一的 `parameter_template` 渲染；条件只显示表达式，不显示 Lean 局部变量名。目标取 `$target_before` / `$target_after`。自动录制器会在录制目标前后同步录制上下文；手写录制器仍使用 `record_context_before` 或 `record_context_after`（也可加 `(goal := `标签)`）。未记录上下文时不显示该侧上下文；空上下文是两个空数组。目标缺失显示“未记录”，目标值为 `"completed"` 才显示“✓目标已完成”。当前只有普通 script 的自动模板步骤支持仪表盘；`unknown`、`calc`、`infer`、`introducer` 等特殊步骤暂不支持，即使在相应配置上写了 `board` 也不会显示。
 
 ### 分支策略模板（进阶）
 
@@ -191,7 +191,7 @@ decl_info infixl HAdd.hAdd "+" (mode := formula, precedence := 65)
 decl_info postfix Nat.factorial "!" (mode := formula, precedence := 80)
 ```
 
-此外还有 `infix` 和 `infixr`。`relation` 把声明归为关系，prefix/postfix/infix 系列归为运算符；其余声明默认是 `concept`。简写默认采用公式模式；要改成文本模式可写 `mode := text`。prefix/postfix 要求声明恰有一个显式参数，relation/infix 系列恰有两个。relation 固定优先级为 50，并用提供的符号覆盖 `calc_symbol`；其他简写不会修改 `calc_symbol`。例如 Lean 字符串 `"\\le"` 表示 TeX `\le`，但 calc 中的连接符按**纯文本**显示，想用 `≤` 就另设 `calc_symbol`。中缀允许空符号以省略乘号等，其余简写不允许空符号。
+此外还有 `infix` 和 `infixr`。`relation` 把声明归为关系，prefix/postfix/infix 系列归为运算符；其余声明默认是 `concept`。简写默认采用公式模式；要改成文本模式可写 `mode := text`。prefix/postfix 要求声明恰有一个显式参数，relation/infix 系列恰有两个。relation 固定优先级为 50，并用提供的符号覆盖 `calc_symbol`；其他简写不会修改 `calc_symbol`。例如 Lean 字符串 `"\\le"` 表示 TeX `\le`，calc 连接符在 formula 模式下会作为公式显示；若需要纯文本（例如显示 `≤` 而不经过 TeX），可设 `mode := text` 并使用文本字符。中缀允许空符号以省略乘号等，其余简写不允许空符号。
 
 ### 自定义表达式模板
 
@@ -244,18 +244,27 @@ decl_info alias MyEqual → Eq
 
 wrapper 显示指定的原始参数（索引从 0 开始，**包含隐式参数**），要求完整应用；alias 将展示转发到已有声明，不展开 Lean 定义，也不要求两端的原生参数布局一致。alias 可以指向尚未配置展示信息的声明，但不能指向不存在的声明或构成环。这两类声明不使用自身模板；对应活动字段 `wrapper_index`、`alias_target` 缺失或无效会报错。原生 theorem 仍按定理名称显示，不转发不活跃的 alias 配置。
 
-`calc_symbol` 是 calc 块中的非空纯文本连接符，不解析为 TeX；未设置时按语言选名称。alias 使用最终目标的 `calc_symbol` 或名称，而不是自身的这两个字段。更换模板不影响 calc 连接符。
+`calc_symbol` 是 calc 块中的非空连接符；未设置时按语言选名称。其显示模式跟随最终目标被选中模板的 `mode`：formula 模式下按 TeX 公式渲染，text 模式下按纯文本转义显示。alias 使用最终目标的 `calc_symbol` 或名称，而不是自身的这两个字段。
 
-`var_name` 是该类型的匿名变量前缀。`parameter_template` 可以给定理参数提供文字描述，例如：
+`var_name` 是该类型的匿名变量前缀。`parameter_template` 可以给定理参数提供单条或多语言描述，使用同样的 `template%` 字面量语法（外层为 `{ ... }` 文本模式或 `${ ... }$` 公式模式，内部可用 `$ ... $` 切换模式，可选 `raw` 切换为包含隐式参数的全部原始参数编号）：
 
 ```lean
 decl_info Nat {
   var_name := "n",
-  parameter_template := some "$#self\\in\\mathbb{N}$"
+  parameter_template := template% ${ self "\\in " type }$
+}
+
+decl_info Fin {
+  var_name := "k",
+  parameter_template := [
+    default => template% ${ self "\\in " type }$
+    zh => template% { "小于 " $ arg(0) $ " 的自然数 " $ self $ }
+    en => template% { "natural number " $ self $ " less than " $ arg(0) $ }
+  ]
 }
 ```
 
-其中 `#self` 指参数本身，`#type` 指完整类型，`#N` 按类型声明的显式参数编号；它与上面的表达式模板语法相互独立，不支持 `@` 或 `#*`。更多变量命名规则见 [Lean2TeX 说明](../tools/ps4html/Lean2TeX/README.md)。
+其中 `self` 指参数本身，`type` 指完整类型，`arg(N)` 按该模板的参数编号方式（默认显式参数，`raw` 时为全部原始参数）引用类型实参；不支持 `:优先级`、`arg!`、`binder` 或 `body`，普通表达式模板 `templates` 中也不能使用 `self` 和 `type`。同一列表中每种语言（及无语言的 `default`）最多配置一条，渲染时按“当前语言 → `default`（无语言）→ `en`”回退。更多变量命名规则见 [Lean2TeX 说明](../tools/ps4html/Lean2TeX/README.md)。
 
 ### 字段速查
 
@@ -268,19 +277,21 @@ decl_info Nat {
 | `templates` | `[]`；完整的表达式模板列表 |
 | `default_template` | `none`；最终列表非空且未指定时取首项 label |
 | `wrapper_index`、`alias_target` | `none`；相应 kind 的必要字段 |
-| `calc_symbol` | `none`；calc 中的纯文本连接符 |
-| `parameter_template` | `none`；定理参数描述 |
+| `calc_symbol` | `none`；calc 中的连接符；渲染模式跟随模板 |
+| `parameter_template` | `[]`；多语言定理参数描述模板列表（也支持直接写单条 `template%`） |
 | `extra` | 附加信息按键合并；未知根字段也保存于此 |
 
 ## 多次配置与列表增删
 
-同一目标可以多次配置：**没写的字段保留旧值，写出的普通根字段整体替换**。因此再次写 `templates := [...]` 不会只追加一种语言；`names`、`tags`、`board`、`color` 同理。想在当前可见列表中增删条目，可使用简写：
+同一目标可以多次配置：**没写的字段保留旧值，写出的普通根字段整体替换**。因此再次写 `templates := [...]` 不会只追加一种语言；`names`、`tags`、`parameter_template`、`board`、`color` 同理。想在当前可见列表中增删条目，可使用简写：
 
 ```lean
 decl_info names Nat + [{ lang := en, value := "Natural numbers" }]
 decl_info names Nat - [en]
 decl_info tags Nat + [{ lang := zh, value := "算术" }]
 decl_info tags Nat - [{ lang := zh, value := "算术" }]
+decl_info parameter_template Nat + [zh => template% { "自然数 " $ self $ }]
+decl_info parameter_template Nat - [zh]
 
 script_info templates «exact» + [{ lang := en, tag := "Exact", content := "${value_before}" }]
 script_info templates «exact» - [en]

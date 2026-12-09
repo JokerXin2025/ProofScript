@@ -97,7 +97,7 @@
         carryToLinks(choices);
         return true;
     }
-    window.PS4HTMLNavigationState = {read, save, carryToLinks, carryToUrl, project};
+    window.PS4HTMLNavigationState = {read, save, carryToLinks, carryToUrl};
     document.addEventListener("DOMContentLoaded", () => carryToLinks());
     window.addEventListener("popstate", () => carryToLinks());
 })();

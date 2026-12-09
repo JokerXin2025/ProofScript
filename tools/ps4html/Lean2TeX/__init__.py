@@ -22,16 +22,27 @@ Lean2TeX 是 PS4HTML 的 Python 语义渲染模块。ProofScript 导出原生表
 
 from __future__ import annotations
 
-from .core import Expr2TeX, load
+from .core import Expr2TeX, RenderedRelation, load
 from .expr import flatten_app, unwrap_mdata
 from .macros import MacroRegistry
-from .model import DisplayNode, DisplayTemplate, Macro, TemplateInstruction, RenderTarget, Unwrap, RenderDiagnostic, RenderLimitError
+from .model import (
+    DisplayNode,
+    DisplayTemplate,
+    Macro,
+    ParameterTemplate,
+    TemplateInstruction,
+    RenderTarget,
+    Unwrap,
+    RenderDiagnostic,
+    RenderLimitError,
+)
 from .semantic import SemanticConverter
 from .variable import VariableAllocator
 
 __all__ = [
     # 核心接口
     "Expr2TeX",
+    "RenderedRelation",
     "load",
     "DisplayNode",
     "RenderDiagnostic",
@@ -40,6 +51,7 @@ __all__ = [
     "Macro",
     "TemplateInstruction",
     "DisplayTemplate",
+    "ParameterTemplate",
     "RenderTarget",
     "Unwrap",
     "MacroRegistry",

@@ -97,7 +97,7 @@ private structure DeclMergeState where
   templates : InfoSlot DefinitionTemplates := #[]
   defaultTemplate : InfoSlot (Option String) := #[]
   calcSymbol : InfoSlot (Option String) := #[]
-  parameterTemplate : InfoSlot (Option String) := #[]
+  parameterTemplate : InfoSlot ParameterTemplates := #[]
   extra : ExtraView := {}
 
 private def DeclMergeState.reset (state : DeclMergeState) (graph : ModuleGraph)
@@ -126,12 +126,15 @@ private def DeclMergeState.apply (state : DeclMergeState) (graph : ModuleGraph)
 | ⟨.templates, value⟩ => { state with templates := writeField state.templates graph module value }
 | ⟨.defaultTemplate, value⟩ => { state with defaultTemplate := writeField state.defaultTemplate graph module value.value }
 | ⟨.calcSymbol, value⟩ => { state with calcSymbol := writeField state.calcSymbol graph module value.value }
-| ⟨.parameterTemplate, value⟩ => { state with parameterTemplate := writeField state.parameterTemplate graph module value.value }
+| ⟨.parameterTemplate, value⟩ => { state with parameterTemplate := writeField state.parameterTemplate graph module value }
 | ⟨.extra key, value⟩ => { state with extra := state.extra.write graph module key value }
 
 /-- Template list commands consume this slot without resolving unrelated conflicts. -/
 def DeclMergeState.readTemplates (state : DeclMergeState) : Except String DefinitionTemplates :=
   attachField "decl" state.target <| readField state.templates "templates" {}
+
+def DeclMergeState.readParameterTemplates (state : DeclMergeState) : Except String ParameterTemplates :=
+  attachField "decl" state.target <| readField state.parameterTemplate "parameter_template" {}
 
 def DeclMergeState.readNames (state : DeclMergeState) : Except String InternationalNames :=
   attachField "decl" state.target <| readField state.names "names" {}
@@ -160,7 +163,7 @@ def DeclMergeState.materialize (state : DeclMergeState) : Except String DeclInfo
       templates := ← readField state.templates "templates" {}
       default_template := ← readField state.defaultTemplate "default_template" none
       calc_symbol := ← readField state.calcSymbol "calc_symbol" none
-      parameter_template := ← readField state.parameterTemplate "parameter_template" none
+      parameter_template := ← readField state.parameterTemplate "parameter_template" {}
       extra := ← state.extra.read }
     return value
 

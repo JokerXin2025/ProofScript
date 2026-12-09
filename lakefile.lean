@@ -170,6 +170,25 @@ end ProofScriptPageBuild
 
 namespace ProofScriptPageBuild
 
+def discoverI18nModules (library : LeanLib) (owners : Array Lake.Module) : IO (Array Lake.Module) := do
+  let mut result : Array Lake.Module := #[]
+  for owner in owners do
+    let mut candidates : Array Name := #[]
+    if !owner.name.getPrefix.isAnonymous then
+      candidates := candidates.push (owner.name.getPrefix ++ `i18n)
+    else
+      candidates := candidates.push (owner.name ++ `i18n)
+    for i18nName in candidates do
+      unless owners.any (·.name == i18nName) || result.any (·.name == i18nName) do
+        let mod : Lake.Module := { lib := library, name := i18nName }
+        let file := mod.leanFile
+        if ← file.pathExists then
+          if let some parent := file.parent then
+            let entries ← parent.readDir
+            if entries.any (·.fileName == "i18n.lean") then
+              result := result.push mod
+  return result
+
 /-- Run a module export after its page-mode .olean and the independent exporter exist. -/
 def exportTarget (selection : PageTarget) : FetchM (Job FilePath) := do
   let ws ← getWorkspace
@@ -183,7 +202,11 @@ def exportTarget (selection : PageTarget) : FetchM (Job FilePath) := do
       opaqueWs := workspace, leanOptOverrides := options }) do
     let owners ← originalModules.mapM (mappedModule workspace)
     let library ← mappedLibrary workspace selection.lib
-    let inventory ← (← library.modules.fetch).await
+    let i18nOwners ← discoverI18nModules library owners
+    let exportOwners := owners ++ i18nOwners
+    let inventory ← match selection with
+      | .library _ => pure ((← (← library.modules.fetch).await) ++ i18nOwners)
+      | .module _ => pure exportOwners
     let mut exports : Job Unit := Job.pure ()
     let some exporter ← findLeanExe? `proofscriptModuleExport
       | error "ProofScript module exporter not found"
@@ -193,7 +216,7 @@ def exportTarget (selection : PageTarget) : FetchM (Job FilePath) := do
     let some framework := framework | error "ProofScript package not found"
     let output := ws.root.dir / ".ProofScript"
     let build := exportBuildRoot ws selection.lib
-    for owner in owners do
+    for owner in exportOwners do
       let compiled ← owner.leanArts.fetch
       let closure ← moduleClosure #[owner]
       let manifest := json% {
@@ -237,7 +260,7 @@ def exportTarget (selection : PageTarget) : FetchM (Job FilePath) := do
                s!"{encodedName owner.name}.json").toString,
             exporter.file.toString, publisher.toString] ++ scripts.map (·.toString),
           cwd := ws.root.dir }
-        if cache.exitCode == 0 then return
+        if cache.exitCode == 0 then return ()
         unless cache.exitCode == 1 do
           error s!"ProofScript export cache check failed: {cache.stderr}"
         proc {

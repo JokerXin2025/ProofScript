@@ -3,13 +3,12 @@ import Lean.Elab.Tactic
 import Lean.Parser.Term
 import ProofScript.Utils.Linter
 import ProofScript.Utils.Syntax
-import ProofScript.Script.Recording
-import ProofScript.Script.Recording.Binding
+import ProofScript.Script.Recorder
 import ProofScript.Script.Registry
 
 open Lean
-open Parser (atomic sepBy termParser nonReservedSymbol)
-open Parser.Term (ident doSeqItem doSeqIndent)
+open Parser (sepBy termParser)
+open Parser.Term (ident)
 open Parser.Command (macroArg macroRhs docComment)
 open Elab.Command (CommandElabM elabCommand liftIO expandMacroArg elabSyntax)
 
@@ -26,18 +25,8 @@ declare_syntax_cat scriptTactic (behavior := both)
     Keeping these parser combinators in this module lets Lean compile the generated
     command parsers without importing parser declarations from `Syntax.lean`. -/
 
-/-! Configuration values are syntax-level data. Identifier lists are kept as
-    identifiers rather than elaborated terms so config references can later be
-    attached to the generated rule body. -/
-def scriptCfgIdents := leading_parser "[" >> sepBy ident ", " >> "]"
-
-def scriptCfgBool := leading_parser nonReservedSymbol "true" <|> nonReservedSymbol "false"
-
 /-! A continuation is a quoted Lean name (for example ``continuation := `rest``). -/
-def scriptCfgName := leading_parser termParser
-
-def scriptCfgValue := leading_parser
-  atomic scriptCfgIdents <|> scriptCfgBool <|> scriptCfgName
+def scriptCfgValue := leading_parser termParser
 
 def scriptCfgItem := leading_parser ident >> ":=" >> scriptCfgValue
 
@@ -68,35 +57,6 @@ def withScriptMacroInfo (kind : Name) (action : MacroM Syntax) : MacroM Syntax :
 private def validateRegistrationId (id : TSyntax `ident) : CommandElabM Name := do
   return removeRoot id.getId.eraseMacroScopes
 
-/-- Check only the parameter readers used by this automatic recorder. -/
-private def validateAutoRecording (name : String) (args : Array (TSyntax ``macroArg))
-    (isStrategy : Bool) (config : AutoRecordingConfig) : CommandElabM Unit := do
-  for arg in args[1:] do
-    if let `(macroArg| $id:ident:$stx) := arg then
-      if isStrategy && config.intro.contains id.getId.eraseMacroScopes then continue
-      let inputType ← match ← paramBindingTypeTerm stx with
-        | .ok type => pure type
-        | .error msg => throwErrorAt id m!"[script recorder] '{name}': 参数 '{id.getId}' {msg}"
-      let structured := #[
-        "simpArgs", "rwRuleSeq", "location", "optConfig"]
-      if structured.any (fun kind => (toString inputType.raw).contains kind) then
-        throwErrorAt id m!"[script recorder] '{name}': 参数 '{id.getId}' 是结构化参数；请使用手写 script_recorder 捕获并逐字段写入"
-      let type ← `(term| ProofScript.RecordParameter $inputType:term)
-      let available ← Elab.Command.withScope
-          (fun scope => { scope with openDecls := OpenDecl.simple `ProofScript.ParamRecorder [] :: scope.openDecls }) do
-        Lean.Elab.Command.liftTermElabM do
-          Lean.pushScope
-          try
-            Lean.activateScoped `ProofScript.ParamRecorder
-            let type ← Lean.Elab.Term.elabTerm type none
-            match ← Lean.Meta.trySynthInstance type with
-            | .some _ => return true
-            | _ => return false
-          finally
-            Lean.popScope
-      unless available do
-        throwErrorAt id m!"[script recorder] '{name}': 参数 '{id.getId}' 缺少 RecordParameter 实例"
-
 open Lean.Parser.Syntax in
 /-- 从完整策略名构造 `macroArg`（str 字面量，含引号）。 -/
 def mkRawNameArg (name : String) : Syntax :=
@@ -125,7 +85,7 @@ private def recorderArguments (syntaxName : String)
   return recArgs
 
 /-- Install the hidden strategy payload as a scoped value before evaluating a
-    recorder body.  This is shared by automatic and handwritten recorders. -/
+    recorder body. -/
 private def recorderBody (rhs : TSyntax `term) (isStrategy : Bool) : CommandElabM (TSyntax `term) := do
   if isStrategy then
     `(term| ProofScript.withRecordingStrategyNodes
@@ -134,8 +94,9 @@ private def recorderBody (rhs : TSyntax `term) (isStrategy : Bool) : CommandElab
     pure rhs
 
 private def executeKind (stx : Syntax) : Bool :=
-  stx.getKind == ``doElemExecute || stx.getKind == ``doElemExecuteInit ||
-    stx.getKind == `ProofScript.«doElemExecute(Label:=_)»
+  match stx with
+  | `(doElem| execute) => true
+  | _ => false
 
 /-- Macro quotations carry quoted syntax, not a live invocation of a recorder. -/
 private partial def nestedExecute? (stx : Syntax) : Option Syntax :=
@@ -144,34 +105,34 @@ private partial def nestedExecute? (stx : Syntax) : Option Syntax :=
   else stx.getArgs.findSome? nestedExecute?
 
 /-- Restrict delegation to one direct statement in the outer do block. -/
-private def selectedExecute (rhs : TSyntax `term) : CommandElabM Syntax := do
+private def validateSingleExecute (rhs : TSyntax `term) : CommandElabM Unit := do
   let `(term| do $seq:doSeq) := rhs
     | throwErrorAt rhs "script_recorder body must be a `do` block"
   let items := seq.raw[0].getArgs
-  let mut selected : Option Syntax := none
+  let mut found := false
   for item in items do
     let elem := item[0]
     if executeKind elem then
-      if selected.isSome then throwErrorAt elem "script_recorder requires exactly one top-level `execute`"
-      selected := some elem
+      if found then throwErrorAt elem "script_recorder requires exactly one top-level `execute`"
+      found := true
     else if let some nested := nestedExecute? elem then
       throwErrorAt nested "`execute` must be a direct statement of the outer recorder `do` block"
-  let some result := selected
-    | throwErrorAt rhs "script_recorder requires exactly one top-level `execute`"
-  return result
+  unless found do
+    throwErrorAt rhs "script_recorder requires exactly one top-level `execute`"
 
 private def recorderSelection (registration : ScriptTacticRegistration)
-    (selected : Syntax) : CommandElabM Name := do
-  if selected.getKind == ``doElemExecuteInit then
-    return registration.recorders[0]!.kind
-  if selected.getKind == `ProofScript.«doElemExecute(Label:=_)» then
-    let label := (⟨selected[4]⟩ : TSyntax `str).getString
-    let some version := registration.recorders.find? (·.label == some label)
-      | throwErrorAt selected m!"unknown recorder label `{label}` for `{registration.ruleId}`"
+    (base : ScriptRecorderBase) (ref : Syntax) : CommandElabM Name := do
+  match base with
+  | .previous =>
+    let some version := registration.recorders.back?
+      | throwErrorAt ref m!"script registration `{registration.ruleId}` has no initial recorder"
     return version.kind
-  let some version := registration.recorders.back?
-    | throwErrorAt selected m!"script registration `{registration.ruleId}` has no initial recorder"
-  return version.kind
+  | .init =>
+    return registration.recorders[0]!.kind
+  | .labeled label =>
+    let some version := registration.recorders.find? (·.label == some label)
+      | throwErrorAt ref m!"unknown recorder label `{label}` for `{registration.ruleId}`"
+    return version.kind
 
 /-- Generate one entry and one directly callable body from the same raw parser
     pattern. The body takes the actual invocation and the shared recording step. -/
@@ -218,9 +179,9 @@ private def generateRecorderEntry
   let invokeBody ← `(term| $bodyId call step)
   let prepare ← `(term| do
     let nodes ← ProofScript.recordingStrategyNodes
-    let config ← ProofScript.currentRecordingConfig
+    let contract ← ProofScript.selectedRecordingContract
     ProofScript.withPreparedStrategyBranches step $invokeBody
-      (ProofScript.resolveStrategyContexts nodes (config.bind (·.continuation))))
+      (ProofScript.resolveStrategyContexts nodes (contract.bind (·.continuation))))
   let entry ← if isStrategy then
       `(term| Lean.Elab.Tactic.withMainContext <| do
         let call ← getRef
@@ -305,8 +266,6 @@ private def parseScriptCfg (cfg : Syntax) : CommandElabM ScriptRecordingConfig :
       throwErrorAt item m!"duplicate script config field `{key}`"
     assigned := key :: assigned
     match key with
-    | "intro" | "clear" =>
-        throwErrorAt item "`intro` and `clear` belong to `script_recorder <id> auto`"
     | "kind" =>
         let names := collectIdentNames item
         let kind ← if names.contains "tactic" then pure .tactic
@@ -321,12 +280,39 @@ private def parseScriptCfg (cfg : Syntax) : CommandElabM ScriptRecordingConfig :
     | _ => throwErrorAt item m!"unknown script config field `{key}`"
   return result
 
-private def duplicateNames (names : Array Name) : Option Name := Id.run do
-  let mut seen : List Name := []
-  for name in names do
-    if seen.contains name then return some name
-    seen := name :: seen
-  return none
+private partial def stringLiteral? (stx : Syntax) : Option String :=
+  if let some str := stx.isStrLit? then some str
+  else stx.getArgs.findSome? stringLiteral?
+
+private def parseRecorderCfg (cfg : Syntax) : CommandElabM ScriptRecorderConfig := do
+  let mut result : ScriptRecorderConfig := {}
+  let mut assigned : List String := []
+  for item in cfg.getArgs[1]!.getArgs do
+    if item.isAtom then continue
+    let some key := (collectIdentNames item).head? | throwErrorAt item "invalid recorder config field"
+    if assigned.contains key then
+      throwErrorAt item m!"duplicate recorder config field `{key}`"
+    assigned := key :: assigned
+    match key with
+    | "label" =>
+        let some value := stringLiteral? item[2]
+          | throwErrorAt item "recorder config `label` requires a string literal"
+        if value.isEmpty then
+          throwErrorAt item "recorder label must not be empty"
+        result := { result with label := some value }
+    | "base" =>
+        if let some value := stringLiteral? item[2] then
+          if value.isEmpty then
+            throwErrorAt item "recorder base label must not be empty"
+          result := { result with base := .labeled value }
+        else
+          let names := collectIdentNames item[2]
+          let base ← if names == ["init"] then pure .init
+            else if names == ["previous"] then pure .previous
+            else throwErrorAt item "recorder config `base` requires `init`, `previous`, or a label string"
+          result := { result with base }
+    | _ => throwErrorAt item m!"unknown recorder config field `{key}`"
+  return result
 
 /-- Check configuration references against the original named macro arguments. -/
 private def validateCfgParams (name : String) (cfg : ScriptRecordingConfig)
@@ -338,42 +324,6 @@ private def validateCfgParams (name : String) (cfg : ScriptRecordingConfig)
         throwErrorAt id m!"[script config] '{name}': invalid parameter name `{parameter}`: field names starting with `$` are reserved"
   if !cfg.isStrategy && cfg.continuation.isSome then
     throwError "[script config] continuation requires kind := strategy"
-
-private def parseAutoCfg (cfg : Option (TSyntax ``scriptCfg))
-    (registration : ScriptTacticRegistration) : CommandElabM AutoRecordingConfig := do
-  let mut result : AutoRecordingConfig := {}
-  let mut assigned : List String := []
-  let some cfg := cfg | return result
-  for item in cfg.raw[1].getArgs do
-    if item.isAtom then continue
-    let some key := (collectIdentNames item).head?
-      | throwErrorAt item "invalid auto recorder config field"
-    if assigned.contains key then
-      throwErrorAt item m!"duplicate auto recorder config field `{key}`"
-    assigned := key :: assigned
-    unless key == "intro" || key == "clear" do
-      throwErrorAt item m!"unknown auto recorder config field `{key}`"
-    unless collectAtomValues item |>.contains "[" do
-      throwErrorAt item m!"auto recorder config `{key}` requires a list of identifiers"
-    let names := (collectIdentNames item).drop 1 |>.toArray.map Name.mkSimple
-    match key with
-    | "intro" => result := { result with intro := names }
-    | "clear" => result := { result with clear := names }
-    | _ => pure ()
-  let paramNames : Array Name := registration.arguments.filterMap fun
-    | `(macroArg| $id:ident:$_) => some id.getId.eraseMacroScopes
-    | _ => none
-  for (field, configured) in [("intro", result.intro), ("clear", result.clear)] do
-    for p in configured do
-      unless paramNames.contains p do
-        throwError m!"[script recorder] '{registration.name}': 参数 '{p}' 不在 syntax 参数中"
-    if let some duplicate := duplicateNames configured then
-      throwError m!"[script recorder] '{registration.name}': `{field}` 中重复配置参数 `{duplicate}`"
-  if let some duplicate := result.intro.find? (result.clear.contains ·) then
-    throwError m!"[script recorder] '{registration.name}': `{duplicate}` sets both intro and clear"
-  if registration.config.isStrategy && assigned.contains "clear" then
-    throwError "[script recorder] strategy automatic recording cannot specify clear"
-  return result
 
 /-- Version zero executes the script and records monotonic timestamps.
     The step model owns the rule identity. -/
@@ -387,52 +337,6 @@ private def genInitialRecording (name : String) (executionKind ruleId sourceKind
   let (kind, _) ← generateRecorderEntry recArgs cfg.isStrategy ruleId sourceKind rhs
     ("_script_" ++ name, "script_" ++ name, executionKind, false) none true
   return kind
-
-/-- Build the body of an explicitly requested automatic recorder. -/
-private def autoRecorderBody (registration : ScriptTacticRegistration)
-    (cfg : AutoRecordingConfig) : CommandElabM (TSyntax `term) := do
-  let mut beforeRecords : Array (TSyntax `doElem) := #[]
-  let mut afterRecords : Array (TSyntax `doElem) := #[]
-  for arg in registration.arguments[1:] do
-    if let `(macroArg| $id:ident:$_) := arg then
-      let pname := id.getId.eraseMacroScopes
-      if registration.config.isStrategy && cfg.intro.contains pname then continue
-      let beforeField := pname.toString ++ "_before"
-      let afterField := pname.toString ++ "_after"
-      let beforeRecord ← `(doElem| record_param $(quote beforeField) $id:ident)
-      let afterRecord ← `(doElem| record_param $(quote afterField) $id:ident)
-      if registration.config.isStrategy then
-        beforeRecords := beforeRecords.push beforeRecord
-      else if cfg.intro.contains pname then
-        afterRecords := afterRecords.push afterRecord
-      else if cfg.clear.contains pname then
-        beforeRecords := beforeRecords.push beforeRecord
-      else
-        beforeRecords := beforeRecords.push beforeRecord
-        afterRecords := afterRecords.push afterRecord
-  let emptyRecord : TSyntax `doElem ← `(doElem| pure ())
-  let beforeSeq : TSyntax ``doSeqIndent := ⟨mkDoSeq <|
-    (if beforeRecords.isEmpty then #[emptyRecord] else beforeRecords).map (·.raw)⟩
-  let afterSeq : TSyntax ``doSeqIndent := ⟨mkDoSeq <|
-    (if afterRecords.isEmpty then #[emptyRecord] else afterRecords).map (·.raw)⟩
-  if registration.config.isStrategy then
-    `(term| do
-      with_rollback do
-        record_goal "$goal_before"
-        record_context "$context_before"
-        do $beforeSeq:doSeqIndent
-      execute)
-  else
-    `(term| do
-      with_rollback do
-        record_goal "$goal_before"
-        record_context "$context_before"
-        do $beforeSeq:doSeqIndent
-      execute
-      with_rollback do
-        record_goal "$goal_after"
-        record_context "$context_after"
-        do $afterSeq:doSeqIndent)
 
 /-! ### `script_macro` / `script_elab` 命令 -/
 
@@ -463,6 +367,21 @@ private def addScriptConfigInfo (cfg : Option (TSyntax ``scriptCfg)) : CommandEl
           | "tactic" => some ``ScriptKind.tactic
           | "strategy" => some ``ScriptKind.strategy
           | "metadata" => some ``ScriptKind.metadata
+          | _ => none
+        if let some constant := constant? then Elab.addConstInfo token constant
+
+/-- Configuration keys refer to the recorder declaration config fields. -/
+private def addRecorderConfigInfo (cfg : Option (TSyntax ``scriptCfg)) : CommandElabM Unit := do
+  unless (← Elab.getInfoState).enabled do return
+  let some cfg := cfg | return
+  for item in cfg.raw[1].getArgs do
+    if item.isAtom then continue
+    addConfigFieldInfo ``ScriptRecorderConfig item[0]
+    if item[0].getId == `base then
+      if let some token := findFirstAtom item[2] then
+        let constant? := match token.getAtomVal with
+          | "previous" => some ``ScriptRecorderBase.previous
+          | "init" => some ``ScriptRecorderBase.init
           | _ => none
         if let some constant := constant? then Elab.addConstInfo token constant
 
@@ -543,8 +462,9 @@ elab doc?:(docComment)? "script_elab" id:ident
   addRegistrationInfo id kind doc?
 
 elab _doc?:(docComment)? "script_recorder" id:ident
-    label:("(" &"label" " := " str ")")?
+    cfg:(scriptCfg)?
     " => " rhs:term : command => do
+  addRecorderConfigInfo cfg
   let (ruleId, registration) ← validateRecorderRegistration id
   Elab.addConstInfo id.raw registration.sourceKind
   if let some first := registration.arguments.toList.head? then
@@ -552,38 +472,21 @@ elab _doc?:(docComment)? "script_recorder" id:ident
       Elab.addConstInfo keyword.raw registration.sourceKind
   let recArgs ← recorderArguments ("script_" ++ registration.name)
     registration.arguments registration.config.isStrategy
-  let labelSyntax := (← getRef)[3]
-  let label := if labelSyntax.getArgs.isEmpty then none
-    else some (⟨labelSyntax[3]⟩ : TSyntax `str).getString
-  if let some value := label then
-    if value.isEmpty then throwErrorAt id "recorder label must not be empty"
+  let cfg' ← match cfg with
+    | some c => parseRecorderCfg c
+    | none => pure {}
+  let cfgRef := cfg.map (·.raw) |>.getD id.raw
+  if let some value := cfg'.label then
     if registration.recorders.any (·.label == some value) then
-      throwErrorAt id m!"duplicate recorder label `{value}` for `{ruleId}`"
-  let selected ← selectedExecute rhs
-  let parentKind ← recorderSelection registration selected
+      throwErrorAt cfgRef m!"duplicate recorder label `{value}` for `{ruleId}`"
+  validateSingleExecute rhs
+  let parentKind ← recorderSelection registration cfg'.base cfgRef
   let predecessor := ("_script_" ++ registration.name, "_script_" ++ registration.name,
     parentKind, true)
   let inheritedBody := some (recorderBodyName parentKind)
   let (recKind, _) ← generateRecorderEntry recArgs registration.config.isStrategy ruleId
     registration.sourceKind rhs predecessor inheritedBody
   modifyEnv fun env =>
-    scriptRegistrationExt.addEntry env (.addRecorder ruleId { kind := recKind, label })
-
-/-- Automatic recording is an ordinary recorder declaration with a generated body. -/
-elab "script_recorder" id:ident
-    label:("(" &"label" " := " str ")")?
-    " auto " cfg:(scriptCfg)? : command => do
-  let (_, registration) ← validateRecorderRegistration id
-  let autoCfg ← parseAutoCfg cfg registration
-  validateAutoRecording registration.name registration.arguments
-    registration.config.isStrategy autoCfg
-  let generatedBody ← autoRecorderBody registration autoCfg
-  let labelSyntax := (← getRef)[2]
-  let declaration ← if labelSyntax.getArgs.isEmpty then
-      `(command| script_recorder $id:ident => $generatedBody:term)
-    else
-      let labelValue : TSyntax `str := ⟨labelSyntax[3]⟩
-      `(command| script_recorder $id:ident (label := $labelValue:str) => $generatedBody:term)
-  elabCommand declaration
+    scriptRegistrationExt.addEntry env (.addRecorder ruleId { kind := recKind, label := cfg'.label })
 
 end ProofScript

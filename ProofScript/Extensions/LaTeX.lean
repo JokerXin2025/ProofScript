@@ -18,8 +18,26 @@ private def latexPreamble :=
   "\\documentclass[border=2pt,varwidth]{standalone}\n" ++
   "\\def\\pgfsysdriver{pgfsys-dvisvgm.def}\n" ++
   "\\usepackage{amsmath,amssymb,bm,mathrsfs}\n" ++
-  "\\usepackage{tikz,tikz-cd,graphicx,booktabs,array,longtable,tabularx,multirow , mathrsfs}\n" ++
-  "\\usetikzlibrary{cd}\n"
+  "\\usepackage{tikz,tikz-cd,graphicx,booktabs,array,longtable,tabularx,multirow,mathrsfs}\n" ++
+  "\\usepackage[fontset=fandol]{ctex}\n" ++
+  "\\usetikzlibrary{cd}\n" ++
+  -- dvisvgm normally unions the declared TikZ picture box with the extent of
+  -- the raw SVG emitted by pgf.  For TikZ-CD diagrams the two are computed
+  -- differently, which leaves a large empty strip on the right of the diagram
+  -- and makes the rendered figure look left-shifted.  Locking the bounding box
+  -- to the declared picture box keeps the SVG tight around the diagram.
+  "\\usepackage{etoolbox}\n" ++
+  "\\makeatletter\n" ++
+  "\\patchcmd{\\pgfsys@typesetpicturebox}\n" ++
+  "  {\\special{dvisvgm:bbox \\pgf@sys@tonumber\\pgf@picmaxx\\space\\pgf@sys@tonumber\\pgf@picmaxy}}\n" ++
+  "  {\\special{dvisvgm:bbox \\pgf@sys@tonumber\\pgf@picmaxx\\space\\pgf@sys@tonumber\\pgf@picmaxy}%\n" ++
+  "   \\special{dvisvgm:bbox lock}}\n" ++
+  "  {}{\\typeout{ProofScript: dvisvgm bbox lock patch not applied}}\n" ++
+  "\\patchcmd{\\pgfsys@typesetpicturebox}\n" ++
+  "  {\\fi\\box#1}\n" ++
+  "  {\\fi\\box#1\\ifpgf@sys@svg@inpicture\\else\\special{dvisvgm:bbox unlock}\\fi}\n" ++
+  "  {}{\\typeout{ProofScript: dvisvgm bbox unlock patch not applied}}\n" ++
+  "\\makeatother\n"
 
 private def cleanSvg (raw : String) : String :=
   let lines := raw.splitOn "\n"
@@ -62,8 +80,8 @@ script_elab «latex» (kind := metadata)
 
 script_recorder «latex» => do
   with_rollback do
-    record_goal "$goal_before"
-    record_context "$context_before"
+    record_target "$target_before"
+    record_context_before
     let metadata ←
       match parseComponentMetadata metadata.raw with
       | .ok value => pure value
@@ -77,8 +95,8 @@ script_recorder «latex» => do
     record_value "source_language" ("latex" : String)
     record_value "source_code" code.getString
   execute
-  record_goal "$goal_after"
-  record_context "$context_after"
+  record_target "$target_after"
+  record_context_after
 
 script_info «latex» {
   renderer := «svg»

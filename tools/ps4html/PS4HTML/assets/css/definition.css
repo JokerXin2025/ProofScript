@@ -1,92 +1,120 @@
 .definition-card {
     --definition-ink: #1e293b;
-    --definition-muted: #64748b;
-    --definition-line: #cbd5e1;
+    --definition-overlap-x: clamp(18px, 4vw, 56px);
+    --definition-overlap-y: clamp(16px, 3vw, 36px);
+    position: relative;
     margin: 20px 8px 28px;
+    padding-top: 30px;
     color: var(--definition-ink);
     scroll-margin-top: 24px;
 }
 
-.definition-card h2 {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    margin: 0 0 14px;
-    font-size: 1.3rem;
-}
-
-.definition-form-label {
-    color: var(--definition-muted);
-    font-size: .72em;
-    font-weight: 600;
-    letter-spacing: .08em;
-    text-transform: uppercase;
+/* Source-code flip button floating at the top-right corner. It keeps the
+   plain theorem flip-button appearance, with only its position overridden. */
+.definition-card .definition-source-button {
+    position: absolute;
+    top: 0;
+    right: 0;
+    z-index: 4;
 }
 
 .definition-flip .proof-flip-front {
     display: flow-root;
-    padding: 8px 0;
+    padding: 0;
 }
 
-.definition-head,
-.definition-body,
-.definition-type-value {
-    min-width: 0;
-    padding: 16px 18px;
-    border: 1px solid transparent;
-    border-radius: 12px;
-    background: transparent;
-    font-size: 1.05em;
-    overflow-x: auto;
-    transition: border-color .25s, box-shadow .25s, background-color .25s;
+.definition-stage {
+    position: relative;
+    display: flow-root;
+    isolation: isolate;
+    padding: 0 6px 8px 0;
 }
 
-.definition-head:hover,
-.definition-body:hover,
-.definition-type:hover {
-    border-color: var(--definition-line);
-    box-shadow: 0 0 2px rgba(0, 0, 0, .12);
-    background: rgba(255, 255, 255, .5);
+/* Both cards are colorless and translucent; where they overlap, the rear
+   card's content shows through the front card's transparent background. */
+.definition-pane {
+    position: relative;
+    box-sizing: border-box;
+    min-height: 96px;
+    padding: clamp(18px, 2.4vw, 30px);
+    border: 1px solid rgba(148, 163, 184, .58);
+    border-radius: 18px;
+    background: rgba(255, 255, 255, .78);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    transition:
+        transform 420ms cubic-bezier(.22, .8, .24, 1),
+        opacity 320ms ease,
+        border-color 240ms ease;
 }
 
+/* The top-left card renders the definiendum itself and stops before the
+   right edge of the stage. */
 .definition-head {
-    border-left: 4px solid #2563eb;
+    width: calc(100% - var(--definition-overlap-x));
+    margin-right: var(--definition-overlap-x);
 }
 
-.definition-body-label {
-    margin: 18px 18px 4px;
-    color: var(--definition-muted);
-    font-size: 10px;
-    font-weight: 700;
-    letter-spacing: .12em;
-    text-transform: uppercase;
+/* The bottom-right card renders the definition body. */
+.definition-body {
+    width: calc(100% - var(--definition-overlap-x));
+    margin: calc(0px - var(--definition-overlap-y)) 0 0 var(--definition-overlap-x);
 }
 
-.definition-card[data-language="zh"] .definition-body-label {
-    letter-spacing: .08em;
+.definition-pane.is-front {
+    z-index: 2;
+    opacity: 1;
+    transform: translate(0, 0) scale(1);
 }
 
-.definition-type {
-    margin: 14px 18px 0;
-    border: 1px solid transparent;
-    border-radius: 10px;
-    color: var(--definition-muted);
-}
-
-.definition-type summary {
-    padding: 8px 10px;
+/* The rear card stays slightly faded and clickable; clicking it swaps the
+   stacking order so it comes to the front. */
+.definition-pane.is-rear {
+    z-index: 1;
+    opacity: .88;
+    transform: translate(5px, 5px) scale(.988);
     cursor: pointer;
-    font-size: 12px;
-    font-weight: 600;
 }
 
-.definition-type-value {
-    margin: 0 6px 6px;
-    padding: 10px 12px;
-    color: var(--definition-ink);
-    font-size: .95em;
+.definition-pane:focus-visible {
+    outline: 2px solid #60a5fa;
+    outline-offset: 3px;
+}
+
+.definition-pane-content {
+    min-width: 0;
+    font-size: clamp(1rem, 1.4vw, 1.15rem);
+    line-height: 1.7;
 }
 
 .definition-card .proof-flip-back {
-    border-color: transparent;
+    overflow: hidden;
+    border: 1px solid rgba(148, 163, 184, .58);
+    border-radius: 18px;
+    background: rgba(255, 255, 255, .9);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+}
+
+.definition-card .proof-flip-back .verso-source {
+    padding: 22px 24px;
+}
+
+@media (max-width: 740px) {
+    .definition-card {
+        --definition-overlap-x: 18px;
+        --definition-overlap-y: 16px;
+    }
+
+    .definition-pane {
+        padding: 18px;
+        border-radius: 14px;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .definition-card .definition-source-button,
+    .definition-pane {
+        transition: none;
+    }
 }

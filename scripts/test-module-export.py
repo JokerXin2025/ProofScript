@@ -350,6 +350,56 @@ class ModuleExportTests(unittest.TestCase):
                 export._recover(self.root)
         self.assertEqual((self.root / "pages/Project/A.json").read_bytes(), original)
 
+    def test_i18n_module_publishes_and_updates_language_index(self):
+        value_a = {
+            "module": ["Project", "i18n"],
+            "package": "Project", "library": "Project", "hasComponents": False,
+            "resourceModule": "Project/i18n",
+            "manifest": "manifests/modules/Project/i18n.json",
+            "files": [{
+                "path": "i18n/Project/i18n.json",
+                "json": {
+                    "module": ["Project", "i18n"],
+                    "languages": ["en", "zh"],
+                    "entries": [{
+                        "kind": "title",
+                        "label": "main-title",
+                        "translations": [
+                            {"lang": "zh", "source": "标题", "content": [{"text": {"value": "标题"}}]},
+                            {"lang": "fr", "source": "Titre", "content": [{"text": {"value": "Titre"}}]},
+                        ],
+                    }],
+                },
+            }],
+            "figures": [],
+        }
+        self.descriptor.write_text(json.dumps(value_a))
+        export.publish(self.descriptor, self.root, self.source, SCRIPT.parents[2], self.build)
+        self.assertTrue((self.root / "i18n/Project/i18n.json").is_file())
+        self.assertTrue((self.root / "i18n/i18n.json").is_file())
+        index = json.loads((self.root / "i18n/i18n.json").read_text())
+        self.assertEqual(index["languages"], ["en", "zh", "fr"])
+
+        value_b = {
+            "module": ["Project", "Sub", "i18n"],
+            "package": "Project", "library": "Project", "hasComponents": False,
+            "resourceModule": "Project/Sub/i18n",
+            "manifest": "manifests/modules/Project/Sub/i18n.json",
+            "files": [{
+                "path": "i18n/Project/Sub/i18n.json",
+                "json": {
+                    "module": ["Project", "Sub", "i18n"],
+                    "languages": ["en", "ja"],
+                    "entries": [],
+                },
+            }],
+            "figures": [],
+        }
+        self.descriptor.write_text(json.dumps(value_b))
+        export.publish(self.descriptor, self.root, self.source, SCRIPT.parents[2], self.build)
+        index = json.loads((self.root / "i18n/i18n.json").read_text())
+        self.assertEqual(index["languages"], ["en", "zh", "fr", "ja"])
+
 
 if __name__ == "__main__":
     unittest.main()

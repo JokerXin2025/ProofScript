@@ -1,11 +1,11 @@
 /-
-    ProofScript.Script.Recording.State
+    ProofScript.Script.Recorder.State
     Released under Apache 2.0 license as described in the file LICENSE.
     Authors: JokerXin
 -/
 
-import ProofScript.Script.Model
-import ProofScript.Script.Contract
+import ProofScript.Script.Recorder.Value
+import ProofScript.Script.Registry
 
 open Lean
 
@@ -132,10 +132,6 @@ def beginStrategyBranches {m : Type → Type} [Monad m] [Lean.MonadEnv m]
   modifyRecordingState fun state =>
     { state with strategyBranches := { mainTag, branches } :: state.strategyBranches }
 
-def hasStrategyBranches {m : Type → Type} [Monad m] [Lean.MonadEnv m]
-    [MonadLiftT IO m] : m Bool := do
-  return !(← getRecordingState).strategyBranches.isEmpty
-
 def strategyBranchForGoal {m : Type → Type} [Monad m] [MonadEnv m]
     [MonadMCtx m] [MonadLiftT IO m] (goal : MVarId) : m (Option (String × Name)) := do
   let state ← getRecordingState
@@ -187,12 +183,14 @@ def takeBoxWithContracts {m : Type → Type} [Monad m] [Lean.MonadEnv m]
       contractBindings := state.contractBindings.filter (·.box != box) }
     return (items, bindings)
 
-private def bindCurrentContract (state : RecordingState) (box : String) (index : Nat)
-    (children : Array StepBinding := #[]) : RecordingState := Id.run do
-  let mut bindings := state.contractBindings ++ children.map fun binding => { box := box, index := index, binding := binding }
-  if let some contract := state.selectedContract then
-    bindings := bindings.push { box, index, binding := { path := #[], contract } }
-  return { state with contractBindings := bindings }
+private def bindCurrentContract (state : RecordingState) (box : String) (index : Nat) :
+    RecordingState :=
+  match state.selectedContract with
+  | some contract =>
+      { state with
+        contractBindings :=
+          state.contractBindings.push { box, index, binding := { path := #[], contract } } }
+  | none => state
 
 /-- Create an empty box if it does not exist. Never changes existing records. -/
 def ensureBox {m : Type → Type} [Monad m] [Lean.MonadEnv m]
@@ -200,16 +198,6 @@ def ensureBox {m : Type → Type} [Monad m] [Lean.MonadEnv m]
   modifyRecordingState fun state =>
     if state.boxes.any (fun (b, _) => b == box) then state
     else { state with boxes := state.boxes.push (box, #[]) }
-
-/-- Append one item to an existing box; never creates a box or modifies earlier items. -/
-def appendBoxItem {m : Type → Type} [Monad m] [Lean.MonadEnv m]
-    [MonadLiftT IO m] (box : String) (item : RecordedProofStep) (children : Array StepBinding := #[]) : m Unit := do
-  let state ← getRecordingState
-  let some idx := state.boxes.findIdx? (fun (b, _) => b == box)
-    | liftM (throw (IO.userError s!"[ProofScript] Box '{box}' has not been initialized.") : IO Unit)
-  let (_, items) := state.boxes[idx]!
-  modifyRecordingState fun state =>
-    bindCurrentContract { state with boxes := state.boxes.set! idx (box, items.push item) } box items.size children
 
 /-- Reserve one step object before nested recording can append entries. -/
 def reserveRecordingSlot {m : Type → Type} [Monad m] [Lean.MonadEnv m]
