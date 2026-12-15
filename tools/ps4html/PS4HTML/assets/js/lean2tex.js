@@ -510,7 +510,7 @@
 
     document.addEventListener("click", event => {
         if (event.target.closest?.(".ps-expression-tooltip")) return;
-        if (event.target.closest?.(".display-options, .language-switcher")) return;
+        if (event.target.closest?.(".display-options-button, .display-options-dialog, .language-switcher")) return;
         const anchor = fragmentAt(event.clientX, event.clientY) || fragmentTarget(event.target);
         if (!anchor) {
             clearPinned();

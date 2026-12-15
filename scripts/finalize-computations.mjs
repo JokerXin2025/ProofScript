@@ -25,6 +25,7 @@ const bundlesRoot = resourceModule
   ? join(outputRoot, "computations", "bundles", resourceModule)
   : join(outputRoot, "computations", "bundles");
 const pagesRoot = join(outputRoot, "pages");
+const i18nRoot = join(outputRoot, "i18n");
 const resourcesRoot = resourceModule
   ? join(outputRoot, "resources", resourceModule, "computation")
   : join(outputRoot, "resources", "computation");
@@ -144,19 +145,29 @@ for (const entry of pending) {
   if (!bundles.has(entry.bundleId)) throw new Error(`missing bundle for pending entry ${entry.entry}`);
 }
 
-const pageUpdates = [];
+function computationValues(document) {
+  if (Array.isArray(document.entries)) {
+    return document.entries
+      .filter(entry => entry.kind === "computation")
+      .flatMap(entry => Object.values(entry.translations ?? {}).map(translation => translation.value));
+  }
+  return [...(document.components ?? []), ...(document.stages ?? [])]
+    .filter(component => component.kind === "computation")
+    .map(component => component.value);
+}
+
+const documentUpdates = [];
 const finalizedEntries = new Set();
-for (const pagePath of filesBelow(pagesRoot, ".json")) {
-  const page = JSON.parse(readFileSync(pagePath, "utf8"));
+for (const documentPath of [...filesBelow(pagesRoot, ".json"), ...filesBelow(i18nRoot, ".json")]) {
+  const document = JSON.parse(readFileSync(documentPath, "utf8"));
   let changed = false;
-  for (const component of page.components ?? []) {
-    const value = component.data?.computation?.value;
+  for (const value of computationValues(document)) {
     const execution = value?.execution;
     if (!execution || execution.backend !== "wasm") continue;
     const bundle = bundles.get(execution.bundleId);
     if (!bundle) continue;
     if (!bundle.entries.some(entry => entry.id === execution.entry)) {
-      throw new Error(`page ${relative(root, pagePath)} references missing entry ${execution.entry}`);
+      throw new Error(`${relative(root, documentPath)} references missing entry ${execution.entry}`);
     }
     value.execution = {
       backend: "wasm",
@@ -171,7 +182,7 @@ for (const pagePath of filesBelow(pagesRoot, ".json")) {
     finalizedEntries.add(`${execution.bundleId}\0${execution.entry}`);
     changed = true;
   }
-  if (changed) pageUpdates.push({ pagePath, page });
+  if (changed) documentUpdates.push({ documentPath, document });
 }
 
 for (const key of pendingKeys) {
@@ -180,7 +191,7 @@ for (const key of pendingKeys) {
   }
 }
 
-for (const { pagePath, page } of pageUpdates) writeJsonAtomic(pagePath, page);
+for (const { documentPath, document } of documentUpdates) writeJsonAtomic(documentPath, document);
 
 const index = {
   bundles: [...bundles.values()].map(bundle => ({
@@ -191,7 +202,7 @@ const index = {
     module: bundle.module,
     wasm: bundle.wasm,
   })).sort((left, right) => left.bundleId.localeCompare(right.bundleId)),
-  pagesUpdated: pageUpdates.map(update => relative(root, update.pagePath)).sort(),
+  documentsUpdated: documentUpdates.map(update => relative(root, update.documentPath)).sort(),
 };
 writeJsonAtomic(indexPath, index);
-console.log(`finalized ${bundles.size} bundles and ${finalizedEntries.size} entries in ${pageUpdates.length} pages`);
+console.log(`finalized ${bundles.size} bundles and ${finalizedEntries.size} entries in ${documentUpdates.length} documents`);

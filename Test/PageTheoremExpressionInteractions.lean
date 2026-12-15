@@ -6,7 +6,7 @@ import Mathlib
   Mathematical-analysis expression gallery: actual limits, finite sums,
   interval integrals and derivatives in checked theorem statements. Proofs are
   omitted because the page exercises statement rendering and template switching.
-  `lake build +Test.PageTheoremExpressionInteractions:ps4html`
+  `lake build Test:ps4html`
   Exceptional rendering cases live in Test.PageTheoremExpressionBoundaries.
 -/
 

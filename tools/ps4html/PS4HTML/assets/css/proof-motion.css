@@ -7,8 +7,14 @@ details.reference-item[open] > .reference-theorems {
 }
 
 @keyframes sweep {
-    0% { opacity: 0; transform: translateY(-10px) scaleY(0.98); }
-    100% { opacity: 1; transform: translateY(0) scaleY(1); }
+    0% {
+        opacity: 0;
+        transform: translateY(-10) scaleY(0.98);
+    }
+    100% {
+        opacity: 1;
+        transform: translateY(0) scaleY(1);
+    }
 }
 
 details .proof-step {
@@ -21,13 +27,19 @@ details details:not([open]) .proof-step {
 }
 
 @keyframes slideInStep {
-    0% { opacity: 0; transform: translateX(-15px); }
-    100% { opacity: 1; transform: translateX(0); }
+    0% {
+        opacity: 0;
+        transform: translateX(-15px);
+    }
+    100% {
+        opacity: 1;
+        transform: translateX(0);
+    }
 }
 
 details[open] .proof-step {
     animation: slideInStep 0.4s cubic-bezier(0.2, 0.8, 0.2, 1) forwards;
-    animation-delay: calc(var(--step-idx, 0) * 0.04s); 
+    animation-delay: calc(var(--step-idx, 0) * 0.04s);
 }
 
 @media (prefers-reduced-motion: reduce) {

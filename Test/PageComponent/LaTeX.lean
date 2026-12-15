@@ -3,7 +3,7 @@ import ProofScript
 
 set_option pageBuild true
 
-#page latex (title := "Functorial Morphism's Godement Product") r#"
+#page (label := «latex-godement») latex (title := "Functorial Morphism's Godement Product") r#"
   \begin{align*}
     \begin{tikzcd}[column sep=4em, ampersand replacement=\&]
       \mathscr A
@@ -29,3 +29,9 @@ set_option pageBuild true
     \end{tikzcd}
   \end{align*}
 "#
+
+add_i18n latex «latex-godement» [
+  zh => (title := "Godement 积") r#"
+  \begin{align*} \mathscr A \to \mathscr B \end{align*}
+"#
+]

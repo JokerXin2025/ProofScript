@@ -3,10 +3,12 @@ import ProofScript.Page.I18n
 import ProofScript.Page.Component.Declaration
 import ProofScript.Page.Component.References
 import ProofScript.Page.Component.Computation
-import ProofScript.Extensions.ProofText
-import ProofScript.Extensions.Title
-import ProofScript.Extensions.LaTeX
-import ProofScript.Extensions.Figure
+import ProofScript.Page.Component.ProofText
+import ProofScript.Page.Component.Title
+import ProofScript.Page.Component.LaTeX
+import ProofScript.Page.Component.SVG
+import ProofScript.Page.Component.Figure
+import ProofScript.Page.Component.Code
 import ProofScript.Builtin.Scripts
 import ProofScript.Builtin.Symbols
 import ProofScript.Builtin.Types

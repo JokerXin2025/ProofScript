@@ -116,7 +116,7 @@ script_info «exact» {
 
 使用 `${value_before}` 前，应确认该规则实际记录了它。颜色也可以写为 `(标签, 边框, 背景)` 三元组，例如 `(some "#166a80", none, none)`；支持 `#RGB`、`#RGBA`、`#RRGGBB`、`#RRGGBBAA`。重新设置 `color` 会替换整个颜色对象，未写的分量回到 `none`。
 
-内置的专用渲染器可写为 `renderer := «calc»`、`«infer»`、`«svg»`、`«remark»` 或 `«admit»`；相应规则仍须录制渲染器要求的数据。例如 `svg` 需要 `metadata_title`、`metadata_label`、`metadata_extra_names`、`metadata_extra_values` 和 SVG 字符串 `code`；若附带源码，还须同时提供 `source_language` 与 `source_code`。未另行配置的普通规则会使用默认的中文空正文模板；如果显式创建 `display := true` 且 `renderer := «default»` 的配置，则须提供模板。`display := false` 时可不提供模板；`admit` 的理由为空时仍显示标注。
+内置的专用渲染器可写为 `renderer := «calc»`、`«infer»`、`«stage»`、`«remark»` 或 `«admit»`；相应规则仍须录制渲染器要求的数据。例如 `stage` 需要 `label` 字段，即被嵌入的 `#stage` 组件标签，渲染时使用该组件的页面表现。未另行配置的普通规则会使用默认的中文空正文模板；如果显式创建 `display := true` 且 `renderer := «default»` 的配置，则须提供模板。`display := false` 时可不提供模板；`admit` 的理由为空时仍显示标注。
 
 ### 占位符与录制数据
 

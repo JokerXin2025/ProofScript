@@ -18,7 +18,8 @@ if (!resolvedPage.startsWith(pageRoot)) {
 }
 const page = JSON.parse(await readFile(resolve(root, pageArgument), "utf8"));
 const value = page.components
-  .map(component => component.data?.computation?.value)
+  .filter(component => component.kind === "computation")
+  .map(component => component.value)
   .find(component => component?.execution?.entry === entryArgument);
 if (!value) throw new Error(`page does not contain computation entry ${entryArgument}`);
 if (value.execution.status !== "ready") throw new Error(`computation is ${value.execution.status}`);

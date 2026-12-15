@@ -14,7 +14,7 @@
 .theorem-head > h2 .flip-btn {
     opacity: 0;
     pointer-events: none;
-    transition: opacity .2s ease, background-color .2s, color .2s;
+    transition: opacity 0.2s ease, background-color 0.2s, color 0.2s;
 }
 
 .theorem-head:hover > h2 .flip-btn,
@@ -31,54 +31,41 @@
     }
 }
 
-.statement-parameters {
-    position: relative;
+/* The dashboard reuses the statement context card shell. */
+.statement-parameters,
+.proof-dashboard-context-row.proof-dashboard-parameters {
     display: flex;
     flex-wrap: wrap;
-    align-items: stretch;
     gap: 8px;
-    margin: 0;
     padding: 16px 18px 12px;
     border: 1px solid transparent;
     border-radius: 12px;
-    background: transparent;
-    transition: border-color .25s, box-shadow .25s;
+}
+
+.statement-parameters {
+    position: relative;
+    transition: border-color 0.25s, box-shadow 0.25s;
 }
 
 .statement-parameters::before {
     content: "Parameters";
-    position: absolute;
-    top: -10px;
-    left: 18px;
-    padding: 0 8px;
-    color: var(--statement-muted);
-    background: #fff;
-    font: 10px/20px system-ui, -apple-system, sans-serif;
-    letter-spacing: .12em;
-    text-transform: uppercase;
-    opacity: 0;
-    visibility: hidden;
-    transition: opacity .25s, visibility 0s linear .25s;
 }
 
-.theorem-head[data-language="zh"] .statement-parameters::before { content: "参数"; }
+.theorem-head[data-language="zh"] .statement-parameters::before {
+    content: "参数";
+}
 
 .statement-parameters:hover,
-.statement-parameters:focus-within {
+.statement-parameters:focus-within,
+.statement-conditions:hover,
+.statement-conditions:focus-within,
+.statement-conclusion:hover,
+.statement-conclusion:focus-within {
     border-color: var(--statement-line);
     box-shadow: 0 0 2px rgba(0, 0, 0, 0.12);
 }
 
-.statement-parameters:hover::before,
-.statement-parameters:focus-within::before {
-    opacity: 1;
-    visibility: visible;
-    transition-delay: 0s;
-}
-
-.statement-parameter-mark { display: none; }
-
-.statement-parameters > span {
+.statement-parameter-item {
     display: inline-flex;
     align-items: center;
     min-height: 32px;
@@ -90,57 +77,27 @@
     border-radius: 7px;
     background: #fff;
     white-space: nowrap;
-    transition: background-color .25s, box-shadow .25s;
-}
-
-.statement-conclusion:hover {
-    box-shadow: 0 0 2px rgba(0, 0, 0, 0.3);
-    background: rgba(255, 255, 255, 0.5);
-    transform: translateY(-1px);
+    transition: background-color 0.25s, box-shadow 0.25s;
 }
 
 .statement-conditions {
     position: relative;
     display: grid;
     grid-template-columns: minmax(0, 1fr);
-    gap: 0;
     margin: 0;
     padding: 12px 18px 8px;
     border: 1px solid transparent;
     border-radius: 12px;
     list-style: none;
-    transition: border-color .25s, box-shadow .25s;
+    transition: border-color 0.25s, box-shadow 0.25s;
 }
 
 .statement-conditions::before {
     content: "Conditions";
-    position: absolute;
-    top: -10px;
-    left: 18px;
-    padding: 0 8px;
-    color: var(--statement-muted);
-    background: #fff;
-    font: 10px/20px system-ui, -apple-system, sans-serif;
-    letter-spacing: .12em;
-    text-transform: uppercase;
-    opacity: 0;
-    visibility: hidden;
-    transition: opacity .25s, visibility 0s linear .25s;
 }
 
-.theorem-head[data-language="zh"] .statement-conditions::before { content: "已知条件"; }
-
-.statement-conditions:hover,
-.statement-conditions:focus-within {
-    border-color: var(--statement-line);
-    box-shadow: 0 0 2px rgba(0, 0, 0, 0.12);
-}
-
-.statement-conditions:hover::before,
-.statement-conditions:focus-within::before {
-    opacity: 1;
-    visibility: visible;
-    transition-delay: 0s;
+.theorem-head[data-language="zh"] .statement-conditions::before {
+    content: "已知条件";
 }
 
 .statement-conditions li {
@@ -149,11 +106,7 @@
     box-sizing: border-box;
     min-width: 0;
     padding: 4px 16px 4px calc(var(--statement-marker-width) + var(--statement-marker-gap));
-    border: 0;
-    border-left: 0;
     border-radius: 8px;
-    background: transparent;
-    transition: none;
 }
 
 .statement-condition-item {
@@ -168,18 +121,17 @@
     width: 7px;
     height: 7px;
     box-sizing: border-box;
-    border: 0;
     border-radius: 50%;
     background: #475569;
     transform: translateY(-50%);
     opacity: 0;
-    transition: opacity .18s ease;
+    transition: opacity 0.18s ease;
 }
 
 .statement-conditions li:hover::before,
-.statement-conditions li:focus-within::before { opacity: 1; }
-
-.statement-arrow { display: none; }
+.statement-conditions li:focus-within::before {
+    opacity: 1;
+}
 
 .statement-conclusion {
     position: relative;
@@ -189,40 +141,21 @@
     padding: 16px 18px 12px;
     border: 1px solid transparent;
     border-radius: 12px;
-    background: transparent;
     font-size: 1.05em;
-    transition: border-color .25s, box-shadow .25s, background-color .25s, transform .25s;
+    transition: border-color 0.25s, box-shadow 0.25s, background-color 0.25s, transform 0.25s;
 }
 
 .statement-conclusion::after {
     content: "TARGET";
-    position: absolute;
-    top: -10px;
-    left: 18px;
-    padding: 0 8px;
-    color: var(--statement-muted);
-    background: #fff;
-    font: 10px/20px system-ui, -apple-system, sans-serif;
-    letter-spacing: .12em;
-    text-transform: uppercase;
-    opacity: 0;
-    visibility: hidden;
-    transition: opacity .25s, visibility 0s linear .25s;
 }
 
-.theorem-head[data-language="zh"] .statement-conclusion::after { content: "待证目标"; }
-
-.statement-conclusion:hover,
-.statement-conclusion:focus-within {
-    border-color: var(--statement-line);
-    box-shadow: 0 0 2px rgba(0, 0, 0, 0.12);
+.theorem-head[data-language="zh"] .statement-conclusion::after {
+    content: "待证目标";
 }
 
-.statement-conclusion:hover::after,
-.statement-conclusion:focus-within::after {
-    opacity: 1;
-    visibility: visible;
-    transition-delay: 0s;
+.statement-conclusion:hover {
+    background: rgba(255, 255, 255, 0.5);
+    transform: translateY(-1px);
 }
 
 .statement-conclusion > .ps-fit-viewport {
@@ -237,7 +170,9 @@
     font: 16px Georgia, serif;
 }
 
-.statement-conclusion p { margin: 4px 0; }
+.statement-conclusion p {
+    margin: 4px 0;
+}
 
 .statement-proof-divider {
     display: flex;
@@ -247,19 +182,22 @@
     font-family: system-ui, -apple-system, sans-serif;
     font-size: 19px;
     font-weight: 700;
-    letter-spacing: .12em;
+    letter-spacing: 0.12em;
 }
 
-@media (max-width: 700px) {
-    .statement-parameters { padding-top: 18px; }
+@media (max-width: 700) {
+    .statement-parameters {
+        padding-top: 18px;
+    }
 }
 
 @media (prefers-reduced-motion: reduce) {
     .theorem-head > h2 .flip-btn,
+    .statement-parameters,
     .statement-conditions li,
     .statement-conditions,
-    .statement-conditions::before,
     .statement-conditions li::before,
-    .statement-conclusion,
-    .statement-conclusion::after { transition: none; }
+    .statement-conclusion {
+        transition: none;
+    }
 }

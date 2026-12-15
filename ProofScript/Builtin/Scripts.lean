@@ -9,8 +9,8 @@ import ProofScript.Core.BuildMode
 import ProofScript.Info.Script.Commands
 import Mathlib.Tactic
 
-import ProofScript.Extensions.Title
-import ProofScript.Extensions.ProofText
+import ProofScript.Page.Component.Title
+import ProofScript.Page.Component.ProofText
 
 import ProofScript.Builtin.Scripts.Admit
 import ProofScript.Builtin.Scripts.Assumption
@@ -36,197 +36,197 @@ import ProofScript.Builtin.Scripts.SplitAnd
 
 import ProofScript.Builtin.Scripts.Cite
 import ProofScript.Builtin.Scripts.Remark
-import ProofScript.Builtin.Scripts.Svg
+import ProofScript.Builtin.Scripts.Stage
 
 
-#page title (label := BuiltinScriptsTitle) { Scripts\ in\ \b{ProofScript} }
+#page (label := BuiltinScriptsTitle) title { Scripts in \b{ProofScript} }
 
 #page text {}
 
 
-#page sub title (label := BuiltinTactics)
-{ Built-in\ Tactics }
+#page (label := BuiltinTactics) sub title
+{ Built-in Tactics }
 
-#page text (label := BuiltinTacticsText) {
-These\ are\ provided\ as\ \b{built-in\ tactics}:
+#page (label := BuiltinTacticsText) text {
+These are provided as \b{built-in tactics}:
 \+{\b{admit}
-  \-{Lean\ syntax:\ \code{"admit" reason:str}}}
+  \-{Lean syntax: \code{"admit" reason:str}}}
 \+{\b{assumption}
-  \-{Lean\ syntax:\ \code{"assumption"}}}
+  \-{Lean syntax: \code{"assumption"}}}
 \+{\b{betaReduce}
-  \-{Lean\ syntax:\ \code{"beta_reduce" loc:(location)?}}}
+  \-{Lean syntax: \code{"beta_reduce" loc:(location)?}}}
 \+{\b{by}
-  \-{Lean\ syntax:\ \code{"by " tac:tactic decr:(str)?}}}
+  \-{Lean syntax: \code{"by " tac:tactic decr:(str)?}}}
 \+{\b{change}
-  \-{Lean\ syntax:\ \code{"change " eq:term loc:(location)?}}}
+  \-{Lean syntax: \code{"change " eq:term loc:(location)?}}}
 \+{\b{congr}
-  \-{Lean\ syntax:\ \code{"congr" num:(ppSpace num)?}}}
+  \-{Lean syntax: \code{"congr" num:(ppSpace num)?}}}
 \+{\b{contradiction}
-  \-{Lean\ syntax:\ \code{"contradiction"}}}
+  \-{Lean syntax: \code{"contradiction"}}}
 \+{\b{decide}
-  \-{Lean\ syntax:\ \code{"decide" config:optConfig}}}
+  \-{Lean syntax: \code{"decide" config:optConfig}}}
 \+{\b{nativeDecide}
-  \-{Lean\ syntax:\ \code{"native_decide" config:optConfig}}}
+  \-{Lean syntax: \code{"native_decide" config:optConfig}}}
 \+{\b{exfalso}
-  \-{Lean\ syntax:\ \code{"exfalso"}}}
+  \-{Lean syntax: \code{"exfalso"}}}
 \+{\b{exists}
-  \-{Lean\ syntax:\ \code{"exists " data:term}}}
+  \-{Lean syntax: \code{"exists " data:term}}}
 \+{\b{existsWith}
-  \-{Lean\ syntax:\ \code{"exists " data:term "with" cond:term}}}
+  \-{Lean syntax: \code{"exists " data:term "with" cond:term}}}
 \+{\b{left}
-  \-{Lean\ syntax:\ \code{"left"}}}
+  \-{Lean syntax: \code{"left"}}}
 \+{\b{right}
-  \-{Lean\ syntax:\ \code{"right"}}}
+  \-{Lean syntax: \code{"right"}}}
 \+{\b{omega}
-  \-{Lean\ syntax:\ \code{"omega" config:optConfig}}}
+  \-{Lean syntax: \code{"omega" config:optConfig}}}
 \+{\b{bvOmega}
-  \-{Lean\ syntax:\ \code{"bv_omega"}}}
+  \-{Lean syntax: \code{"bv_omega"}}}
 \+{\b{pointwise}
-  \-{Lean\ syntax:\ \code{"pointwise" loc:(location)?}}}
+  \-{Lean syntax: \code{"pointwise" loc:(location)?}}}
 \+{\b{quotInduction}
-  \-{Lean\ syntax:\ \code{"quot_induction " q:term "with" a:ident}}}
+  \-{Lean syntax: \code{"quot_induction " q:term "with" a:ident}}}
 \+{\b{rewrite}
-  \-{Lean\ syntax:\ \code{"rewrite" config:optConfig rules:rwRuleSeq loc:(location)?}}}
+  \-{Lean syntax: \code{"rewrite" config:optConfig rules:rwRuleSeq loc:(location)?}}}
 \+{\b{rw}
-  \-{Lean\ syntax:\ \code{"rw " config:optConfig rules:rwRuleSeq loc:(location)?}}}
+  \-{Lean syntax: \code{"rw " config:optConfig rules:rwRuleSeq loc:(location)?}}}
 \+{\b{rwPos}
-  \-{Lean\ syntax:\ \code{"rw_pos " h:term loc:(location)?}}}
+  \-{Lean syntax: \code{"rw_pos " h:term loc:(location)?}}}
 \+{\b{rwNeg}
-  \-{Lean\ syntax:\ \code{"rw_neg " h:term loc:(location)?}}}
+  \-{Lean syntax: \code{"rw_neg " h:term loc:(location)?}}}
 \+{\b{rfl}
-  \-{Lean\ syntax:\ \code{"rfl"}}}
+  \-{Lean syntax: \code{"rfl"}}}
 \+{\b{rfl'}
-  \-{Lean\ syntax:\ \code{"rfl'"}}}
+  \-{Lean syntax: \code{"rfl'"}}}
 \+{\b{eqRefl}
-  \-{Lean\ syntax:\ \code{"eq_refl"}}}
+  \-{Lean syntax: \code{"eq_refl"}}}
 \+{\b{applyRfl}
-  \-{Lean\ syntax:\ \code{"apply_rfl"}}}
+  \-{Lean syntax: \code{"apply_rfl"}}}
 \+{\b{acRfl}
-  \-{Lean\ syntax:\ \code{"ac_rfl"}}}
+  \-{Lean syntax: \code{"ac_rfl"}}}
 \+{\b{symm}
-  \-{Lean\ syntax:\ \code{"symm" loc:(location)?}}}
+  \-{Lean syntax: \code{"symm" loc:(location)?}}}
 \+{\b{symmSaturate}
-  \-{Lean\ syntax:\ \code{"symm_saturate"}}}
+  \-{Lean syntax: \code{"symm_saturate"}}}
 \+{\b{trivial}
-  \-{Lean\ syntax:\ \code{"trivial"}}}
+  \-{Lean syntax: \code{"trivial"}}}
 \+{\b{unfold}
-  \-{Lean\ syntax:\ \code{"unfold" defs:(ppSpace colGt ident)+ loc:(location)?}}}
+  \-{Lean syntax: \code{"unfold" defs:(ppSpace colGt ident)+ loc:(location)?}}}
 }
 
 
-#page sub title (label := BuiltinStrategies)
-{ Built-in\ Strategies }
+#page (label := BuiltinStrategies) sub title
+{ Built-in Strategies }
 
-#page text (label := BuiltinStrategiesText) {
-These\ are\ provided\ as\ \b{built-in\ strategies}:
+#page (label := BuiltinStrategiesText) text {
+These are provided as \b{built-in strategies}:
 \+{\b{splitAnd}
-  \-{Lean\ syntax:\ \code{"split_and"}}
-  \-{branches:\ \code{left},\ \code{right}}}
+  \-{Lean syntax: \code{"split_and"}}
+  \-{branches: \code{left}, \code{right}}}
 \+{\b{splitAnd!}
-  \-{Lean\ syntax:\ \code{"split_and!"}}
-  \-{branches:\ \code{goalI},\ \code{goalII},\ \code{goalIII},\ etc.}}
+  \-{Lean syntax: \code{"split_and!"}}
+  \-{branches: \code{goalI}, \code{goalII}, \code{goalIII}, etc.}}
 }
 
 
-#page sub title (label := BuiltinMetadata)
-{ Built-in\ Metadata\ Collectors }
+#page (label := BuiltinMetadata) sub title
+{ Built-in Metadata Collectors }
 
-#page text (label := BuiltinMetadataText) {
-These\ are\ provided\ as\ \b{built-in\ metadata\ collectors}:
+#page (label := BuiltinMetadataText) text {
+These are provided as \b{built-in metadata collectors}:
 \+{\b{cite}
-  \-{Lean\ syntax:\ \code{"cite " thm:ident}}}
+  \-{Lean syntax: \code{"cite " thm:ident}}}
 \+{\b{remark}
-  \-{Lean\ syntax:\ \code{"remark" text:str}}}
-\+{\b{svg}
-  \-{Lean\ syntax:\ \code{"svg" code:str}}}
+  \-{Lean syntax: \code{"remark" text:str}}}
+\+{\b{stage}
+  \-{Lean syntax: \code{"stage " label:ident}}}
 }
 
 
-#page sub title (label := RestrictedMathlibTactics)
-{ Restricted\ Native\ Tactics }
+#page (label := RestrictedMathlibTactics) sub title
+{ Restricted Native Tactics }
 
-#page text (label := RestrictedMathlibTacticsText) {
-These\ Lean\ native\ tactics\ are\ supported\ but\ restricted:
+#page (label := RestrictedMathlibTacticsText) text {
+These Lean native tactics are supported but restricted:
 \+{\b{exists}
-  \-{origin\ Lean\ syntax:\ \code{"exists " es:term,+}}
-  \-{restriction:\ Only\ one\ parameter\ can\ be\ provided\ at\ a\ time}}
+  \-{origin Lean syntax: \code{"exists " es:term,+}}
+  \-{restriction: Only one parameter can be provided at a time}}
 }
 
 
-#page sub title (label := UnsupportedMathlibTactics)
-{ Unsupported\ Native\ Tactics }
+#page (label := UnsupportedMathlibTactics) sub title
+{ Unsupported Native Tactics }
 
-#page text (label := UnsupportedMathlibTacticsText) {
-These\ Lean\ native\ tactics\ are\ \b{not\ supported}:
+#page (label := UnsupportedMathlibTacticsText) text {
+These Lean native tactics are \b{not supported}:
 \+{\b{allGoals}
-  \-{Lean\ syntax:\ \code{"all_goals " tacticSeq}}
-  \-{reason:\ For\ metaprogramming\ only}}
+  \-{Lean syntax: \code{"all_goals " tacticSeq}}
+  \-{reason: For metaprogramming only}}
 \+{\b{anyGoals}
-  \-{Lean\ syntax:\ \code{"any_goals " tacticSeq}}
-  \-{reason:\ For\ metaprogramming\ only}}
+  \-{Lean syntax: \code{"any_goals " tacticSeq}}
+  \-{reason: For metaprogramming only}}
 \+{\b{dbgTrace}
-  \-{Lean\ syntax:\ \code{"dbg_trace " str}}
-  \-{reason:\ For\ debugging\ purposes\ only}}
+  \-{Lean syntax: \code{"dbg_trace " str}}
+  \-{reason: For debugging purposes only}}
 \+{\b{done}
-  \-{Lean\ syntax:\ \code{"done"}}
-  \-{reason:\ For\ metaprogramming\ only}}
+  \-{Lean syntax: \code{"done"}}
+  \-{reason: For metaprogramming only}}
 \+{\b{fail}
-  \-{Lean\ syntax:\ \code{"fail" (ppSpace str)?}}
-  \-{reason:\ For\ metaprogramming\ only}}
+  \-{Lean syntax: \code{"fail" (ppSpace str)?}}
+  \-{reason: For metaprogramming only}}
 \+{\b{failIfSuccess}
-  \-{Lean\ syntax:\ \code{"fail_if_success " tacticSeq}}
-  \-{reason:\ For\ metaprogramming\ only}}
+  \-{Lean syntax: \code{"fail_if_success " tacticSeq}}
+  \-{reason: For metaprogramming only}}
 \+{\b{first}
-  \-{Lean\ syntax:\ \code{"first " withPosition((ppDedent(ppLine) colGe "| " tacticSeq)+)}}
-  \-{reason:\ For\ metaprogramming\ only}}
+  \-{Lean syntax: \code{"first " withPosition((ppDedent(ppLine) colGe "| " tacticSeq)+)}}
+  \-{reason: For metaprogramming only}}
 \+{\b{focus}
-  \-{Lean\ syntax:\ \code{"focus " tacticSeq}}
-  \-{reason:\ For\ metaprogramming\ only}}
+  \-{Lean syntax: \code{"focus " tacticSeq}}
+  \-{reason: For metaprogramming only}}
 \+{\b{repeat}
-  \-{Lean\ syntax:\ \code{"repeat " tacticSeq}}
-  \-{reason:\ For\ metaprogramming\ only}}
+  \-{Lean syntax: \code{"repeat " tacticSeq}}
+  \-{reason: For metaprogramming only}}
 \+{\b{repeat'}
-  \-{Lean\ syntax:\ \code{"repeat' " tacticSeq}}
-  \-{reason:\ For\ metaprogramming\ only}}
+  \-{Lean syntax: \code{"repeat' " tacticSeq}}
+  \-{reason: For metaprogramming only}}
 \+{\b{repeat1'}
-  \-{Lean\ syntax:\ \code{"repeat1' " tacticSeq}}
-  \-{reason:\ For\ metaprogramming\ only}}
+  \-{Lean syntax: \code{"repeat1' " tacticSeq}}
+  \-{reason: For metaprogramming only}}
 \+{\b{rotateLeft}
-  \-{Lean\ syntax:\ \code{"rotate_left" (ppSpace num)?}}
-  \-{reason:\ No\ corresponding\ semantics}}
+  \-{Lean syntax: \code{"rotate_left" (ppSpace num)?}}
+  \-{reason: No corresponding semantics}}
 \+{\b{rotateRight}
-  \-{Lean\ syntax:\ \code{"rotate_right" (ppSpace num)?}}
-  \-{reason:\ No\ corresponding\ semantics}}
+  \-{Lean syntax: \code{"rotate_right" (ppSpace num)?}}
+  \-{reason: No corresponding semantics}}
 \+{\b{skip}
-  \-{Lean\ syntax:\ \code{"skip"}}
-  \-{reason:\ For\ metaprogramming\ only}}
+  \-{Lean syntax: \code{"skip"}}
+  \-{reason: For metaprogramming only}}
 \+{\b{sleep}
-  \-{Lean\ syntax:\ \code{"sleep " num}}
-  \-{reason:\ For\ debugging\ purposes\ only}}
+  \-{Lean syntax: \code{"sleep " num}}
+  \-{reason: For debugging purposes only}}
 \+{\b{traceMessage}
-  \-{Lean\ syntax:\ \code{"trace " str}}
-  \-{reason:\ For\ debugging\ purposes\ only}}
+  \-{Lean syntax: \code{"trace " str}}
+  \-{reason: For debugging purposes only}}
 \+{\b{traceState}
-  \-{Lean\ syntax:\ \code{"trace_state"}}
-  \-{reason:\ For\ debugging\ purposes\ only}}
+  \-{Lean syntax: \code{"trace_state"}}
+  \-{reason: For debugging purposes only}}
 \+{\b{try}
-  \-{Lean\ syntax:\ \code{"try " t:tacticSeq}}
-  \-{reason:\ For\ metaprogramming\ only}}
+  \-{Lean syntax: \code{"try " t:tacticSeq}}
+  \-{reason: For metaprogramming only}}
 \+{\b{unhygienic}
-  \-{Lean\ syntax:\ \code{"unhygienic " t:tacticSeq}}
-  \-{reason:\ Not\ recommended\ for\ use}}
+  \-{Lean syntax: \code{"unhygienic " t:tacticSeq}}
+  \-{reason: Not recommended for use}}
 \+{\b{withReducible}
-  \-{Lean\ syntax:\ \code{"with_reducible " tacticSeq}}
-  \-{reason:\ For\ metaprogramming\ only}}
+  \-{Lean syntax: \code{"with_reducible " tacticSeq}}
+  \-{reason: For metaprogramming only}}
 \+{\b{withReducibleAndInstances}
-  \-{Lean\ syntax:\ \code{"with_reducible_and_instances " tacticSeq}}
-  \-{reason:\ For\ metaprogramming\ only}}
+  \-{Lean syntax: \code{"with_reducible_and_instances " tacticSeq}}
+  \-{reason: For metaprogramming only}}
 \+{\b{withUnfoldingAll}
-  \-{Lean\ syntax:\ \code{"with_unfolding_all " tacticSeq}}
-  \-{reason:\ For\ metaprogramming\ only}}
+  \-{Lean syntax: \code{"with_unfolding_all " tacticSeq}}
+  \-{reason: For metaprogramming only}}
 \+{\b{withUnfoldingNone}
-  \-{Lean\ syntax:\ \code{"with_unfolding_none " tacticSeq}}
-  \-{reason:\ For\ metaprogramming\ only}}
+  \-{Lean syntax: \code{"with_unfolding_none " tacticSeq}}
+  \-{reason: For metaprogramming only}}
 }
 
 open Lean Meta Parser Elab Tactic

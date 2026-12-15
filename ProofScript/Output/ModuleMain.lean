@@ -1,5 +1,6 @@
 import ProofScript.Output.Module
 import ProofScript.Output.Dependencies
+import ProofScript.Utils.FileSystem
 
 open Lean System
 
@@ -10,34 +11,22 @@ unsafe def main (args : List String) : IO UInt32 := do
         "usage: proofscript-module-export DESCRIPTOR OUTPUT_ROOT PUBLISHER PROOFSCRIPT_ROOT MODULE"
   initSearchPath (← findSysroot)
   enableInitializersExecution
-  let owner ← match ProofScript.printedName (← mkEmptyEnvironment) ownerText with
-    | .ok value => pure value
-    | .error message => throw <| IO.userError message
+  let owner ← IO.ofExcept <| ProofScript.printedName (← mkEmptyEnvironment) ownerText
   let some manifestFile ← IO.getEnv "PROOF_SCRIPT_BUILD_MANIFEST"
     | throw <| IO.userError "module export requires a Lake build manifest"
-  let session ← match Json.parse (← IO.FS.readFile manifestFile) with
-    | .ok value => pure value
-    | .error error => throw <| IO.userError error
+  let session ← (FilePath.mk manifestFile).readJsonFile
   let registry ← ProofScript.ProjectRegistry.fromSession session #[owner]
   let env ← importModules #[{ module := owner }] {} (trustLevel := 0) (loadExts := true)
-  let moduleEntries : Array Json ← match session.getObjValAs? (Array Json) "modules" with
-    | .ok value => pure value
-    | .error message => throw <| IO.userError message
+  let moduleEntries : Array Json ← IO.ofExcept <| session.getObjValAs? (Array Json) "modules"
   let some moduleEntry := moduleEntries.find? fun entry =>
     (entry.getObjValAs? String "name").toOption == some ownerText
     | throw <| IO.userError s!"missing module source for {owner}"
-  let source ← match moduleEntry.getObjValAs? String "source" with
-    | .ok path => pure path
-    | .error message => throw <| IO.userError message
+  let source ← IO.ofExcept <| moduleEntry.getObjValAs? String "source"
   let value ← ProofScript.moduleDescriptor env registry owner source
-  let expected ← match session.getObjValAs? String "moduleManifest" with
-    | .ok value => pure value
-    | .error message => throw <| IO.userError message
+  let expected ← IO.ofExcept <| session.getObjValAs? String "moduleManifest"
   unless (value.getObjValAs? String "manifest").toOption == some expected do
     throw <| IO.userError "Lake and Lean disagree on the encoded module path"
-  let descriptorPath := FilePath.mk descriptor
-  descriptorPath.ensureParentDir
-  IO.FS.writeFile descriptorPath value.pretty
+  (FilePath.mk descriptor).writeJsonFile value
   let python := (← IO.getEnv "PROOF_SCRIPT_PYTHON").getD "python3"
   let process ← IO.Process.output {
     cmd := python,

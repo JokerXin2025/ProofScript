@@ -1,6 +1,6 @@
 # ProofScript 模块导出布局
 
-ProofScript 导出与 HTML 渲染是两个独立阶段。`lake build <库>:proofscriptExport` 编译页面模式模块，并在每个模块编译成功后导出其页面、证明、固化的 Info 和资源（包括可执行 Wasm）；`lake build <库>:ps4html` 等本次目标的全部模块导出成功，再调用 Python 渲染器。`lake build +<模块>:proofscriptExport` 和 `lake build +<模块>:ps4html` 只导出选定模块，imports 只用于编译及读取配置。
+ProofScript 导出与 HTML 渲染是两个独立阶段。`lake build <库>:proofscriptExport` 编译页面模式模块，并在每个模块编译成功后导出其页面、证明、固化的 Info 和资源（包括可执行 Wasm）；`lake build <库>:ps4html` 等本次目标的全部模块导出成功，再调用 Python 渲染器。已移除 `lake build +<模块>:proofscriptExport` 与 `lake build +<模块>:ps4html`，ProofScript 也不再提供单页预览；导出与渲染的最小单位是库，模块是库内的增量单位。
 
 ## 目录
 
@@ -16,7 +16,7 @@ ProofScript 导出与 HTML 渲染是两个独立阶段。`lake build <库>:proof
 ├── computations/...
 ├── manifests/
 │   ├── modules/Project/A/A1.json
-│   └── targets/<包名>/<库名>/library/<库名>.json
+│   └── targets/<包名>/<库名>.json
 ├── publish.lock
 └── staging/
 
@@ -33,26 +33,20 @@ ProofScript 导出与 HTML 渲染是两个独立阶段。`lake build <库>:proof
 
 ## 文件与协议
 
-模块、Info、浏览器交互和证明录制数据不携带版本字段；Verso 源码语义资源单独携带格式与生产者版本。页面模块各有一份 `info/<模块路径>.json` 和 `pages/<模块路径>.json`；`info` 包含最终固化的声明、脚本请求记录及证明调用契约，不再包含项目元数据记录。所有声明（包括定理）均使用 `identity.kind = "decl"` 的唯一记录，值中的 `names` 和 `tags` 均为带有 `lang`（字符串或 null）及 `value` 的有序对象列表。定理/引理组件的 `value` 包含 `declaration`（无损 Lean 名称）、`projectId`、`proofRefs`（含 `name` 和 `isDependency`）、`proofDependencies`、`sorryAx` 和指向独立证明 JSON 的 `proof` 资源；组件键 `theorem` / `lemma` 表示声明类别。标题由渲染器按语言从 Info 中选取，不在组件内固化。证明文件保存源码、陈述、表达式及步骤与 `bindings`，以及 `semanticCode` 资源引用，不再重复导出 `declaration` 或 `theoremFacts`。语义资源是 JSON 外壳（`format = proofscript.verso.highlighted.v1`、`sourceHash`、`declaration`、`producer` 和不透明的 `highlighted` 字符串），由本次页面编译的原始命令与 InfoTree 生成；Python 只验证外壳与原 `code` 的 SHA-256 一致，不解析 SubVerso 内部编码。纯配置模块不生成 Info 或页面 JSON，但其配置写入仍保存在 `.olean`，供导入它的页面模块固化。无组件模块不生成页面；PS4HTML 也不会为它生成 HTML。项目标题等站点信息由 PS4HTML 在渲染时读取根目录的 `ps4html-config.toml`。
+模块、Info、浏览器交互和证明录制数据不携带版本字段；Verso 源码语义资源单独携带格式与生产者版本。页面模块各有一份 `info/<模块路径>.json` 和 `pages/<模块路径>.json`；`info` 包含最终固化的声明、脚本请求记录及证明调用契约，不再包含项目元数据记录。所有声明（包括定理）均使用 `identity.kind = "decl"` 的唯一记录，值中的 `names` 和 `tags` 均为带有 `lang`（字符串或 null）及 `value` 的有序对象列表。定理/引理组件的 `value` 包含 `declaration`（无损 Lean 名称）、`projectId`、`proofRefs`（含 `name` 和 `isDependency`）、`proofDependencies`、`sorryAx` 和指向独立证明 JSON 的 `proof` 资源；组件键 `theorem` / `lemma` 表示声明类别。每个页面组件的形状为 `{kind, label?, lang, source, value}`：`kind` 为 `page_component` 声明的种类字符串；`label` 为可选的标识符，缺省时省略；`lang` 为组件自身内容的语言代码，始终输出；`source` 为对应 `#page` 命令从关键字到结尾的原文字符串，不保存命令原文的组件（`title`、`figure`、`code`、`references`、`latex`）为 `null`；`value` 只包含渲染数据，例如 `code` 的正文为 `content`，`latex` 为 SVG 资源 `svg`，并显式记录其 LaTeX 源码 `source: {lang, code}`。页面模块的 `components` 只包含 `#page` 组件；同形状的 `#stage` 组件放在 `stages` 数组中，不进入页面流，供证明中的 `stage` 脚本按 `label` 嵌入。`title` 只出现在 `figure`、`latex`、`computation` 的 `value` 中，缺省时省略；`label` 与 `lang` 不再位于 `value` 内。所有带 `label` 的组件共享同一标签命名空间。定理/引理的 `source` 与证明文件中的 `code` 相同。标题由渲染器按语言从 Info 中选取，不在组件内固化。证明文件保存源码、陈述、表达式及步骤与 `bindings`，以及 `semanticCode` 资源引用，不再重复导出 `declaration` 或 `theoremFacts`。语义资源是 JSON 外壳（`format = proofscript.verso.highlighted.v1`、`sourceHash`、`declaration`、`producer` 和不透明的 `highlighted` 字符串），由本次页面编译的原始命令与 InfoTree 生成；Python 只验证外壳与原 `code` 的 SHA-256 一致，不解析 SubVerso 内部编码。纯配置模块不生成 Info 或页面 JSON，但其配置写入仍保存在 `.olean`，供导入它的页面模块固化。无组件模块不生成页面；PS4HTML 也不会为它生成 HTML。翻译写入 `i18n/<模块路径>.json`，结构为 `{module, entries}`：每个条目含 `kind`、`label` 与 `translations`，其中 `translations` 是以语言代码为键的对象，每个值为 `{source, value}`。翻译的 `value` 是完整的组件值，整体替换同一标签页面组件的 `value`；翻译文档不含语言列表，PS4HTML 从页面组件与翻译的语言推导库的语言集合。只含翻译的模块（如 `i18n.lean`）只生成 i18n 文档及其引用的资源，不生成 Info 或页面 JSON。项目标题等站点信息由 PS4HTML 在渲染时读取根目录的 `ps4html-config.toml`。
 
-每份 `manifests/modules/<模块路径>.json` 标明 package、library、模块身份、是否有组件、文件清单和 SHA-256 摘要。`manifests/targets/` 指定本次目标包含的模块及其完成清单摘要；库目标清单还记录库级 Info 的路径与 SHA-256。渲染器只读取目标内的模块与库级 Info，拒绝缺失或摘要不匹配的文件。站点级 Verso 前端资源是渲染产物，记录在库内的 `verso/manifest.json`（文件路径、SHA-256 和含渲染器可执行程序摘要的缓存键），不重复写进 Lean 模块导出清单。旧 `info/index.json`、散列 snapshots、按库重组的 bundle 均不是当前输入格式，格式变化后须重新运行 Lake 导出目标；发布器和渲染器不迁移旧数据。
+每份 `manifests/modules/<模块路径>.json` 标明 package、library、模块身份、是否有组件、文件清单和 SHA-256 摘要。`manifests/targets/` 指定库目标包含的模块及其完成清单摘要；库目标清单还记录库级 Info 的路径与 SHA-256。渲染器只读取目标内的模块与库级 Info，拒绝缺失或摘要不匹配的文件。站点级 Verso 前端资源是渲染产物，记录在库内的 `verso/manifest.json`（文件路径、SHA-256 和含渲染器可执行程序摘要的缓存键），不重复写进 Lean 模块导出清单。旧 `info/index.json`、散列 snapshots、按库重组的 bundle 均不是当前输入格式，格式变化后须重新运行 Lake 导出目标；发布器和渲染器不迁移旧数据。
 
-库目标在所有模块导出成功后，将本库所有显式写入或重置过的声明与脚本配置（以及别名依赖）置于共同导入视图中固化，生成 `<库名>-info.json`，包含 `library` 和 `records`；未被页面请求的配置也会校验，冲突或无效配置使库目标失败且不发布新快照。单模块目标不更新库级快照。
+库目标在所有模块导出成功后，将本库所有显式写入或重置过的声明与脚本配置（以及别名依赖）置于共同导入视图中固化，生成 `<库名>-info.json`，包含 `library`、`records` 和 `labelWarnings`；未被页面请求的配置也会校验，冲突或无效配置使库目标失败且不发布新快照。同一库内，所有带 `label` 的页面组件与阶段组件（`title`、`text`、`code`、`figure`、`latex`、`computation` 及其 `#stage` 形式）共用一个标签命名空间，`label` 在库内必须唯一，重复时记为 `label` 警告（`kinds` 列出涉及的组件类别，`modules` 列出模块）；同一标签的同一语言翻译若在库内多个模块中重复，记为 `translation` 警告（同一导入闭包内的重复仍在编译期报错）；重复项以警告形式写入 `labelWarnings` 并输出到 stderr，导出仍然成功，但 PS4HTML 发现非空的 `labelWarnings` 时拒绝渲染该库。库级快照只由库目标生成。一个模块只能属于一个库：若另一个库试图认领已被认领的模块，导出失败并报 `module export ownership conflict`。
 
-## 定义组件
-
-`#page def` 和 `#page abbrev` 都写入所属模块的 `pages/<模块路径>.json`，组件标签统一为 `definition`，并通过 `form` 区分 `def` 与 `abbrev`。组件值包含原生声明名、源代码 `code`、编译后的 `body`、声明头 `head`、完整声明类型 `type` 及共享的 `expressions` 表。三个表达式根固定按 `body`、`head`、`type` 的顺序登记；定义协议为 1，表达式录制协议为 2。组件中的 `semanticCode` 是指向同一模块资源目录的 Verso 资源引用，实际文件位于 `resources/<模块路径>/...`。
-
-定义组件会为对应声明写入模块 Info 中的 `decl_info` 请求，导出时冻结最终配置。它不生成 `proofs/` 文件，不生成定理 artifact，也不生成 `DeclarationFacts`。定义页面使用编译后的 `body` 表达式进行 Lean2TeX 渲染，定义表述和模板由冻结的 `decl_info` 决定；页面不承诺保留方程式、递归或 `where` 源码的逐行结构。`@def:` 引用和定义锚点由 PS4HTML 按统一的 `definition` 标签建立。
-
-定义协议、Lean 表达式编码或 PS4HTML renderer contract 发生变化后，必须重新运行模块导出和页面渲染：
+Lean 表达式编码或 PS4HTML renderer contract 发生变化后，必须重新运行模块导出和页面渲染：
 
 ```sh
 lake build MyLibrary:proofscriptExport
 lake build MyLibrary:ps4html
 ```
 
-旧的 `.ProofScript` 缓存不会自动迁移到新的定义协议。
+旧的 `.ProofScript` 缓存不会自动迁移到新的协议。
 
 ## 增量、失败与缓存
 

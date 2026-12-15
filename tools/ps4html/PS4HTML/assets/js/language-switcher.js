@@ -45,7 +45,7 @@
         let hash;
         try { hash = decodeURIComponent(window.location.hash.slice(1)); }
         catch (_) { hash = ""; }
-        if (hash.startsWith("theorem-") || hash.startsWith("definition-")) {
+        if (hash.startsWith("theorem-")) {
             let base = hash;
             for (const lang of supported) {
                 if (lang !== "zh" && hash.endsWith(`-${lang}`)) {
@@ -87,11 +87,6 @@
             return;
         }
         if (button) {
-            document.querySelectorAll(".display-options.is-open").forEach(menu => {
-                menu.classList.remove("is-open");
-                menu.classList.add("is-dismissed");
-                menu.querySelector(".display-options-button")?.setAttribute("aria-expanded", "false");
-            });
             const switcher = button.closest(".language-switcher");
             const open = switcher.classList.toggle("is-open");
             switcher.classList.toggle("is-dismissed", !open);

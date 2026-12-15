@@ -4,6 +4,7 @@ details.proof-branch {
      * the branch top is fixed by the summary layout. */
     position: relative;
 }
+
 details.proof-branch > summary {
     cursor: pointer;
     list-style: none;
@@ -16,7 +17,6 @@ details.proof-branch > summary {
 
 details.proof-branch > summary .proof-branch-title {
     flex: 1;
-    width: 100%;
 }
 
 details.proof-branch > summary .proof-tag {
@@ -57,9 +57,11 @@ details.proof-branch[open] > summary .proof-branch-toggle {
     margin: 16px 0 8px;
     padding-left: calc(var(--proof-indent) - 2px);
 }
+
 .proof-branch:hover {
     --proof-branch-border: var(--border-color);
 }
+
 /* The guide line under the toggle. It starts at the triangle's top edge
  * (13.4px from the branch top = summary padding 4px + tag center 14px −
  * half glyph height 4.6px) and runs to the bottom of the children block.
@@ -78,6 +80,7 @@ details.proof-branch[open] > summary .proof-branch-toggle {
     mask-image: linear-gradient(to bottom, transparent 9.1px, #000 9.1px);
     pointer-events: none;
 }
+
 /* No guide line below a collapsed branch: its children (and the line that
  * leads to them) are hidden. */
 .proof-branch:not([open])::after {

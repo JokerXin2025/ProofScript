@@ -280,14 +280,14 @@
         for (const label of choices) {
             const button = document.createElement("button");
             button.type = "button";
-            button.className = "display-option";
+            button.className = "display-option-menu-item";
             button.setAttribute("role", "menuitemradio");
             button.setAttribute("aria-checked", label === selected ? "true" : "false");
             button.setAttribute("aria-label", labelName(label));
             button.dataset.templateLabel = label;
             button.classList.toggle("is-enabled", button.getAttribute("aria-checked") === "true");
             const mark = document.createElement("span");
-            mark.className = "display-option-mark";
+            mark.className = "display-option-menu-item-mark";
             mark.setAttribute("aria-hidden", "true");
             button.append(mark);
             const content = document.createElement("span");

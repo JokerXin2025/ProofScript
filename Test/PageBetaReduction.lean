@@ -3,7 +3,7 @@ import ProofScript
 
 /-!
   Frontend automatic beta-reduction gallery. Build with
-  `lake build +Test.PageBetaReduction:ps4html`, then switch the
+  `lake build Test:ps4html`, then switch the
   "Automatic beta reduction" display option on and off to compare the
   expressions. The equalities are kernel-checked; no proof recorder is needed.
 -/

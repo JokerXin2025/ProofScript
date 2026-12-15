@@ -10,7 +10,7 @@ from pathlib import Path
 from urllib.parse import quote
 
 from Lean2TeX.names import select_name
-from PS4HTML.info import name_text, printed_name_key
+from PS4HTML.info import name_text
 from PS4HTML.project import PS4HTMLError
 
 
@@ -53,19 +53,12 @@ class VersoFragments:
                         name_text(list(declaration)), theorem=True,
                         lean_last_component=destination.last_component), "href": href}]})
             for index, component in enumerate(page.components):
-                data = component.get("data", {})
-                tag = "theorem" if "theorem" in data else "lemma" if "lemma" in data else None
-                if tag is not None:
-                    record = bundle.theorem(data[tag]["value"]["proof"])
+                if component.get("kind") in ("theorem", "lemma"):
+                    record = bundle.theorem(component["value"]["proof"])
                     document = bundle.read(bundle.relative(record.path))
                     declaration = record.declaration
                     code = document["code"]
                     semantic = document["semanticCode"]
-                elif "definition" in data:
-                    definition = data["definition"]["value"]
-                    declaration = tuple(printed_name_key(definition["declaration"]))
-                    code = definition["code"]
-                    semantic = definition["semanticCode"]
                 else:
                     continue
                 resource = bundle.root / semantic["$resource"]["path"].removeprefix(".ProofScript/")

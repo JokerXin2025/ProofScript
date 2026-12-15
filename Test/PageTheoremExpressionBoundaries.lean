@@ -4,7 +4,7 @@ import ProofScript
 /-!
   Checked statement-only boundary cases for expression rendering. No proof
   recorder is required; build with
-  `lake build +Test.PageTheoremExpressionBoundaries:ps4html`.
+  `lake build Test:ps4html`.
   Unassigned Expr.mvar and Level.mvar cannot occur in a kernel-checked theorem
   statement, so neither can be represented in this statement-only gallery.
 -/

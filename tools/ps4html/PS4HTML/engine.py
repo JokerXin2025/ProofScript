@@ -10,6 +10,7 @@ from contextvars import ContextVar
 from itertools import count
 from Lean2TeX import Expr2TeX
 from Lean2TeX.configuration import EffectiveConfiguration
+from PS4HTML.highlight import code_label_markup
 from PS4HTML.i18n import SUPPORTED_LANGUAGES, TRANSLATIONS, active_languages, language_display_name, normalize_language, tr
 from PS4HTML.recording import BRANCHES_FIELD, RULE_ID_FIELD, proof_steps
 from PS4HTML.schema import Expression
@@ -109,12 +110,11 @@ def render_proof(proof_state, title, content, lines_count, code, anchor = "", la
         theorem_id = html.escape(theorem_id, quote=True),
         language = language,
         hidden = "" if language == default_language else "hidden",
-        indent_title = tr("proof.indent_title", language),
-        indent_label = tr("proof.indent_label", language),
         source_title = tr("proof.source_title", language),
         lines_label = tr("proof.lines", language),
         back_title = tr("proof.back_title", language),
         copy_label = tr("proof.copy_source", language),
+        source_label = code_label_markup("lean"),
         statement_label = html.escape(tr("statement.label", language), quote=True),
     )
 
@@ -239,6 +239,80 @@ def _render_share_dialog(language):
 </dialog>'''
 
 
+DISPLAY_OPTION_COLORS = ("#2563eb", "#0ea5e9", "#14b8a6", "#22c55e", "#eab308", "#f97316",
+                         "#ef4444", "#ec4899", "#8b5cf6", "#64748b", "#111827", "#ffffff")
+DISPLAY_LABEL_ATTRIBUTES = ' class="display-option-label"'
+
+
+def _display_text(key, language, *, tag="span", attributes=""):
+    return (f'<{tag}{attributes} data-display-option-text="{html.escape(key, quote=True)}" '
+            f'data-label-zh="{html.escape(tr(key, "zh"), quote=True)}" data-label-en="{html.escape(tr(key, "en"), quote=True)}">'
+            f'{html.escape(tr(key, language))}</{tag}>')
+
+
+def _render_display_options_dialog(language):
+    title = _display_text("display_options.label", language, tag="h2", attributes=' id="display-options-title"')
+    close = html.escape(tr("display_options.close", language), quote=True)
+    switch_title = _display_text("display_options.group_switches", language, tag="h3", attributes=' class="display-options-group-title"')
+    placeholder_title = _display_text("display_options.group_placeholders", language, tag="h3", attributes=' class="display-options-group-title"')
+    note = _display_text("display_options.placeholder_note", language, tag="p", attributes=' class="display-options-note"')
+    switches = (("wrappers", "display_options.wrappers"), ("betaReduce", "display_options.beta_reduce"))
+    switch_rows = "".join(
+        f'<button class="display-option-switch" type="button" role="switch" aria-checked="false" data-display-option="{option}">'
+        f'{_display_text(key, language, attributes=DISPLAY_LABEL_ATTRIBUTES)}'
+        '<span class="display-option-track" aria-hidden="true"><span class="display-option-thumb"></span></span></button>'
+        for option, key in switches
+    )
+    badge = _display_text("display_options.placeholder_badge", language, attributes=' class="display-option-badge"')
+
+    def placeholder_label(key):
+        return f'<div class="display-option-label-group">{_display_text(key, language, attributes=DISPLAY_LABEL_ATTRIBUTES)}{badge}</div>'
+
+    def placeholder_row(key, control):
+        return f'<div class="display-option-row">{placeholder_label(key)}{control}</div>'
+
+    layout_title = _display_text("display_options.group_layout", language, tag="h3", attributes=' class="display-options-group-title"')
+    indent_label = html.escape(tr("display_options.proof_indent", language), quote=True)
+    indent_control = (f'<span class="display-option-control">'
+                      f'<input class="display-option-range" type="range" min="15" max="30" value="20" step="1" aria-label="{indent_label}" data-display-indent>'
+                      '<output class="display-option-output">20</output></span>')
+    indent_row = (f'<div class="display-option-row">'
+                  f'{_display_text("display_options.proof_indent", language, attributes=DISPLAY_LABEL_ATTRIBUTES)}{indent_control}</div>')
+    number_label = html.escape(tr("display_options.number", language), quote=True)
+    color_label = html.escape(tr("display_options.color", language), quote=True)
+    number_control = (f'<input class="display-option-number" type="number" min="1" max="99" step="1" value="12" '
+                      f'aria-label="{number_label}" data-display-placeholder="number">')
+    palette = []
+    for index, color in enumerate(DISPLAY_OPTION_COLORS):
+        selected = "true" if index == 0 else "false"
+        palette.append(f'<button type="button" role="option" aria-selected="{selected}" aria-label="{color}" title="{color}" '
+                       f'data-display-color="{color}" style="--swatch: {color}"></button>')
+    color_item = (f'<div class="display-option-color" data-display-placeholder="color">'
+                  f'<div class="display-option-row">{placeholder_label("display_options.color")}'
+                  f'<button class="display-option-swatch" type="button" aria-haspopup="listbox" aria-expanded="false" '
+                  f'aria-label="{color_label}" style="--swatch: {DISPLAY_OPTION_COLORS[0]}"></button></div>'
+                  f'<div class="display-option-palette" role="listbox" aria-label="{color_label}" hidden>{"".join(palette)}</div>'
+                  '</div>')
+    return f'''<dialog id="display-options-dialog" class="display-options-dialog" aria-labelledby="display-options-title">
+  <div class="display-options-dialog-content">
+    <div class="display-options-dialog-heading">
+      {title}
+      <button class="display-options-dialog-close" type="button" aria-label="{close}" title="{close}"><i class="codicon codicon-close" aria-hidden="true"></i></button>
+    </div>
+    {switch_title}
+    <div class="display-options-group">{switch_rows}</div>
+    {layout_title}
+    <div class="display-options-group">{indent_row}</div>
+    {placeholder_title}
+    {note}
+    <div class="display-options-group">
+      {placeholder_row("display_options.number", number_control)}
+      {color_item}
+    </div>
+  </div>
+</dialog>'''
+
+
 def render_index(pages, default_language="en", module_contents="", theorem_navigation="", project_info=None,
                  project_id="", asset_root=None, package_home_href=None, verso_data=None, declaration_search=None):
     roots = sorted({page.module.split(".")[0] for page in pages})
@@ -287,11 +361,11 @@ def _render_project_index_nodes(nodes, current_dir, prefix):
     for name, node in sorted(nodes.items()):
         path = (*prefix, name)
         page = node["page"]
-        output_path = page.output_path if page is not None else _module_output_path(path)
+        output_path = page.published_path if page is not None else _module_output_path(path)
         href = quote_url_path(os.path.relpath(output_path, current_dir))
         label = (
-            f'<a href="{html.escape(href, quote=True)}">'
-            f'<span class="module-index-tree-mark" aria-hidden="true"></span>{html.escape(name)}</a>'
+            f'<a class="module-tree-node" href="{html.escape(href, quote=True)}">'
+            f'<span class="module-tree-node-mark" aria-hidden="true"></span>{html.escape(name)}</a>'
         )
         children = _render_project_index_nodes(node["children"], current_dir, path)
         child_list = f'<ul>{children}</ul>' if children else ""
@@ -325,7 +399,7 @@ def render_module_navigation(pages, current_output: Path, current_module: str | 
         else:
             parent_name = parent_path[-1]
             parent_page = parent_node["page"]
-            parent_output = parent_page.output_path if parent_page is not None else _module_output_path(parent_path)
+            parent_output = parent_page.published_path if parent_page is not None else _module_output_path(parent_path)
             parent_href = quote_url_path(os.path.relpath(parent_output, current_dir))
             parent_label = (
                 f'<a class="module-tree-parent" href="{html.escape(parent_href, quote = True)}">'
@@ -377,25 +451,14 @@ def render_module_navigation(pages, current_output: Path, current_module: str | 
         {language_buttons}
       </div>
     </div>
-    <div class="display-options">
-      <button class="display-options-button" type="button" aria-haspopup="true" aria-expanded="false" aria-label="{html.escape(tr("display_options.label", language), quote=True)}" title="{html.escape(tr("display_options.label", language), quote=True)}">
-        <i class="codicon codicon-settings" aria-hidden="true"></i>
-      </button>
-      <div class="display-options-menu" role="menu" aria-label="{html.escape(tr("display_options.label", language), quote=True)}">
-        <label class="display-option" role="menuitemcheckbox" data-display-option="wrappers">
-          <span class="display-option-mark" aria-hidden="true"></span>
-          <span class="display-option-text" data-display-option-text="wrappers" data-label-zh="{html.escape(tr('display_options.wrappers', 'zh'), quote=True)}" data-label-en="{html.escape(tr('display_options.wrappers', 'en'), quote=True)}">{html.escape(tr("display_options.wrappers", language))}</span>
-        </label>
-        <label class="display-option" role="menuitemcheckbox" data-display-option="betaReduce">
-          <span class="display-option-mark" aria-hidden="true"></span>
-          <span class="display-option-text" data-display-option-text="betaReduce" data-label-zh="{html.escape(tr('display_options.beta_reduce', 'zh'), quote=True)}" data-label-en="{html.escape(tr('display_options.beta_reduce', 'en'), quote=True)}">{html.escape(tr("display_options.beta_reduce", language))}</span>
-        </label>
-      </div>
-    </div>
+    <button class="display-options-button" type="button" aria-haspopup="dialog" aria-controls="display-options-dialog" aria-expanded="false" aria-label="{html.escape(tr("display_options.label", language), quote=True)}" title="{html.escape(tr("display_options.label", language), quote=True)}">
+      <i class="codicon codicon-settings" aria-hidden="true"></i>
+    </button>
     <button class="share-button" type="button" data-share-open aria-haspopup="dialog" aria-label="{html.escape(tr('share.title', language), quote=True)}" title="{html.escape(tr('share.title', language), quote=True)}">
       <i class="codicon codicon-share" aria-hidden="true"></i>
     </button>
     </div>
+    {_render_display_options_dialog(language)}
     {path_html}
     <nav class="module-directory-scroll" aria-label="{html.escape(tr("page.nearby_modules", language), quote=True)}">
       <ul class="module-context-tree">{before}{tree_html}{after}{extra_nodes}</ul>
@@ -424,8 +487,8 @@ def render_package_index(package, libraries, default_language="en", project_info
                 f'{metadata_html}{description_html}'
                 '</header>'
                 f'<ul class="module-index-tree">'
-                + "".join(f'<li><a href="{html.escape(quote_url_path(name) + "/index.html", quote=True)}">'
-                          f'<span class="module-index-tree-mark" aria-hidden="true"></span>{html.escape(name)}</a></li>'
+                + "".join(f'<li><a class="module-tree-node" href="{html.escape(quote_url_path(name) + "/index.html", quote=True)}">'
+                          f'<span class="module-tree-node-mark" aria-hidden="true"></span>{html.escape(name)}</a></li>'
                           for name in sorted(libraries)) + '</ul>')
     navigation = render_module_navigation([], Path("index.html"), None, "index.html", language,
                                            project_info=project_info, extra_nodes=nodes, package_home=True)
@@ -462,7 +525,7 @@ def _module_tree_label(name, page, current_dir: Path, is_current: bool, path):
     classes = "module-tree-node is-current" if is_current else "module-tree-node"
     current_attr = ' aria-current="page"' if is_current else ""
     mark = '<span class="module-tree-node-mark" aria-hidden="true"></span>'
-    href = quote_url_path(os.path.relpath(page.output_path if page is not None else _module_output_path(path), current_dir))
+    href = quote_url_path(os.path.relpath(page.published_path if page is not None else _module_output_path(path), current_dir))
     return f'<a class="{classes}" href="{html.escape(href, quote = True)}"{current_attr}>{mark}{html.escape(name)}</a>'
 
 
@@ -476,12 +539,14 @@ class ProofEngine:
 
     def __init__(self, data, language="en", project_root: Path | None = None,
                  expression_resolver=None, resource_loader=None, resource_stack=(), rules=None,
-                 lean2tex_config: EffectiveConfiguration | None = None, step_rules=None):
+                 lean2tex_config: EffectiveConfiguration | None = None, step_rules=None, stage_renderer=None):
         self.data = data
         self.language = normalize_language(language)
         self.project_root = project_root
         self.expression_resolver = expression_resolver
         self.resource_loader = resource_loader
+        # Called as stage_renderer(label, language) -> (html, diagnostics) for `stage` steps.
+        self.stage_renderer = stage_renderer
         self.resource_stack = tuple(resource_stack)
         self.rules = rules or {}
         self.materialized = rules is not None

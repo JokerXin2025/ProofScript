@@ -10,6 +10,9 @@
         },
     };
 
+    const trigger = document.querySelector(".display-options-button");
+    const dialog = document.getElementById("display-options-dialog");
+
     function readValue(option) {
         const url = new URL(window.location.href);
         const raw = url.searchParams.get(option.parameter);
@@ -44,43 +47,93 @@
         if (announce) document.dispatchEvent(new CustomEvent("ps4html:displaychange", { detail: state }));
     }
 
-    function closeMenus() {
-        document.querySelectorAll(".display-options.is-open, .language-switcher.is-open").forEach(menu => {
-            menu.classList.remove("is-open");
-            menu.classList.add("is-dismissed");
-            menu.querySelector("button")?.setAttribute("aria-expanded", "false");
+    function openDialog() {
+        if (!dialog || dialog.open) return;
+        dialog.showModal();
+        trigger?.setAttribute("aria-expanded", "true");
+    }
+
+    function closePalettes() {
+        dialog?.querySelectorAll(".display-option-palette:not([hidden])").forEach(palette => {
+            palette.hidden = true;
+            palette.closest(".display-option-color").querySelector(".display-option-swatch").setAttribute("aria-expanded", "false");
         });
     }
 
-    document.addEventListener("pointerleave", event => {
-        if (event.target.matches?.(".display-options")) event.target.classList.remove("is-dismissed");
-    }, true);
+    function toggleColor(swatch) {
+        const palette = swatch.closest(".display-option-color").querySelector(".display-option-palette");
+        const open = palette.hidden;
+        closePalettes();
+        palette.hidden = !open;
+        swatch.setAttribute("aria-expanded", open ? "true" : "false");
+    }
+
+    function chooseColor(color) {
+        const wrapper = color.closest(".display-option-color");
+        const swatch = wrapper.querySelector(".display-option-swatch");
+        wrapper.querySelectorAll("[data-display-color]").forEach(item => {
+            item.setAttribute("aria-selected", item === color ? "true" : "false");
+        });
+        swatch.style.setProperty("--swatch", color.dataset.displayColor);
+        closePalettes();
+        swatch.focus();
+    }
+
+    dialog?.addEventListener("close", () => {
+        closePalettes();
+        trigger?.setAttribute("aria-expanded", "false");
+    });
 
     document.addEventListener("click", event => {
-        const button = event.target.closest(".display-options-button");
-        const item = event.target.closest("[data-display-option]");
+        const target = event.target;
+        if (target.closest?.(".display-options-button")) {
+            openDialog();
+            return;
+        }
+        if (!dialog?.open) return;
+        if (target === dialog || target.closest(".display-options-dialog-close")) {
+            dialog.close();
+            return;
+        }
+        const swatch = target.closest(".display-option-swatch");
+        const color = target.closest("[data-display-color]");
+        if (swatch) {
+            toggleColor(swatch);
+            return;
+        }
+        if (color) {
+            chooseColor(color);
+            return;
+        }
+        closePalettes();
+        const item = target.closest("[data-display-option]");
         if (item) {
             const key = item.dataset.displayOption;
             setOption(key, !(currentState()[key]));
-            return;
         }
-        if (button) {
-            document.querySelectorAll(".language-switcher.is-open").forEach(menu => {
-                menu.classList.remove("is-open");
-                menu.classList.add("is-dismissed");
-                menu.querySelector(".language-button")?.setAttribute("aria-expanded", "false");
-            });
-            const menu = button.closest(".display-options");
-            const open = menu.classList.toggle("is-open");
-            menu.classList.toggle("is-dismissed", !open);
-            button.setAttribute("aria-expanded", open ? "true" : "false");
-            return;
-        }
-        if (!event.target.closest(".display-options, .language-switcher")) closeMenus();
     });
 
-    document.addEventListener("keydown", event => {
-        if (event.key === "Escape") closeMenus();
+    function updateProofIndent(input) {
+        const indent = Number(input.value);
+        document.documentElement.style.setProperty("--proof-indent", `${indent}px`);
+        document.documentElement.style.setProperty("--proof-inset", `${indent * 3 / 5}px`);
+        input.closest(".display-option-control").querySelector(".display-option-output").textContent = indent;
+        document.dispatchEvent(new Event("ps4html:layoutchange"));
+    }
+
+    document.addEventListener("input", event => {
+        const input = event.target;
+        if (!input.matches?.("[data-display-indent]")) return;
+        updateProofIndent(input);
+    });
+
+    document.addEventListener("change", event => {
+        const input = event.target;
+        if (!input.matches?.('[data-display-placeholder="number"]')) return;
+        const value = input.value === "" ? NaN : Math.round(Number(input.value));
+        input.value = Number.isNaN(value)
+            ? input.defaultValue
+            : Math.min(Number(input.max), Math.max(Number(input.min), value));
     });
 
     window.addEventListener("popstate", () => {
@@ -91,5 +144,6 @@
     window.addEventListener("DOMContentLoaded", () => {
         const state = currentState();
         Object.keys(options).forEach(key => setOption(key, state[key], false, false));
+        document.querySelectorAll("[data-display-indent]").forEach(updateProofIndent);
     });
 })();

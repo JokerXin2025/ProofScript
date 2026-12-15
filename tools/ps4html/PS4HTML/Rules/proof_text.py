@@ -1,15 +1,17 @@
 import html
-import re
 from pathlib import Path
 from string import Template
 
-from PS4HTML.highlight import highlight_code
+from PS4HTML.highlight import code_label_markup, highlight_code
+from PS4HTML.i18n import tr
 from PS4HTML.Rules.inline_text import InlineTextRenderer
 
 
-LANGUAGE_CLASS = re.compile(r"[^A-Za-z0-9_+.-]")
 TEMPLATE_PROOF_TEXT = Template(
     (Path(__file__).absolute().parent.parent / "Templates" / "proof_text.html").read_text()
+)
+TEMPLATE_PROOF_TEXT_PLAIN = Template(
+    (Path(__file__).absolute().parent.parent / "Templates" / "proof_text_plain.html").read_text()
 )
 
 
@@ -49,14 +51,18 @@ class ProofTextRenderer(InlineTextRenderer):
             if tag == "elab" and isinstance(value, dict):
                 return self._elab(value, parent="Text")
         return super()._inline(inline)
-    def render(self, value) -> str:
+    def render(self, value, source=None) -> str:
         blocks = value.get("blocks", []) if isinstance(value, dict) else []
-        source = value.get("source", "") if isinstance(value, dict) else ""
-        source = source if isinstance(source, str) else str(source)
+        if source is None:
+            return TEMPLATE_PROOF_TEXT_PLAIN.substitute(content=self._blocks(blocks))
         highlighted, _applied = highlight_code(source, "tex", theme="light")
+        copy_label = html.escape(tr("proof.copy_source", self.language), quote=True)
         return TEMPLATE_PROOF_TEXT.substitute(
             content=self._blocks(blocks),
             source=highlighted,
+            source_label=code_label_markup("ProofText"),
+            copy_source=html.escape(source, quote=True),
+            copy_label=copy_label,
         )
 
     def _blocks(self, blocks) -> str:
@@ -73,17 +79,6 @@ class ProofTextRenderer(InlineTextRenderer):
 
         if tag == "paragraph":
             return f'<p>{self._inlines(value.get("content", []))}</p>'
-        if tag == "code":
-            language = value.get("language")
-            source = value.get("source", "")
-            language = language if isinstance(language, str) else ""
-            source = source if isinstance(source, str) else str(source)
-            language_class = LANGUAGE_CLASS.sub("-", language)
-            class_name = f' class="language-{html.escape(language_class, quote = True)}"' if language_class else ""
-            data_language = f' data-language="{html.escape(language, quote = True)}"' if language else ""
-            highlighted, applied = highlight_code(source, language, theme = "dark")
-            highlighted_class = " code-highlighted" if applied else ""
-            return f'<pre class="page-code{highlighted_class}"{data_language}><code{class_name}>{highlighted}</code></pre>'
         if tag == "elab":
             # Formula roots are materialized by template-switcher.js.  It
             # calls KaTeX directly for formula-mode roots, so keep this as a

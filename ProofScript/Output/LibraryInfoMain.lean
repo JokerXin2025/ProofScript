@@ -1,5 +1,6 @@
 import ProofScript.Info.Freeze
 import ProofScript.Output.Dependencies
+import ProofScript.Page.LabelCheck
 import ProofScript.Utils.FileSystem
 
 open Lean System
@@ -14,9 +15,7 @@ unsafe def main (args : List String) : IO UInt32 := do
   enableInitializersExecution
   let parser ← mkEmptyEnvironment
   let modules ← moduleTexts.toArray.mapM fun text =>
-    match ProofScript.printedName parser text with
-    | .ok name => pure name
-    | .error message => throw <| IO.userError message
+    IO.ofExcept <| ProofScript.printedName parser text
   if modules.toList.eraseDups.length != modules.size then
     throw <| IO.userError "duplicate library Info module"
   let imports := modules.map fun module => { module : Import }
@@ -36,14 +35,14 @@ unsafe def main (args : List String) : IO UInt32 := do
       | .script target _ | .resetScript target =>
         if !requests.scripts.contains target then
           requests := { requests with scripts := requests.scripts.push target }
-  let frozen ← match ProofScript.freezeRequestedInfo env root requests with
-    | .ok value => pure value
-    | .error message => throw <| IO.userError message
+  let frozen ← IO.ofExcept <| ProofScript.freezeRequestedInfo env root requests
+  let labelWarnings := ProofScript.labelWarnings env modules
+  for warning in labelWarnings do
+    IO.eprintln s!"warning: {warning.message}"
   let path := FilePath.mk output
-  path.ensureParentDir
   let records ← Prod.fst <$> Lean.Core.CoreM.toIO
     (ctx := { fileName := "<ProofScript.LibraryInfoSnapshot>", fileMap := default })
     (s := { env := env }) do
       frozen.toRecordsWithFacts
-  IO.FS.writeFile path (Json.mkObj [("records", toJson records)]).pretty
+  path.writeJsonFile (Json.mkObj [("records", toJson records), ("labelWarnings", toJson labelWarnings)])
   return 0

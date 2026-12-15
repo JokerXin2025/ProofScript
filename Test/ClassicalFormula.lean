@@ -53,7 +53,7 @@ decl_info Metric.ball { names := [{ lang := zh, value := "开圆盘" }], default
   { label := "set", lang := en, content := template%:100 ${ "\\{z:|z-" arg(0) "|<" arg(1) "\\}" }$ }
 ] }
 
-#page title (label := «classical-formula-title», lang := zh) { 经典数学公式 }
+#page (label := «classical-formula-title», lang := zh) title { 经典数学公式 }
 
 /-- Ramanujan's formula for the reciprocal of π (proof omitted). -/
 #page theorem ramanujan_pi

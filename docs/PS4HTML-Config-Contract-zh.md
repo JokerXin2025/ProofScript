@@ -50,7 +50,7 @@ default_language = "en"
 | `site.license` | 字符串 | `""`；不强制 SPDX 标识符。 |
 | `site.base_url` | 字符串 | `""`；不提供公开分享地址。 |
 | `site.extra` | 键值表 | 空表；供引用等元数据展示使用。 |
-| `render.default_language` | 字符串 | `"en"`；只接受 `"en"`、`"zh"`。 |
+| `render.default_language` | 字符串 | `"en"`；渲染时必须是 PS4HTML 内置语言，或本库中带 `label` 的页面组件、阶段组件与翻译实际使用的语言，否则报错。语言菜单与面板顺序中默认语言排在最前，其余语言按库内首次出现的顺序排列。 |
 
 数组元素必须全部是字符串；不能把字符串自动包装为数组，也不能把整数自动转换成 `year`。`site.extra` 的值只允许 JSON 兼容的 TOML 字符串、布尔值、整数、有限浮点数、数组和表（可嵌套）；日期、时间和非有限浮点数报错。HTML 展示时对自定义键和值转义。TOML 没有 `null`，清空可选文本用空字符串，清空数组用 `[]`。
 
@@ -73,7 +73,7 @@ Test.A 页面    https://example.org/notes/Test/Test/A.html
 
 `ps4html config check` 在 Lake 项目根目录发现配置文件，完整解析并校验上述字段；文件缺失时成功并说明正在使用默认值。错误信息应包含文件路径和字段路径；TOML 语法错误还应包含解析器提供的位置。检查不需要 ProofScript 导出物，也不编译 Lean、不渲染 HTML。
 
-PS4HTML 渲染时使用相同的读取和校验入口。修改 TOML 后，下次渲染生效，不改变 `.ProofScript` 导出内容；一轮 `make --cache` 的所有 library 共用一次配置快照。配置校验失败应发生在发布新 HTML 之前，保留已有成功输出。单模块目标继续使用现有 `.PS4HTML/build/<库名>/` 输出位置。
+PS4HTML 渲染时使用相同的读取和校验入口。修改 TOML 后，下次渲染生效，不改变 `.ProofScript` 导出内容；一轮 `make --cache` 的所有 library 共用一次配置快照。配置校验失败应发生在发布新 HTML 之前，保留已有成功输出。
 
 ## 迁移边界
 

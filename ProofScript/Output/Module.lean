@@ -1,27 +1,22 @@
+import ProofScript.Core.References
 import ProofScript.Info.Freeze
 import ProofScript.Output.Theorem
-import ProofScript.Page.State
 import ProofScript.Page.I18n
 import ProofScript.Output.Path
 import ProofScript.Page.Component.Computation
+import ProofScript.Utils.FileSystem
 
 namespace ProofScript
 
 open Lean System
 open scoped InfoJson
 
-private def checked (result : Except String α) : IO α :=
-  match result with
-  | .ok value => pure value
-  | .error error => throw <| IO.userError error
-
 private def relativePath (path : FilePath) : IO String := do
   let name := path.toString
   unless name.startsWith ".ProofScript/" do
     throw <| IO.userError s!"invalid output path: {name}"
   let relative := (name.drop ".ProofScript/".length).toString
-  unless !relative.isEmpty && (relative.splitOn "/").all (fun part =>
-      !part.isEmpty && part != "." && part != ".." && !part.contains '\\') do
+  unless isSafeRelativePath relative do
     throw <| IO.userError s!"unsafe output path: {name}"
   return relative
 
@@ -29,10 +24,11 @@ def moduleFile (kind : String) (owner : Name) : String :=
   s!"{kind}/{modulePath owner}.json"
 
 private def document (owner : Name) (source : String)
-    (components : Array Component) : Json := json% {
+    (components stages : Array Component) : Json := json% {
   module: $owner,
   source: $source,
-  components: $(components.map toJson) }
+  components: $(components.map toJson),
+  stages: $(stages.map toJson) }
 
 private def resourcePath (owner : Name) (kind file : String) : FilePath :=
   outputRoot / "resources" / modulePath owner / kind / file
@@ -74,15 +70,17 @@ structure PreparedModule where
   pending : Array (String × Json) := #[]
   hasComponents : Bool := false
 
-/-- Freeze the owner's final view; no page file is needed for configuration-only modules. -/
+/-- Freeze the owner's final view. A module without page or stage components publishes no page or Info
+    document, only the translations it adds and the resources they reference. -/
 def prepareModule (env : Environment) (registry : ProjectRegistry) (owner : Name)
     (source : String) : IO PreparedModule := do
-  let components := modulePageComponents env owner
+  let pages := modulePageComponents env owner
+  let stages := moduleStageComponents env owner
+  let components := pages ++ stages
+  let translations := moduleI18nComponents env owner
   let mut prepared : PreparedModule := { hasComponents := !components.isEmpty }
-  if let some i18nDoc := moduleI18nDocument env owner then
-    prepared := { prepared with files := prepared.files.push (moduleFile "i18n" owner, i18nDoc) }
-  if components.isEmpty then return prepared
-  let frozen ← checked <| freezeRequestedInfo env owner
+  if components.isEmpty && translations.isEmpty then return prepared
+  let frozen ← IO.ofExcept <| freezeRequestedInfo env owner
     (moduleInfoRequests env owner)
   let contracts := (moduleArtifacts env owner).flatMap fun artifact =>
     artifact.bindings.map (·.contract)
@@ -91,20 +89,21 @@ def prepareModule (env : Environment) (registry : ProjectRegistry) (owner : Name
   for contract in contracts do
     let some (_, value) := frozen.scripts.find? (·.1 == contract.ruleId)
       | throw <| IO.userError s!"missing requested script Info for {contract.ruleId}"
-    let _ ← checked <| validateScriptContract contract.kind value
+    let _ ← IO.ofExcept <| validateScriptContract contract.kind value
   let records := frozen.toRecords
   let info := json% {
     module: $owner,
     library: $(registry.selected),
     records: $records,
     contracts: $(contracts.map fun contract => json% { id: $(contract.id), value: $contract }) }
-  prepared := { prepared with files := prepared.files.push (moduleFile "info" owner, info) }
   let infoPath := (outputRoot / moduleFile "info" owner).toString
+  unless components.isEmpty do
+    prepared := { prepared with files := prepared.files.push (moduleFile "info" owner, info) }
   let mut paths : Array (String × String) := #[]
   let mut figures : Array (String × String) := #[]
   let mut proofResources : Array (String × Json) := #[]
   for item in moduleTextResources env owner do
-    let used := components.any fun component =>
+    let used := (components ++ translations).any fun component =>
       (referencedResourcePaths component.value).contains item.path.toString ||
         (moduleProofDocuments env owner).any (fun proof =>
           (referencedResourcePaths proof.value).contains item.path.toString)
@@ -115,14 +114,11 @@ def prepareModule (env : Environment) (registry : ProjectRegistry) (owner : Name
     paths := paths.push (item.path.toString, target.toString)
     unless prepared.texts.any (fun (path, content) => path == next && content == item.content) do
       prepared := { prepared with texts := prepared.texts.push (next, item.content) }
-  for component in components do
+  for component in components ++ translations do
     if component.kind == "figure" then
-      let path ← match component.value.getObjValAs? String "path" with
-        | .ok path => pure path
-        | .error error => throw <| IO.userError error
+      let path ← IO.ofExcept <| component.value.getObjValAs? String "path"
       let original := FilePath.mk path
-      if original.isAbsolute || (path.splitOn "/").any (fun part => part == ".." || part.isEmpty) ||
-          path.contains '\\' then
+      if original.isAbsolute || !isSafeRelativePath path then
         throw <| IO.userError s!"unsafe figure source: {path}"
       let extension := original.extension.getD ""
       unless !extension.isEmpty && extension.toList.all (fun char => char.isAlphanum) do
@@ -155,61 +151,33 @@ def prepareModule (env : Environment) (registry : ProjectRegistry) (owner : Name
       (outputRoot / relative).toString)
     prepared := { prepared with pending := prepared.pending.push (relative, toJson entry) }
   let mut finalized := #[]
-  for component in components do
+  for component in components ++ translations do
     let mut value := component.value
-    if let some declaration := component.declaration then
+    if component.kind == "theorem" || component.kind == "lemma" then
+      let declaration ← IO.ofExcept <| value.getObjValAs? Name "declaration"
       let some _ := frozen.decls.find? (·.1 == declaration)
         | throw <| IO.userError s!"missing requested declaration Info for {declaration}"
-      if component.kind == "definition" then
-        let some encodedDeclaration := value.getObjValAs? String "declaration" |>.toOption
-          | throw <| IO.userError s!"definition component is missing declaration identity: {declaration}"
-        unless encodedDeclaration == declaration.toString do
-          throw <| IO.userError s!"definition component identity disagrees with its declaration: {declaration}"
-        let some protocol := value.getObjValAs? Nat "definitionProtocol" |>.toOption
-          | throw <| IO.userError s!"definition component is missing its protocol: {declaration}"
-        unless protocol == 1 do
-          throw <| IO.userError s!"unsupported definition component protocol for {declaration}: {protocol}"
-        let some form := value.getObjValAs? String "form" |>.toOption
-          | throw <| IO.userError s!"definition component is missing its form: {declaration}"
-        unless form == "def" || form == "abbrev" do
-          throw <| IO.userError s!"unsupported definition form for {declaration}: {form}"
-        let some semantic := value.getObjVal? "semanticCode" |>.toOption
-          | throw <| IO.userError s!"definition component is missing semanticCode: {declaration}"
-        let some resource := semantic.getObjVal? "$resource" |>.toOption
-          | throw <| IO.userError s!"definition component has invalid semanticCode: {declaration}"
-        let some semanticPath := resource.getObjValAs? String "path" |>.toOption
-          | throw <| IO.userError s!"definition component semanticCode has no resource path: {declaration}"
-        unless paths.any (·.1 == semanticPath) do
-          throw <| IO.userError s!"definition component semantic resource is not persisted: {declaration}"
-        let projectId := (registry.declarationProject? env declaration).getD registry.selected
-          |>.projectId
-        value := value.setObjVal! "projectId" (toJson projectId)
-      else if component.kind == "theorem" || component.kind == "lemma" then
-        let facts ← checked <| freezeTheoremFacts env registry owner declaration
-        let proof ← match value.getObjVal? "proof" with
-          | .ok proof => pure proof
-          | .error error => throw <| IO.userError error
-        let sorryAx ← match value.getObjVal? "sorryAx" with
-          | .ok sorryAx => pure sorryAx
-          | .error error => throw <| IO.userError error
-        let proof := match proof.getObjVal? "$resource" with
-          | .ok resource =>
-            match resource.getObjValAs? String "path" with
-            | .ok oldPath =>
-              (proofResources.find? (fun (entry : String × Json) => entry.1 == oldPath))
-                |>.map (fun (entry : String × Json) => entry.2) |>.getD proof
-            | .error _ => proof
+      let facts ← IO.ofExcept <| freezeTheoremFacts env registry owner declaration
+      let proof ← IO.ofExcept <| value.getObjVal? "proof"
+      let sorryAx ← IO.ofExcept <| value.getObjVal? "sorryAx"
+      let proof := match proof.getObjVal? "$resource" with
+        | .ok resource =>
+          match resource.getObjValAs? String "path" with
+          | .ok oldPath =>
+            (proofResources.find? (fun (entry : String × Json) => entry.1 == oldPath))
+              |>.map (fun (entry : String × Json) => entry.2) |>.getD proof
           | .error _ => proof
-        value := json% {
-          declaration: $(facts.declaration), projectId: $(facts.projectId),
-          proofRefs: $(facts.proofRefs),
-          proofDependencies: $(facts.proofDependencies),
-          proof: $proof, sorryAx: $sorryAx }
-      else
-        throw <| IO.userError s!"unsupported declaration-bearing page component kind: {component.kind}"
+        | .error _ => proof
+      value := json% {
+        declaration: $(facts.declaration), projectId: $(facts.projectId),
+        proofRefs: $(facts.proofRefs),
+        proofDependencies: $(facts.proofDependencies),
+        proof: $proof, sorryAx: $sorryAx }
     if component.kind == "references" then
+      -- Reference metadata is resolved in the page owner's final module view.
+      let staged ← IO.ofExcept <| fromJson? (α := Array RefInfo) component.value
       let mut references := #[]
-      for reference in component.references do
+      for reference in staged do
         let some (_, declarationValue) := frozen.decls.find? (·.1 == reference.name)
           | throw <| IO.userError s!"missing requested declaration Info for {reference.name}"
         let projectId := (registry.declarationProject? env reference.name).map ProjectKey.projectId
@@ -222,10 +190,16 @@ def prepareModule (env : Environment) (registry : ProjectRegistry) (owner : Name
         if let some (_, destination) := figures.find? (·.1 == path) then
           value := value.setObjVal! "path" (.str destination)
     finalized := finalized.push { component with value }
-  let page := document owner source finalized
-    |>.setObjVal! "info" (toJson infoPath)
-  prepared := { prepared with files := prepared.files.push (moduleFile "pages" owner,
-    replaceResourcePaths paths page) }
+  unless components.isEmpty do
+    let page := document owner source (finalized.extract 0 pages.size)
+        (finalized.extract pages.size components.size)
+      |>.setObjVal! "info" (toJson infoPath)
+    prepared := { prepared with files := prepared.files.push (moduleFile "pages" owner,
+      replaceResourcePaths paths page) }
+  unless translations.isEmpty do
+    let i18nDoc := moduleI18nDocument owner (finalized.extract components.size finalized.size)
+    prepared := { prepared with files := prepared.files.push (moduleFile "i18n" owner,
+      replaceResourcePaths paths i18nDoc) }
   return prepared
 
 /-- Serialize an owner's staged inputs without writing any public output. -/

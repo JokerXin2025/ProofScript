@@ -21,19 +21,21 @@ lean_lib ProofScript
 lean_lib Test where
   roots := #[
     `Test.SharedDeclInfo,
-    `Test.«ECNU20260523-Problem22»,
+    -- `Test.«ECNU20260523-Problem22»,
     `Test.ClassicalFormula,
     `Test.PageComponent.Title,
     `Test.PageComponent.Figure,
     `Test.PageComponent.LaTeX,
+    `Test.PageComponent.SVG,
+    `Test.Stage.Defs,
+    `Test.Stage.Basic,
+    `Test.PageComponent.Code,
     `Test.PageComponent.ProofText,
     `Test.PageTheoremExpressionGallery,
     `Test.PageTheoremExpressionInteractions,
     `Test.PageTheoremExpressionBoundaries,
     `Test.PageStrategyGallery,
-    `Test.PageDefinitionGallery,
     `Test.PageBetaReduction,
-    `Test.TransientProofDependencies,
   ]
 
 lean_exe proofscriptModuleExport where
@@ -126,26 +128,6 @@ def pageOptions (ws : Workspace) (sources : NameSet)
 def exportBuildRoot (ws : Workspace) (lib : LeanLib) : FilePath :=
   ws.root.dir / ".lake" / "proofscript" / lib.pkg.baseName.toString / lib.name.toString
 
-inductive PageTarget where
-  | library (lib : LeanLib)
-  | module (mod : Lake.Module)
-
-def PageTarget.pkg : PageTarget → Package
-  | .library lib => lib.pkg
-  | .module mod => mod.pkg
-
-def PageTarget.name : PageTarget → Name
-  | .library lib => lib.name
-  | .module mod => mod.name
-
-def PageTarget.kind : PageTarget → String
-  | .library _ => "library"
-  | .module _ => "module"
-
-def PageTarget.lib : PageTarget → LeanLib
-  | .library lib => lib
-  | .module mod => mod.lib
-
 def mappedLibrary (ws : Workspace) (original : LeanLib) : FetchM LeanLib := do
   let some pkg := ws.findPackageByKey? original.pkg.keyName | error "page build package not found"
   let some lib := pkg.findLeanLib? original.name | error "page build library not found"
@@ -189,24 +171,20 @@ def discoverI18nModules (library : LeanLib) (owners : Array Lake.Module) : IO (A
               result := result.push mod
   return result
 
-/-- Run a module export after its page-mode .olean and the independent exporter exist. -/
-def exportTarget (selection : PageTarget) : FetchM (Job FilePath) := do
+/-- Run a library export after its page-mode .olean and the independent exporter exist. -/
+def exportLibrary (lib : LeanLib) : FetchM (Job FilePath) := do
   let ws ← getWorkspace
-  let sources := sourcePackages ws selection.pkg
-  let workspace := remapWorkspace ws sources (exportBuildRoot ws selection.lib)
+  let sources := sourcePackages ws lib.pkg
+  let workspace := remapWorkspace ws sources (exportBuildRoot ws lib)
    let options := pageOptions ws sources (← getLeanOptOverrides)
-  let originalModules ← match selection with
-    | .library lib => (← lib.modules.fetch).await
-    | .module mod => pure #[mod]
+  let originalModules ← (← lib.modules.fetch).await
   withTheReader BuildContext (fun context => { context with
       opaqueWs := workspace, leanOptOverrides := options }) do
     let owners ← originalModules.mapM (mappedModule workspace)
-    let library ← mappedLibrary workspace selection.lib
+    let library ← mappedLibrary workspace lib
     let i18nOwners ← discoverI18nModules library owners
     let exportOwners := owners ++ i18nOwners
-    let inventory ← match selection with
-      | .library _ => pure ((← (← library.modules.fetch).await) ++ i18nOwners)
-      | .module _ => pure exportOwners
+    let inventory := (← (← library.modules.fetch).await) ++ i18nOwners
     let mut exports : Job Unit := Job.pure ()
     let some exporter ← findLeanExe? `proofscriptModuleExport
       | error "ProofScript module exporter not found"
@@ -215,22 +193,22 @@ def exportTarget (selection : PageTarget) : FetchM (Job FilePath) := do
       if pkg.baseName == `ProofScript then some pkg.dir else none
     let some framework := framework | error "ProofScript package not found"
     let output := ws.root.dir / ".ProofScript"
-    let build := exportBuildRoot ws selection.lib
+    let build := exportBuildRoot ws lib
     for owner in exportOwners do
       let compiled ← owner.leanArts.fetch
       let closure ← moduleClosure #[owner]
       let manifest := json% {
          sourcePackages: $(ws.packages.filterMap fun pkg =>
            if sources.contains pkg.keyName then some pkg.baseName.toString else none),
-        selectedProject: { "package": $(selection.pkg.baseName.toString),
-          library: $(selection.lib.name.toString) },
-        projects: $((#[selection.lib]).map fun lib => json% {
-          "package": $(lib.pkg.baseName.toString), library: $(lib.name.toString) }),
-        projectRoots: $(selection.lib.roots.map (·.toString)),
+        selectedProject: { "package": $(lib.pkg.baseName.toString),
+          library: $(lib.name.toString) },
+        projects: $((#[lib]).map fun project => json% {
+          "package": $(project.pkg.baseName.toString), library: $(project.name.toString) }),
+        projectRoots: $(lib.roots.map (·.toString)),
         libraryModules: $(inventory.map (·.name.toString)),
         moduleProjects: $((#[owner]).map fun mod => json% {
-          module: $(mod.name.toString), "package": $(selection.pkg.baseName.toString),
-          library: $(selection.lib.name.toString) }),
+          module: $(mod.name.toString), "package": $(lib.pkg.baseName.toString),
+          library: $(lib.name.toString) }),
          closureProjects: $(closure.map fun mod => json% {
            module: $(mod.name.toString), "package": $(mod.lib.pkg.baseName.toString),
            library: $(mod.lib.name.toString) }),
@@ -240,8 +218,8 @@ def exportTarget (selection : PageTarget) : FetchM (Job FilePath) := do
            c: $(mod.cFile.toString), setup: $(mod.setupFile.toString) }),
          moduleManifest: $(s!"manifests/modules/{encodedName owner.name}.json") }
       let job ← (compiled.mix executable).mapM fun _ => do
-        let metadata := build / "exports" / selection.kind / encodedName owner.name / "build.json"
-        let descriptor := build / "exports" / selection.kind / encodedName owner.name / "descriptor.json"
+        let metadata := build / "exports" / encodedName owner.name / "build.json"
+        let descriptor := build / "exports" / encodedName owner.name / "descriptor.json"
         IO.FS.createDirAll metadata.parent.get!
         IO.FS.writeFile metadata manifest.pretty
         let python := (← IO.getEnv "PROOF_SCRIPT_PYTHON").getD "python3"
@@ -276,35 +254,32 @@ def exportTarget (selection : PageTarget) : FetchM (Job FilePath) := do
       exports := (exports.mix job).map (fun _ => ())
     exports.mapM fun _ => do
       let python := (← IO.getEnv "PROOF_SCRIPT_PYTHON").getD "python3"
-      let targetName := selection.name.toString
-      let mut infoArgs := #[]
-      if let .library _ := selection then
-        let some freezer ← findLeanExe? `proofscriptLibraryInfo
-          | error "ProofScript library Info exporter not found"
-        let program ← (← freezer.fetch).await
-        let snapshot := build / "exports" / "library" / "library-info.json"
-        IO.FS.createDirAll snapshot.parent.get!
-        proc {
-          cmd := program.toString,
-          args := #[snapshot.toString] ++ owners.map (·.name.toString),
-          cwd := ws.root.dir,
-          env := ← getAugmentedEnv
-        }
-        infoArgs := #["--info", snapshot.toString]
+      let some freezer ← findLeanExe? `proofscriptLibraryInfo
+        | error "ProofScript library Info exporter not found"
+      let program ← (← freezer.fetch).await
+      let snapshot := build / "exports" / "library-info.json"
+      IO.FS.createDirAll snapshot.parent.get!
       proc {
-        cmd := python,
-         args := #[(framework / "tools" / "proofscript" / "target_manifest.py").toString,
-            output.toString, selection.pkg.baseName.toString, selection.lib.name.toString,
-            selection.kind, targetName] ++ (owners.map fun mod => s!"{mod.name.toString}={encodedName mod.name}") ++ infoArgs,
+        cmd := program.toString,
+        args := #[snapshot.toString] ++ inventory.map (·.name.toString),
         cwd := ws.root.dir,
         env := ← getAugmentedEnv
       }
-      return output / "manifests" / "targets" / selection.pkg.baseName.toString /
-        selection.lib.name.toString / selection.kind / s!"{targetName}.json"
+      proc {
+        cmd := python,
+        args := #[(framework / "tools" / "proofscript" / "target_manifest.py").toString,
+          output.toString, lib.pkg.baseName.toString, lib.name.toString] ++
+          (exportOwners.map fun mod => s!"{mod.name.toString}={encodedName mod.name}") ++
+          #["--info", snapshot.toString],
+        cwd := ws.root.dir,
+        env := ← getAugmentedEnv
+      }
+      return output / "manifests" / "targets" / lib.pkg.baseName.toString /
+        s!"{lib.name.toString}.json"
 
 /-- Rendering begins only after Lake has compiled and published every owner. -/
-def renderTarget (selection : PageTarget) : FetchM (Job FilePath) := do
-  let exports ← exportTarget selection
+def renderTarget (lib : LeanLib) : FetchM (Job FilePath) := do
+  let exports ← exportLibrary lib
   let some renderer ← findLeanExe? `proofscriptVersoRender
     | error "ProofScript Verso renderer not found"
   let executable ← renderer.fetch
@@ -315,7 +290,7 @@ def renderTarget (selection : PageTarget) : FetchM (Job FilePath) := do
   (exports.zipWith (fun targetFile program => (targetFile, program)) executable).mapM fun (targetFile, program) => do
     let python := (← IO.getEnv "PS4HTML_PYTHON").getD "python3"
     let result := ws.root.dir / ".PS4HTML" / "build" /
-      selection.lib.name.toString / "index.html"
+      lib.name.toString / "index.html"
     proc {
       cmd := python,
       args := #["-m", "PS4HTML", "_render-target", targetFile.toString],
@@ -330,16 +305,8 @@ end ProofScriptPageBuild
 
 /-- Build the complete HTML site for the requested Lean library. -/
 library_facet ps4html (lib) : FilePath := do
-  ProofScriptPageBuild.renderTarget (.library lib)
-
-/-- Build an isolated HTML preview; use `+Module:ps4html` to select a module explicitly. -/
-module_facet ps4html (mod) : FilePath := do
-  ProofScriptPageBuild.renderTarget (.module mod)
+  ProofScriptPageBuild.renderTarget lib
 
 /-- Export a complete library to the project's .ProofScript directory without rendering HTML. -/
 library_facet proofscriptExport (lib) : FilePath := do
-  ProofScriptPageBuild.exportTarget (.library lib)
-
-/-- Export one module and update its library's complete input bundle. -/
-module_facet proofscriptExport (mod) : FilePath := do
-  ProofScriptPageBuild.exportTarget (.module mod)
+  ProofScriptPageBuild.exportLibrary lib

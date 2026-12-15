@@ -27,7 +27,6 @@ python3 -m pip install -e ./tools/ps4html
 - [ProofText](#prooftext)
 - [自动文献管理系统](#自动文献管理系统)
 - [其它页面组件](#其它页面组件)
-- [定义组件（阶段 0–7 已实现）](#定义组件阶段-0–7-已实现)
 - [统一 Info 配置](#统一-info-配置)
 - [页面导出](#页面导出)
 - [环境要求](#环境要求)
@@ -42,10 +41,10 @@ python3 -m pip install -e ./tools/ps4html
 ```lean
 import ProofScript
 
-#page title (label := introduction) { Introduction }
+#page (label := introduction) title { Introduction }
 
 #page text {
-This\ page\ contains\ a\ recorded\ theorem.\ See\ \thm{mainResult}.
+This page contains a recorded theorem. See \thm{mainResult}.
 }
 
 #page theorem mainResult (P : Prop) (h : P) : P := script
@@ -113,7 +112,7 @@ ProofScript 中引入了由 `:= script` 引导的脚本模式来代替策略模�
 
 1. 步骤: `intro`、`apply` 等作为形式化证明中的逻辑单元, 它们相比一般的 Lean 策略具有更强的语义性.
 2. 概略: `split_and`、`contra`、`induction` 等在宏观上确定了证明的结构, 并且具有统一的语法形式.
-3. 元数据: `remark`、`latex` 等可在证明脚本嵌入解释性文本或图表等元数据.
+3. 元数据: `remark`、`stage` 等可在证明脚本嵌入解释性文本或图表等元数据.
 
 以上三类元素可以统称为脚本策略. 这种约束使证明脚本更适合稳定地映射为自然语言或交互式展示, 同时兼备 Lean 形式化验证能力, 下面的代码提供了一个完整示例.
 
@@ -348,8 +347,7 @@ example (P Q : Prop) (hP : P) : TwoPremises P Q := script
 | 策略 | 作用 |
 | :- | :- |
 | `remark "text"` | 插入自然语言注解 |
-| `svg (title := "...", ...) "code"` | 插入带标题的原始 SVG |
-| `latex (title := "...", ...) "source"` | 编译并记录任意 LaTeX 源码及 SVG |
+| `stage <label>` | 嵌入由 `#stage` 定义的、带有该标签的页面组件 |
 | `admit "reason"` | 使用 `sorry` 暂时闭合目标并记录原因 |
 | `cite theorem` | 引用指定名称的定理，不改变当前目标 |
 
@@ -374,26 +372,23 @@ theorem draft (P : Prop) : P := script
   assumption
 ```
 
-##### LaTeX (SVG)
+##### 阶段 (stage)
 
-证明内部的 `svg` 和 `latex` 共用 SVG 渲染器。两者均接收包含必填 `title` 和可选 `label` 的元数据；`svg` 直接记录 SVG 字符串，`latex` 在录制时调用本地 LaTeX 工具链生成 SVG，并额外记录 `{ lang := "latex", code := 源码 }`。前端采用媒体样式，提供标题，且有源码时可翻面查看。例如:
+`#stage` 与 `#page` 语法完全一致，包括 `(label := ..., lang := ...)`、`(title := "...")` 与 `add_i18n`。每个 `page_component`（如 `svg`、`latex`、`figure`）同时定义 `#page` 与 `#stage`。阶段不进入页面流，证明通过 `stage <label>` 按标签嵌入它，PS4HTML 在证明中以与页面相同的样式渲染。例如:
 
 ```lean
-#page theorem proofWithSvg (P : Prop) (h : P) : P := script
-  svg (title := "示意图") "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"80\" height=\"20\"><text x=\"0\" y=\"15\">P</text></svg>"
-  assumption
+#stage (label := «square») svg (title := "正方形") r#"
+<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40" viewBox="0 0 40 40">
+  <rect x="4" y="4" width="32" height="32" fill="none" stroke="black" stroke-width="2"/>
+</svg>
+"#
 
-#page theorem proofWithDiagram (P : Prop) (h : P) : P := script
-  latex (title := "推导图", label := "proof-diagram") r#"
-    \begin{tikzpicture}
-      \draw[->] (0,0) -- (1,0);
-    \end{tikzpicture}
-  "#
-  assumption
+#page theorem proofWithSquare (n : Nat) : n + 0 = n := script
+  stage «square»
+  simp
 ```
 
-为了保证预编译器顺利工作，请确保 TeXLive 已本地安装。这里是证明内部策略；页面级任意
-LaTeX 使用后文的 `#page latex` 命令。
+`#page` 与 `#stage` 在整个库中共享同一标签空间。同一阶段可以嵌入多个证明，每种语言中只有第一次嵌入带有 `figure-<label>` 锚点。阶段必须先于使用它的证明声明；标签若属于 `#page` 组件，则不能被 `stage` 引用。
 
 #### 连续计算 `calc`
 
@@ -635,7 +630,7 @@ script_recorder rememberTrue => do
 `:= script` 中直接使用无前缀 DSL 名称，框架会自动补全 `script_` 前缀并检查每一步，在页面构建时录制；`:= by` 接受普通 Lean
 策略，但不能使用 ProofScript 的脚本策略。后者仍导出定理陈述及其表达式图，但不输出步骤数组 `proof`。文献引用收集独立于录制，参见[自动文献采集](#自动文献采集)。
 
-原生 `term`、`by`、equation 和 `where` body 直接由 Lean elaborator 处理，完成后再执行与 script 声明相同的 ProofScript 页面后处理；其 proof resource 是 code-only，不包含录制步骤。只有显式 `:= script` 才通过 `script_theorem_impl` / `script_lemma_impl` 使用内部 helper 和 recorder，公开 theorem/lemma 仍是使用声明名称的原生声明。Lean 原生错误诊断、页面元数据、证明和依赖身份均保持在公开定理名边界上。
+原生 `term`、`by`、equation 和 `where` body 直接由 Lean elaborator 处理，完成后再执行与 script 声明相同的 ProofScript 页面后处理；其 proof resource 是 code-only，不包含录制步骤。只有显式 `:= script` 才通过 `script_page_impl` 使用内部 helper 和 recorder，公开 theorem/lemma 仍是使用声明名称的原生声明。Lean 原生错误诊断、页面元数据、证明和依赖身份均保持在公开定理名边界上。
 普通模式会检查 native 与 script 声明并保留编辑器信息；页面模式额外持久化 proof resource、artifact、facts 和组件用于导出。两种模式都会检查 `cite` 指定的声明是否为命题证明，不要求预先配置 `theorem_info`。
 Info 命令在普通模式仍检查字段与目标，但不记录更新；两种模式都保留编辑器语义信息。显式调用底层 recorder API 仍可录制。
 
@@ -646,12 +641,12 @@ Info 命令在普通模式仍检查字段与目标，但不记录更新；两种
 
 ## ProofText
 
-`#page text` 与 `#page title` 直接采用 `{...}`（或 `#{...}#`）包裹的 TeX 风格内建标记语言 ProofText DSL，无需字符串字面量，并支持可选的 `(label := <ident>, lang := <lang>)` 多语言元数据。
+`#page text` 与 `#page title` 直接采用 `{...}`（或 `#{...}#`）包裹的 TeX 风格内建标记语言 ProofText DSL，无需字符串字面量。二者都可在 `#page` 之后紧跟可选的 `(label := <ident>, lang := <lang>)` 多语言元数据。
 
 ```lean
-#page title (label := overview, lang := en) { ProofText\ Overview }
+#page (label := overview, lang := en) title { ProofText\ Overview }
 
-#page text (label := «overview-text», lang := en) #{
+#page (label := «overview-text», lang := en) text #{
 This\ paragraph\ contains\ \b{bold},\ \i{emphasis},\ \b{\i{bold\ emphasis}},
 \d{deleted},\ \u{underlined},\ \h{highlighted},\ x\^{2},\ a\_{n},
 \rm{serif},\ \sf{sans-serif},\ \tt{monospace},\ \code{inline code},
@@ -665,24 +660,20 @@ $x + y$,\ and\ \link[https://example.com]{a\ link}.
 \+{Automatically\ numbered\ fifth\ step}
 
 \"{A\ quoted\ paragraph.}
-
-\[lean]{
-theorem example : True := by
-  trivial
-}
 }#
 ```
 
-可在同目录旁创建 `i18n.lean` 文件，显式 `import` 页面模块并使用 `add_i18n title <label> [ ... ]` 和 `add_i18n text <label> [ ... ]` 为带 `label` 的标题与正文补充多语言翻译（`proofscriptExport` 与 `ps4html` 会自动发现并导出至 `.ProofScript/i18n/`）。
+独立代码块不属于 ProofText 语法，见下文 [代码块](#代码块)。
+
+可在同目录旁创建 `i18n.lean` 文件，显式 `import` 页面模块并使用 `add_i18n <组件关键字> <label> [ <语言> => <右半> ]` 为任意带 `label` 的 `title`、`text`、`code`、`figure`、`latex`、`svg` 或 `computation` 组件补充多语言翻译，包括其 `#stage` 形式。右半是组件中可翻译的部分：`title` 与 `text` 使用 ProofText 翻译体 `{...}`，`code` 使用字符串，`latex` 与 `svg` 使用可选的 `(title := "...")` 加字符串，`figure` 与 `computation` 只使用可选的 `(title := "...")`。左半（如图片路径、计算函数）由页面提供，翻译不需要重复。翻译是完整的组件值，整体替换页面在该语言下的值。`proofscriptExport` 与 `ps4html` 会自动发现这些文件，并导出至 `.ProofScript/i18n/`。
 
 ### 块级结构
 
-- 独立页面标题: `#page title (label := <ident>, lang := <lang>) {...}` 与 `#page sub ... title {...}`
-- 普通段落: 单次换行自动转化为空一格，连续两次及以上换行（空行）分段，单独 `\ ` 占据空段落
+- 独立页面标题: `#page (label := <ident>, lang := <lang>) title {...}` 与 `#page (label := <ident>) sub ... title {...}`
+- 普通段落: 段内连续空白（含单次换行）至多输出一个空格，连续两次及以上换行（空行）分段，`\ ` 输出不与相邻空白合并的显式空格，单独 `\ ` 占据空段落
 - 无序列表: `\-{...}`（相邻单次换行自动合并，空行拆分为独立列表，支持递归嵌套子段落与子列表）
 - 有序列表: `\+{...}`（自动编号）或 `\<num>{...}`（强制序号，如 `\4{...}`）
-- 引用块: `\"{...}`（内部可递归包含多段落、列表、代码块等）
-- 独立代码块: `\[lang]{...}` 或 `\[lang]#...#{...}#...#`（`\[]{...}` 表示无语言标注）
+- 引用块: `\"{...}`（内部可递归包含多段落、列表、elab 块等）
 - Elaboration 块: 新段落起始处独占一行的 `\elab(...){...}`
 
 ### 行内结构
@@ -703,7 +694,6 @@ theorem example : True := by
 | `\link[url]{text}` | 链接 |
 | `\title{label}` | 标题引用 |
 | `\thm{Lean.DeclarationName}` | 定理引用（跨模块使用完整限定名） |
-| `\def{Lean.DeclarationName}` | 定义或缩写定义引用（跨模块使用完整限定名） |
 | `\fig{label}` | 图片或 LaTeX 组件引用 |
 | `\ ` / `\$` / `\\` / `\{` / `\}` | 空格与特殊字符转义 |
 
@@ -791,19 +781,38 @@ set_option dependencyCollection false in
 
 ## 其它页面组件
 
-### 任意 LaTeX
+### 代码块
 
-`#page latex` 接收任意 LaTeX 源码并在编译期生成 SVG. `title` 必填, `label` 可选, 其它字段会
-保存在 metadata 的 `extra` 中:
+`#page code` 是独立于 ProofText 的代码块组件. 可选的 `["语言名"]` 前缀为左上角标签显示的语言名称, 标签使用该语言的标准打印形式 (例如 `latex` 与 `LaTeX` 均显示为 LaTeX, `lean` 显示为 L∃∀N). 首尾空行与公共缩进会被去除:
 
 ```lean
-#page latex (
-  title := "交换图",
-  label := "commutative-diagram"
-) r#"
+#page code ["lean"] r#"
+def singleton (x : Nat) : List Nat :=
+  {x}
+"#
+```
+
+### 任意 LaTeX
+
+`#page latex` 接收任意 LaTeX 源码并在编译期生成 SVG. 可选的 `(label := ident, lang := ...)` 紧跟 `#page`, 可选的 `(title := "...")` 紧跟关键字; 缺省 `title` 时不渲染图注. 导出的组件以 `source: { lang, code }` 保存 LaTeX 源码, 翻面视图即展示该源码:
+
+```lean
+#page (label := «commutative-diagram») latex (title := "交换图") r#"
 \begin{tikzpicture}
   \draw[->] (0,0) -- (1,0);
 \end{tikzpicture}
+"#
+```
+
+### 任意 SVG
+
+`#page svg` 直接接收 SVG 字符串并导出, 不调用 TeX 工具链. 它与 `#page latex` 使用相同的 `(label := ..., lang := ...)` 与 `(title := "...")` 约定, 并采用相同的媒体渲染方式:
+
+```lean
+#page (label := «square») svg (title := "正方形") r#"
+<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40" viewBox="0 0 40 40">
+  <rect x="4" y="4" width="32" height="32" fill="none" stroke="black" stroke-width="2"/>
+</svg>
 "#
 ```
 
@@ -812,11 +821,7 @@ set_option dependencyCollection false in
 `#page figure` 接收包含后缀的相对图片资源路径. ProofScript 只导出路径和扩展名, 不读取或复制文件:
 
 ```lean
-#page figure (
-  title := "架构图",
-  label := "architecture",
-  width := "wide"
-) "assets/architecture.png"
+#page (label := «architecture») figure "assets/architecture.png" (title := "架构图")
 ```
 
 ### 自定义页面组件
@@ -827,61 +832,50 @@ set_option dependencyCollection false in
 ```lean
 open Lean ProofScript
 
-page_component "myWidget" source:str => do
+page_component "myWidget" &"myWidget" source:str => do
   when_page_build
     let value := json% { "text": $(source.getString) }
-    addPageComponent source.raw "myWidget" value
+    commitPageComponent value
 
 #page myWidget "Hello"
 ```
 
-首个字符串是 `#page` 后的组件名称。
-其后支持原生 `elab` 的语法参数，包括可选参数、重复参数和 `sepBy`。组件名不会额外成为普通
+`page_component` 之后的字符串是组件的 kind，会写入导出的组件记录；其后的参数使用原生 `syntax` / `elab` 语法，包括可选参数、重复参数和 `sepBy`。
+字面关键字写作 `&"name"`，例如 `&"myWidget"` 即为 `#page` 后的组件名称。组件名不会额外成为普通
 Lean 标识符的保留字；相同或重叠的语法仍沿用原生 `elab` 的重载和解析规则。
+
+每个 `page_component` 都接受紧跟 `#page` 的可选 `(label := ..., lang := ...)`，例如 `#page (label := myLabel) myWidget "Hello"`。
+这部分元数据由框架解析并交给 `commitPageComponent`，由它记录 label 与语言，组件体本身不处理元数据。
 
 `=>` 后的代码类型为 `CommandElabM Unit`，会在两种模式下执行。`when_page_build` 是组件
 定义上下文专用的 `doElem` 语句，只有它的缩进块在页面模式下执行，退回外层缩进后继续普通代码。
-块内开头的纯计算也会被延迟；块内局部变量不能在块外使用。可在其前后登记 IDE 信息，例如：
+块内开头的纯计算也会被延迟；块内局部变量不能在块外使用。例如：
 
 ```lean
-page_component "myFigure" metadata:componentMeta path:str => do
-  addComponentMetadataInfo metadata.raw
+page_component "myFigure" &"myFigure" path:str => do
   when_page_build
     let value := json% { path: $(path.getString) }
-    addPageComponent path.raw "myFigure" value
+    commitPageComponent value
 ```
 
 页面专用的校验与 JSON 构造应放进 `when_page_build`。页面模式中组件、标签和 Info 请求一起持久化，资源由模块导出器写出；任何合法命令位置都能添加组件或 Info。`pageBuild = false` 时不登记组件，重新开启不会补录此前跳过的组件。
 
 `figure`、`latex`、`text`、`references`、`#page computation`、`#page theorem` 和 `#page lemma`
-使用统一的组件登记入口，各自保留字段校验及证明/计算逻辑。自定义组件可向 `addPageComponent` 传入分别列出 `decls` 和 `scripts` 的 `InfoRequests`；模块编译完成后才固化请求。参见[组件接口](ProofScript/Page/Component/Core.lean)和 [Info 请求接口](ProofScript/Info/Freeze.lean)。
+使用统一的组件登记入口，各自保留字段校验及证明/计算逻辑。自定义组件可向 `commitPageComponent` 传入分别列出 `decls` 和 `scripts` 的 `InfoRequests`；模块编译完成后才固化请求。参见[组件接口](ProofScript/Page/Core.lean)和 [Info 请求接口](ProofScript/Info/Freeze.lean)。
 
-### 定义组件（阶段 0–7 已实现）
+组件默认在 `source` 中保存其命令的原文（从关键字到命令结束），不需要保存时为 `null`。`commitPageComponent` 接受 `keepSource : Bool := true` 参数，传入 `(keepSource := false)` 即存为 `null`。内置的 `figure`、`code`、`title` 和 `latex` 组件不保存命令原文；`latex` 将 LaTeX 源码显式记录为 `value.source = { lang, code }`，翻面视图展示的即是这段源码。
 
-定义组件提供 `#page def` 和 `#page abbrev` 两个入口，页面 JSON 统一使用
-`"definition"` 标签，并用 `form := "def" | "abbrev"` 区分原生命令。它接受完整的 Lean
-`def`/`abbrev` 语法，直接交给 Lean 原生 elaborator 创建声明；方程式、递归、`where` 和结构体初始化
-统一导出编译后的 body 表达式，由 Lean2TeX 渲染。定义左侧的名称和模板由该声明的 `decl_info` 决定，组件
-会登记对应的 Info 请求，在模块导出时冻结最终配置。
-
-定义页面将沿用定理的 Verso 源码面板、双语切换、表达式交互和锚点设计，并新增 `@def:<声明名>`
-ProofText 引用。定义组件与 theorem/lemma 组件分开处理，不进入定理依赖图；第一版不支持 `mutual`。
-阶段 0 至阶段 7 已完成原生声明转发、compiled body 表达式图、组件和 `decl_info` 请求的 `.olean` 持久化，
-单模块和导入模块的页面导出，以及永久协议文档。PS4HTML 已支持定义组件的协议校验、Lean2TeX 渲染、Verso 源码面板、双语切换、锚点和交互隔离，ProofText `@def:` 也已支持跨页面跳转。
-导出协议见[定义组件 Schema](docs/schema/definition-component.schema.json)和[模块导出布局](docs/ProofScript-Export-Layout-zh.md)。
-
-需要嵌入式计算时，优先使用内置 `#page computation`：它接收组件元数据、下游 renderer ID、Lean 函数声明和
+需要嵌入式计算时，优先使用内置 `#page computation`：它接收可选标题、下游 renderer ID、Lean 函数声明和
 renderer 专用的 JSON manifest：
 
 ```lean
 def chooseOffset (large : Bool) : Nat := if large then 128 else 112
 
-#page computation {
-  metadata := (title := "有限计算", label := "finite-computation"),
+#page (label := «finite-computation») computation {
   renderer := "my-renderer/table-v1",
   function := chooseOffset,
   payload := r#"{"execution":{"backend":"table"},"results":[112,128]}"#
-}
+} (title := "有限计算")
 ```
 
 输出包含声明全名、可读类型、函数实现体和结构化 Lean 表达式表。这些字段是来源信息和中间产物，
@@ -922,11 +916,11 @@ decl_info Nat { var_name := "n" }
 
 省略字段保留已有值；`none` 是 Option 字段的空值。`reset script_info <ID>`、`reset decl_info <名称>` 将目标的所有字段恢复默认值，并清除附加键；无默认值的必填字段恢复为未提供。decl_info 和 script_info 的 `templates` 根字段均整体替换。`extra` 按键更新。多语言 `forall` 短语由 PS4HTML 内置。
 
-Lean 按实际导入图合并：同模块后写覆盖前写，后代覆盖祖先，独立分支的不同字段可合并；decl_info 的同一普通根字段存在独立写入时，即使值相同也在固化时报冲突；extra 和其它 Info 域保留原有合并规则，不能靠调整导入顺序选值。单模块导出只固化页面请求的 Info；完整库导出还会在库级共同导入视图中固化本库全部已写入配置，未请求项的冲突或无效配置也会使库导出失败。
+Lean 按实际导入图合并：同模块后写覆盖前写，后代覆盖祖先，独立分支的不同字段可合并；decl_info 的同一普通根字段存在独立写入时，即使值相同也在固化时报冲突；extra 和其它 Info 域保留原有合并规则，不能靠调整导入顺序选值。模块导出只固化页面请求的 Info；完整库导出还会在库级共同导入视图中固化本库全部已写入配置，未请求项的冲突或无效配置也会使库导出失败。
 
 ### 模块与查询接口
 
-`import ProofScript` 提供脚本和页面接口，不安装数学表达式展示预设；内置脚本的 Info 只在页面构建时登记。按需导入可以使用 `ProofScript.Info.Decl.Commands`（声明与定理 Info 命令）、`ProofScript.Info.Script.Commands`（脚本 Info 命令）、`ProofScript.Script.Registry`（纯注册）、`ProofScript.Script.Command`（脚本声明）、`ProofScript.Builtin.Scripts`（基础与 Mathlib 策略的执行、注册、记录器与展示）、`ProofScript.Page.Component.Declaration`（页面定理与引理）、`ProofScript.Page.Component.Core`（组件声明）。
+`import ProofScript` 提供脚本和页面接口，不安装数学表达式展示预设；内置脚本的 Info 只在页面构建时登记。按需导入可以使用 `ProofScript.Info.Decl.Commands`（声明与定理 Info 命令）、`ProofScript.Info.Script.Commands`（脚本 Info 命令）、`ProofScript.Script.Registry`（纯注册）、`ProofScript.Script.Command`（脚本声明）、`ProofScript.Builtin.Scripts`（基础与 Mathlib 策略的执行、注册、记录器与展示）、`ProofScript.Page.Component.Declaration`（页面定理与引理）、`ProofScript.Page.Core`（组件声明）。
 
 模型使用 `ProofScript.DeclInfo`、`ProofScript.ScriptInfo` 等完整名称。查询不能恢复普通模式跳过的配置。使用 `#preview theorem_info <声明>`、`#preview decl_info <声明>` 或 `#preview script_info <ID>` 可查看命令位置的有效配置，且不修改记录或请求清单。站点配置使用 `ps4html config check` 校验。以下显式 API 展示当前模块的 `Nat` 配置：
 
@@ -943,7 +937,7 @@ run_cmd do
 
 ## 页面导出
 
-`lake build MyLibrary:proofscriptExport` 以页面模式编译，并在每个模块成功后独立固化 Info、生成 JSON、复制图片和构建可执行 Wasm；完整库目标还在所有模块完成后统一固化所有已配置声明和脚本，发布 `.ProofScript/<库名>-info.json`，有冲突或无效配置则库目标失败。`lake build MyLibrary:ps4html` 等全部模块导出成功才启动 Python 渲染。单模块目标使用 `lake build +Project.Module:proofscriptExport` 或 `:ps4html`。格式变化后需重新构建导出产物。`.ProofScript/manifests/modules/` 中的完成清单记录各模块文件与 SHA-256，`manifests/targets/` 定义本次渲染范围。`info`、`pages`、`proofs`、`resources` 按 Lean 模块路径组织，纯配置模块没有模块级 Info 或页面 JSON。模块固化或资源构建失败时保留旧模块输出，其他成功模块不回滚，但本次不会启动渲染。`ps4html make --cache` 只用已完成的库目标清单重新渲染，不调用 Lean。见[导出布局说明](docs/ProofScript-Export-Layout-zh.md)。
+`lake build MyLibrary:proofscriptExport` 以页面模式编译，并在每个模块成功后独立固化 Info、生成 JSON、复制图片和构建可执行 Wasm；完整库目标还在所有模块完成后统一固化所有已配置声明和脚本，发布 `.ProofScript/<库名>-info.json`，有冲突或无效配置则库目标失败。页面标签重复，以及同一标签、同一语言的翻译在库内多个模块中重复，都会以警告形式写入 `labelWarnings`，不会使导出失败，但 PS4HTML 发现非空的 `labelWarnings` 时拒绝渲染该库。`lake build MyLibrary:ps4html` 等全部模块导出成功才启动 Python 渲染。已移除单模块目标 `+Project.Module:proofscriptExport` 与 `+Project.Module:ps4html`，ProofScript 不再提供单模块导出或单页预览；导出与渲染均以库为单位，使用 `lake build <库名>:proofscriptExport` 与 `lake build <库名>:ps4html`。格式变化后需重新构建导出产物。`.ProofScript/manifests/modules/` 中的完成清单记录各模块文件与 SHA-256，`manifests/targets/` 定义本次渲染范围。`info`、`pages`、`proofs`、`resources` 按 Lean 模块路径组织，纯配置模块没有模块级 Info 或页面 JSON。模块固化或资源构建失败时保留旧模块输出，其他成功模块不回滚，但本次不会启动渲染。`ps4html make --cache` 只用已完成的库目标清单重新渲染，不调用 Lean。见[导出布局说明](docs/ProofScript-Export-Layout-zh.md)。
 
 ## 环境要求
 
@@ -962,7 +956,6 @@ dvisvgm --version
 
 ## 当前限制
 
-- 定义组件已完成 `#page def` / `#page abbrev` 的原生声明转发、compiled body 表达式图、组件和 `decl_info` 请求的 `.olean` 持久化、单模块和导入模块导出、PS4HTML 定义渲染、Verso 面板、锚点和表达式交互，以及 ProofText `@def:` 跨页面引用。
 - `#page theorem` 和 `#page lemma` 目前不为 `mutual` block 中的声明提供页面语义；请使用独立的非 mutual 声明。mutual 页面定理不在当前支持的语法边界内。
 - `script` 只允许带 `script_` 前缀的已注册策略，不支持任意 Lean tactic，也不支持 bullet `·`。
 - 原生 `:= by` 使用普通 Lean tactic mode，不会隐式启用 ProofScript script tactics；需要 recorded script steps 时必须使用 `:= script`。
@@ -983,7 +976,6 @@ dvisvgm --version
 - [ProofText English syntax](docs/ProofText-Syntax.md)
 - [录制证明 JSON Schema](docs/schema/recording-proof.schema.json)
 - [录制函数 JSON Schema](docs/schema/recording-function.schema.json)
-- [定义组件 JSON Schema](docs/schema/definition-component.schema.json)
 - [模块导出布局](docs/ProofScript-Export-Layout-zh.md)
 - 当前导出按模块输出固化的 Info JSON，不再生成旧版快照 Schema。
 

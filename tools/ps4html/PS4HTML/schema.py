@@ -27,7 +27,6 @@ BUILTIN_RECORDING_COLUMNS = {
     "betaReduce": {"locations"}, "change": {"locations"}, "pointwise": {"locations"},
     "symm": {"locations"}, "unfold": {"locations"},
     "renderCalc": {"chain"}, "infer": {"chain"},
-    "svg": {"metadata"}, "latex": {"metadata", "source"},
 }
 # Handwritten builtin recorders capture structured inputs before execution.
 
@@ -140,15 +139,13 @@ def validate_recorded_columns(step, *, rule_id=None):
         if markers.count("all") > 1 or markers.count("target") > 1 or (
                 "all" in markers and len(locations) != 1):
             _fail("Invalid recorded location")
-    for prefix, members in (("chain", ("rhs", "proof")),
-                             ("metadata_extra", ("names", "values"))):
-        if ("metadata" if prefix == "metadata_extra" else prefix) not in columns_for_rule:
+    for prefix, members in (("chain", ("rhs", "proof")),):
+        if prefix not in columns_for_rule:
             continue
         keys = [f"{prefix}_{member}" for member in members]
         if any(key not in step for key in keys):
             _fail(f"Incomplete recorded {prefix} columns")
-        allowed = (({"plain": None}, {"plain": None}) if prefix == "metadata_extra" else
-                   ({"expr": None}, {"expr": None, "plain": {"hole"}}))
+        allowed = ({"expr": None}, {"expr": None, "plain": {"hole"}})
         if _column(step, keys[0], allowed[0]) != _column(step, keys[1], allowed[1]):
             _fail(f"Misaligned recorded {prefix} columns")
     if rule_id == "renderCalc":
@@ -162,21 +159,6 @@ def validate_recorded_columns(step, *, rule_id=None):
             _fail("Invalid recorded chain init")
         if not step["chain_rhs"]["value"]:
             _fail("Empty recorded chain")
-    if "metadata" in columns_for_rule and any(
-            key not in step for key in ("metadata_title", "metadata_label", "code")):
-        _fail("Incomplete recorded metadata fields")
-    if "source" in columns_for_rule and any(
-            key not in step for key in ("source_language", "source_code")):
-        _fail("Incomplete recorded source")
-    for key in (("metadata_title", "metadata_label") if "metadata" in columns_for_rule else ()) + (
-            ("source_language", "source_code") if "metadata" in columns_for_rule else ()):
-        if key in step and (step[key]["kind"] != "plain" or not isinstance(step[key]["value"], str)):
-            _fail(f"Invalid recorded {key}")
-    if "metadata" in columns_for_rule and ("source_language" in step) != ("source_code" in step):
-        _fail("Incomplete recorded source")
-    if "metadata" in columns_for_rule and (step["code"]["kind"] != "plain" or
-                                          type(step["code"]["value"]) is not str):
-        _fail("Invalid recorded media code")
 
 
 def json_path(value, path):
@@ -545,42 +527,6 @@ def validate_computation_function(function):
     # Computation has its own fixed format, independent of script recordings.
     for field in ("expression", "implementation"):
         resolver.require_root((field,), function[field])
-    resolver.validate_postorder()
-    return resolver
-
-
-def validate_definition(value):
-    """Validate one exported definition component and return its graph resolver."""
-    required = {
-        "definitionProtocol", "projectId", "declaration", "form",
-        "code", "semanticCode", "body", "head", "type", "expressions",
-    }
-    _keys(value, required, "definition component")
-    if type(value["definitionProtocol"]) is not int or value["definitionProtocol"] != 1:
-        _fail(f"Unsupported definition protocol; {REBUILD_HINT}")
-    if not isinstance(value["projectId"], str) or not value["projectId"]:
-        _fail("Definition component requires a project identity")
-    if not isinstance(value["declaration"], str) or not value["declaration"]:
-        _fail("Definition component requires a declaration identity")
-    if value["form"] not in ("def", "abbrev"):
-        _fail("Definition component has an invalid form")
-    if not isinstance(value["code"], str):
-        _fail("Definition component requires source code")
-    reference = value["semanticCode"]
-    _keys(reference, {"$resource"}, "definition semantic reference")
-    resource = reference["$resource"]
-    _keys(resource, {"path", "hash", "mediaType", "encoding"},
-          "definition semantic resource")
-    if (not isinstance(resource["path"], str) or
-            not resource["path"].startswith(".ProofScript/resources/") or
-            not isinstance(resource["hash"], str) or
-            not re.fullmatch(r"[0-9a-f]{64}", resource["hash"]) or
-            resource["mediaType"] != "application/vnd.proofscript.verso-highlighted+json" or
-            resource["encoding"] != "utf-8"):
-        _fail("Invalid definition semantic resource reference")
-    resolver = ExpressionResolver(value["expressions"], value)
-    for path in (("body",), ("head",), ("type",)):
-        resolver.require_root(path, json_path(value, path))
     resolver.validate_postorder()
     return resolver
 

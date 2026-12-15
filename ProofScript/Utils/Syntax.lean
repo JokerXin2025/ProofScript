@@ -18,15 +18,6 @@ partial def collectIdentNames (stx : Syntax) : List String :=
   if stx.isIdent then [stx.getId.toString]
   else stx.getArgs.toList.flatMap collectIdentNames
 
-/-- Collect atom text in source order, including punctuation and duplicates. -/
-partial def collectAtomValues (stx : Syntax) : List String :=
-  if stx.isAtom then [stx.getAtomVal]
-  else stx.getArgs.toList.flatMap collectAtomValues
-
-/-- Check whether any atom has exactly the given text. -/
-partial def syntaxContainsAtom (value : String) (stx : Syntax) : Bool :=
-  (stx.isAtom && stx.getAtomVal == value) || stx.getArgs.any (syntaxContainsAtom value)
-
 /-- Check for a synthetic hole (`?_` or `?name`), including nested syntax. -/
 partial def containsSyntheticHole (stx : Syntax) : Bool :=
   stx.isOfKind ``Parser.Term.syntheticHole || stx.getArgs.any containsSyntheticHole
@@ -34,11 +25,6 @@ partial def containsSyntheticHole (stx : Syntax) : Bool :=
 /-- Replace a node's kind and children, preserving its head source information. -/
 def changeNodeKind (stx : Syntax) (newKind : Name) (args : Array Syntax) : Syntax :=
   Syntax.node stx.getHeadInfo newKind args
-
-/-- Build an unpositioned `do` sequence, retaining the original element syntax. -/
-def mkDoSeq (elems : Array Syntax) : Syntax :=
-  let items := elems.map fun e => mkNode ``Parser.Term.doSeqItem #[e, mkNullNode]
-  mkNode ``Parser.Term.doSeqIndent #[mkNullNode items]
 
 /-- Build a semicolon-separated tactic sequence, positioned at its first tactic. -/
 def buildTacticSeq (tactics : Array Syntax) : Syntax := Id.run do

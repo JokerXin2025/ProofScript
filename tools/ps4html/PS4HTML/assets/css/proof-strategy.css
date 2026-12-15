@@ -1,14 +1,13 @@
 .proof-strategy {
-    --rule-tag-color: var(--cases-color);
-    --rule-tag-border: var(--cases-color-light);
+    --rule-tag-color: var(--strategy-color);
+    --rule-tag-border: var(--strategy-color-light);
     --rule-left-border: var(--border-color);
     --rule-background: transparent;
     box-sizing: border-box;
     border-radius: 8px;
-    padding: 0 var(--proof-inset) 8px var(--proof-indent);
+    padding: 0 var(--proof-inset) 8px calc(var(--proof-indent) - 2px);
     transition: background-color 0.25s, box-shadow 0.25s;
-    padding-left: calc(var(--proof-indent) - 2px);
-    background: var(--rule-background, transparent);
+    background: var(--rule-background);
 }
 
 /* Keep introducers at the strategy content inset; only branch content is
@@ -23,39 +22,35 @@
     border-left: 2px solid var(--rule-left-border);
     background: var(--rule-background);
 }
+
 .proof-strategy:hover {
     box-shadow: 0 0 2px rgba(0, 0, 0, 0.3);
-    background: var(--rule-background, rgba(255, 255, 255, 0.5));
-}
-.proof-strategy.remark {
-    background: var(--remark-color-background);
-    padding: 12px var(--strategy-content-inset) 10px var(--strategy-content-indent);
-}
-.proof-strategy.cause {
-    background: var(--cause-color-background);
-    padding: 12px var(--strategy-content-inset) 10px var(--strategy-content-indent);
 }
 
-.annotation-icon {
+.proof-strategy.remark {
+    background: var(--remark-color-background);
+    padding: 12px var(--strategy-content-inset) 10 var(--strategy-content-indent);
+}
+
+.proof-annotation-icon {
     display: block;
     line-height: 2;
 }
-.proof-strategy .annotation-icon .codicon {
+
+.proof-strategy .proof-annotation-icon .codicon {
     font-size: 14px;
 }
-.proof-strategy.remark .annotation-icon .codicon {
+
+.proof-strategy.remark .proof-annotation-icon .codicon {
     color: var(--remark-color);
 }
-.proof-strategy.cause .annotation-icon .codicon {
-    color: var(--cause-color);
-}
 
-.annotation-content {
+.proof-annotation-content {
     line-height: 1.75;
 }
 
 .proof-strategy > .proof-tag {
-    color: var(--rule-tag-color, var(--cases-color));
-    border: 1px solid var(--rule-tag-border, var(--cases-color-light));
-    margin: 20px 0 0 calc(var(--strategy-content-indent) - var(--proof-indent));
+    color: var(--rule-tag-color);
+    border: 1px solid var(--rule-tag-border);
+    margin: 20 0 0 calc(var(--strategy-content-indent) - var(--proof-indent));
 }

@@ -4,7 +4,7 @@ import Lean
 
 /-!
   Nine checked statement-rendering fixtures. Build and render with
-  `lake build +Test.PageTheoremExpressionGallery:ps4html`.
+  `lake build Test:ps4html`.
   An unassigned Expr.mvar or Level.mvar cannot survive kernel checking in a
   theorem statement; the universe case therefore uses genuine universe
   parameters and quantified unknowns rather than an unassigned metavariable.

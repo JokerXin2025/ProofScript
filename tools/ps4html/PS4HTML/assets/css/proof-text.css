@@ -2,28 +2,33 @@
     --paper-ink: #263446;
     --paper-muted: #718096;
     --paper-accent: #315d78;
-    --paper-accent-soft: #edf5f7;
-    --paper-line: #dce5e9;
-    --paper-code: #17212b;
-    --paper-code-text: #e7eef3;
     --paper-highlight: #fff0a8;
     --proof-text-font-rm: Georgia, "Noto Serif SC", "Songti SC", serif;
     --proof-text-font-sf: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", sans-serif;
     --proof-text-font-tt: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
 }
 
-.proof-text-card {
-    position: relative;
-}
-
+/* The source button stays hidden until the ProofText card is hovered or keyboard-focused. */
 .proof-text-card > .proof-text-flip-button {
     display: flex;
     width: fit-content;
     margin: 0 0 4px auto;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.2s ease, color 0.2s ease;
 }
 
-.proof-text-flip-inner {
-    width: 100%;
+.proof-text-card:hover > .proof-text-flip-button,
+.proof-text-card:has(:focus-visible) > .proof-text-flip-button {
+    opacity: 1;
+    pointer-events: auto;
+}
+
+@media (hover: none) {
+    .proof-text-card > .proof-text-flip-button {
+        opacity: 1;
+        pointer-events: auto;
+    }
 }
 
 .proof-text {
@@ -115,118 +120,13 @@
     font-size: 0.86em;
 }
 
-.proof-text .page-code {
-    position: relative;
-    margin: 24px 0;
-    padding: 20px 22px;
-    border: 1px solid #273746;
-    border-radius: 10px;
-    background: var(--paper-code);
-    box-shadow: 0 12px 32px -24px rgba(15, 23, 42, 0.7);
-    color: var(--paper-code-text);
-    line-height: 1.65;
-}
-
-.proof-text .page-code code {
-    padding: 0;
-    border: 0;
-    background: transparent;
-    color: inherit;
-    font-family: "SFMono-Regular", Consolas, monospace;
-    font-size: 13px;
-}
-
-.proof-text .code-theme-dark.code-comment { color: #7f8f9a; font-style: italic; }
-.proof-text .code-theme-dark.code-keyword { color: #ff7b72; }
-.proof-text .code-theme-dark.code-type,
-.proof-text .code-theme-dark.code-function { color: #d2a8ff; }
-.proof-text .code-theme-dark.code-builtin,
-.proof-text .code-theme-dark.code-constant,
-.proof-text .code-theme-dark.code-number { color: #79c0ff; }
-.proof-text .code-theme-dark.code-namespace,
-.proof-text .code-theme-dark.code-tag,
-.proof-text .code-theme-dark.code-inserted { color: #7ee787; }
-.proof-text .code-theme-dark.code-attribute,
-.proof-text .code-theme-dark.code-heading,
-.proof-text .code-theme-dark.code-strong { color: #ffa657; }
-.proof-text .code-theme-dark.code-string { color: #a5d6ff; }
-.proof-text .code-theme-dark.code-operator,
-.proof-text .code-theme-dark.code-punctuation { color: #c9d1d9; }
-.proof-text .code-theme-dark.code-emphasis { font-style: italic; }
-.proof-text .code-theme-dark.code-deleted,
-.proof-text .code-theme-dark.code-error { color: #ff7b72; }
-
-.proof-text .code-comment {
-    color: #7f8f9a;
-    font-style: italic;
-}
-
-.proof-text .code-keyword {
-    color: #ff7b72;
-}
-
-.proof-text .code-type,
-.proof-text .code-class {
-    color: #d2a8ff;
-}
-
-.proof-text .code-builtin,
-.proof-text .code-constant {
-    color: #79c0ff;
-}
-
-.proof-text .code-function {
-    color: #d2a8ff;
-}
-
-.proof-text .code-namespace,
-.proof-text .code-tag {
-    color: #7ee787;
-}
-
-.proof-text .code-attribute {
-    color: #ffa657;
-}
-
-.proof-text .code-string {
-    color: #a5d6ff;
-}
-
-.proof-text .code-number {
-    color: #79c0ff;
-}
-
-.proof-text .code-operator,
-.proof-text .code-punctuation {
-    color: #c9d1d9;
-}
-
-.proof-text .code-heading,
-.proof-text .code-strong {
-    color: #ffa657;
-    font-weight: 700;
-}
-
-.proof-text .code-emphasis {
-    font-style: italic;
-}
-
-.proof-text .code-inserted {
-    color: #7ee787;
-}
-
-.proof-text .code-deleted,
-.proof-text .code-error {
-    color: #ff7b72;
-}
-
 .proof-text ul,
 .proof-text ol {
-    margin: 20px 0 24px;
-    padding-left: 0;
+    margin: 20 0 24px;
 }
 
 .proof-text ul {
+    padding-left: 0;
     list-style: none;
 }
 
@@ -236,7 +136,7 @@
 
 .proof-text li {
     position: relative;
-    margin: 10px 0;
+    margin: 10 0;
     padding-left: 36px;
 }
 
@@ -250,8 +150,6 @@
     top: 0;
     left: 9px;
     color: var(--paper-accent);
-    font-size: 1em;
-    line-height: inherit;
 }
 
 .proof-text ol > li {
@@ -270,7 +168,7 @@
     margin: 26px 0;
     padding: 18px 22px 18px 54px;
     border: 0;
-    border-radius: 10px;
+    border-radius: 10;
     background: #f5f8f9;
     color: #4a6170;
 }

@@ -1,7 +1,6 @@
 :root {
     --reference-border: #aebbce;
     --reference-background: #f8fafc;
-    --reference-control-background: #e2e8f0;
     --reference-accent: #64748b;
     --reference-theorem-hover: #e8edf3;
 }
@@ -24,7 +23,7 @@ body {
 .references-title {
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: 10;
     margin: 0 0 4px;
     font-size: 24px;
     font-weight: 700;
@@ -33,38 +32,39 @@ body {
     padding-bottom: 12px;
     border-bottom: 1px solid var(--border-color-light);
 }
+
 .reference-list {
     display: flex;
     flex-direction: column;
     gap: 6px;
-    margin-top: 20px;
+    margin-top: 20;
 }
 
 /* ── item ──────────────────────────────────── */
 
 .reference-item {
     border-left: 2px solid transparent;
-    background: transparent;
     border-radius: 8px;
-    transition: background 0.25s ease, border-color 0.25s ease,
-                box-shadow 0.25s ease;
+    transition: background 0.25s ease, border-color 0.25s ease, box-shadow 0.25s ease;
     scroll-margin-top: 24px;
 }
+
 .reference-item:hover,
 .reference-item[open] {
     background: var(--reference-background);
     border-left-color: var(--reference-border);
 }
+
 .reference-item > summary {
     list-style: none;
     cursor: pointer;
     user-select: none;
     display: flex;
-    align-items: stretch;
     gap: 14px;
     padding: 14px 18px;
     border-radius: 8px;
 }
+
 .reference-item > summary::-webkit-details-marker {
     display: none;
 }
@@ -76,12 +76,12 @@ body {
     min-width: 26px;
     display: grid;
     place-items: center;
-    font-family: serif;
     font-size: 18px;
     font-weight: 800;
     color: var(--text-color);
     transition: color 0.25s ease;
 }
+
 .reference-item:hover .reference-index,
 .reference-item[open] .reference-index {
     color: var(--reference-accent);
@@ -96,16 +96,15 @@ body {
     flex-direction: column;
     gap: 2px;
 }
+
 .reference-label {
     font-size: 16px;
     font-weight: 550;
-    color: var(--text-color);
-    line-height: 1.5;
 }
+
 .reference-subtitle {
     font-family: system-ui, -apple-system, sans-serif;
     font-size: 12.5px;
-    font-weight: 400;
     line-height: 1.5;
     color: var(--text-muted);
 }
@@ -114,46 +113,9 @@ body {
 
 .reference-info {
     all: unset;
-    align-self: center;
-    flex-shrink: 0;
-    width: 28px;
-    height: 28px;
-    box-sizing: border-box;
-    display: grid;
-    place-items: center;
-    color: var(--text-muted);
-    background: transparent;
-    border-radius: 50%;
-    cursor: pointer;
-    opacity: 0;
-    transform: translateX(8px);
-    pointer-events: none;
-    transition: opacity 0.2s ease, transform 0.2s ease,
-                color 0.25s ease, background 0.25s ease;
-}
-.reference-info .codicon {
-    font-size:18px
-}
-.reference-item:hover > summary .reference-info,
-.reference-item[open] > summary .reference-info {
-    opacity: 1;
-    transform: translateX(0);
-    pointer-events: auto;
-    color: var(--reference-accent);
-}
-.reference-item:hover > summary .reference-info:hover,
-.reference-item[open] > summary .reference-info:hover {
-    color: var(--text-color);
-}
-.reference-info:focus-visible {
-    opacity: 1;
-    pointer-events: auto;
-    outline: 2px solid var(--reference-accent);
-    outline-offset: 2px;
 }
 
-/* ── toggle (chevron) ──────────────────────── */
-
+.reference-info,
 .reference-toggle {
     align-self: center;
     flex-shrink: 0;
@@ -162,18 +124,57 @@ body {
     display: grid;
     place-items: center;
     color: var(--text-muted);
-    background: transparent;
     border-radius: 50%;
-    transition: transform 0.3s cubic-bezier(0.2, 0.8, 0.2, 1),
-                color 0.25s ease;
 }
-.reference-toggle .codicon {
-    font-size:18px
+
+.reference-info {
+    box-sizing: border-box;
+    cursor: pointer;
+    opacity: 0;
+    transform: translateX(8px);
+    pointer-events: none;
+    transition: opacity 0.2s ease, transform 0.2s ease, color 0.25s ease, background 0.25s ease;
 }
+
+.reference-info .codicon,
+.reference-toggle .codicon,
+.reference-info-dialog-close .codicon,
+.theorem-go .codicon {
+    font-size: 18px;
+}
+
+.reference-item:hover > summary .reference-info,
+.reference-item[open] > summary .reference-info {
+    opacity: 1;
+    transform: translateX(0);
+    pointer-events: auto;
+    color: var(--reference-accent);
+}
+
+.reference-item:hover > summary .reference-info:hover,
+.reference-item[open] > summary .reference-info:hover {
+    color: var(--text-color);
+}
+
+.reference-info:focus-visible {
+    opacity: 1;
+    transform: translateX(0);
+    pointer-events: auto;
+    outline: 2px solid var(--reference-accent);
+    outline-offset: 2px;
+}
+
+/* ── toggle (chevron) ──────────────────────── */
+
+.reference-toggle {
+    transition: transform 0.3s cubic-bezier(0.2, 0.8, 0.2, 1), color 0.25s ease;
+}
+
 .reference-item:hover > summary .reference-toggle,
 .reference-item[open] > summary .reference-toggle {
     color: var(--reference-accent);
 }
+
 .reference-item[open] > summary .reference-toggle {
     transform: rotate(180deg);
 }
@@ -184,16 +185,18 @@ body {
     border: none;
     border-radius: 12px;
     padding: 0;
-    width: min(480px, calc(100vw - 48px));
+    width: min(480, calc(100vw - 48px));
     max-height: calc(100vh - 48px);
     overflow: auto;
     box-shadow: 0 16px 48px -8px rgba(15, 23, 42, 0.25);
     color: var(--text-color);
     font-family: inherit;
 }
+
 .reference-info-dialog::backdrop {
     background: rgba(15, 23, 42, 0.4);
 }
+
 .reference-info-dialog[open] {
     animation: ref-dialog-in 0.2s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
@@ -226,9 +229,6 @@ body {
     cursor: pointer;
     transition: color 0.2s ease;
 }
-.reference-info-dialog-close .codicon {
-    font-size:18px
-}
 
 .reference-info-row {
     display: flex;
@@ -237,25 +237,30 @@ body {
     font-size: 14px;
     line-height: 1.6;
 }
-.reference-info-row:last-child {
-    border-bottom: none;
-}
+
 .reference-info-key {
     flex-shrink: 0;
-    min-width: 80px;
+    min-width: 80;
     font-weight: 600;
     color: var(--text-muted);
     font-family: system-ui, -apple-system, sans-serif;
     font-size: 12.5px;
 }
+
 .reference-info-value {
     flex: 1;
     color: var(--text-color);
 }
 
 @keyframes ref-dialog-in {
-    from { opacity: 0; transform: scale(0.95); }
-    to   { opacity: 1; transform: scale(1); }
+    from {
+        opacity: 0;
+        transform: scale(0.95);
+    }
+    to {
+        opacity: 1;
+        transform: scale(1);
+    }
 }
 
 /* ── theorem sub-list ──────────────────────── */
@@ -273,37 +278,40 @@ body {
     gap: 12px;
     padding: 9px 12px;
     border-radius: 8px;
-    background: transparent;
     color: var(--text-color);
     text-decoration: none;
     transition: background 0.2s ease;
 }
+
 .theorem-link:hover {
     background: var(--reference-theorem-hover);
 }
+
 .theorem-link-unresolved {
     cursor: default;
 }
+
 .theorem-link-unresolved:hover {
     background: transparent;
 }
+
 .theorem-name {
-    font-family: 'Consolas', monospace;
+    font-family: "Consolas", monospace;
     font-size: 13px;
-    font-weight: 400;
-    color: var(--text-color);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
 }
+
 .theorem-location {
     margin-left: auto;
-    font-family: 'Consolas', monospace;
+    font-family: "Consolas", monospace;
     font-size: 12px;
     color: var(--text-muted);
     white-space: nowrap;
     flex-shrink: 0;
 }
+
 .theorem-go {
     flex-shrink: 0;
     width: 28px;
@@ -315,9 +323,7 @@ body {
     transform: translateX(-4px);
     transition: opacity 0.2s ease, transform 0.2s ease;
 }
-.theorem-go .codicon {
-    font-size:18px
-}
+
 .theorem-link:hover .theorem-go {
     opacity: 1;
     transform: translateX(0);

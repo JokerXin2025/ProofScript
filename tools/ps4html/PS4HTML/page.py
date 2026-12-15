@@ -8,17 +8,17 @@ from pathlib import Path
 from urllib.parse import quote as quote_url_path
 
 from PS4HTML.engine import SORRY, ProofEngine, render_module_navigation, render_page
-from PS4HTML.i18n import tr
+from PS4HTML.highlight import code_label_markup
+from PS4HTML.i18n import select_translation, tr
 from PS4HTML.project import PS4HTMLError
+from PS4HTML.Rules.code import render_code
 from PS4HTML.Rules.proof_text import ProofTextRenderer
 from PS4HTML.Rules.title import TitleRenderer
-from PS4HTML.Rules.media import render_figure, render_latex
+from PS4HTML.Rules.media import render_figure, render_latex, render_page_svg
 from PS4HTML.Rules.references import render_references
 from PS4HTML.schema import ResourceLoader, validate_document
 from PS4HTML.Rules.computation import render_computation
-from PS4HTML.Rules.definition import DefinitionRenderer
 from PS4HTML.info import name_text
-from PS4HTML.info import printed_name_key
 from PS4HTML.theorem_graph import theorem_id
 
 
@@ -36,6 +36,17 @@ class Page:
     def output_path(self) -> Path:
         return self.exported_path.with_suffix(".html")
 
+    @property
+    def published_path(self) -> Path:
+        """Path of the generated HTML page relative to the library build root.
+
+        A library's root module page is published as that library's index
+        instead of a page named after the module.
+        """
+        if "." not in self.module:
+            return Path("index.html")
+        return self.output_path
+
 
 @dataclass(frozen = True)
 class LabelTarget:
@@ -44,31 +55,40 @@ class LabelTarget:
     source: Path
 
 
+MEDIA_KINDS = ("code", "figure", "latex", "svg", "computation")
+
+
+def _component_label(component):
+    label = component.get("label") if isinstance(component, dict) else None
+    return label if isinstance(label, str) and label else None
+
+
+def _component_lang(component):
+    lang = component.get("lang") if isinstance(component, dict) else None
+    return lang if isinstance(lang, str) and lang else "en"
+
+
 def build_label_index(pages: list[Page]) -> dict[tuple[str, str], LabelTarget]:
     labels = {}
+    claimed = {}
     for page in pages:
         for component in page.components:
-            data = component.get("data", {}) if isinstance(component, dict) else {}
-            if "title" in data:
-                value = data.get("title", {}).get("value", {})
-                label = value.get("label") if isinstance(value, dict) else None
-                if isinstance(label, str):
-                    _add_label(labels, "heading", label, page, f"heading-{label}")
-            elif "theorem" in data or "lemma" in data:
-                declaration_kind = "theorem" if "theorem" in data else "lemma"
-                value = data.get(declaration_kind, {}).get("value", {})
+            kind = component.get("kind") if isinstance(component, dict) else None
+            value = component.get("value", {}) if isinstance(component, dict) else {}
+            if kind in ("theorem", "lemma"):
                 declaration = name_text(value["declaration"])
                 _add_label(labels, "theorem", declaration, page, _theorem_anchor(declaration))
-            elif "definition" in data:
-                value = data.get("definition", {}).get("value", {})
-                declaration = name_text(list(printed_name_key(value["declaration"])))
-                _add_label(labels, "definition", declaration, page, _definition_anchor(declaration))
-            elif "figure" in data or "latex" in data:
-                tag = "figure" if "figure" in data else "latex"
-                value = data.get(tag, {}).get("value", {})
-                label = value.get("metadata", {}).get("label")
-                if isinstance(label, str):
-                    _add_label(labels, "figure", label, page, f"figure-{label}")
+                continue
+            label = _component_label(component)
+            if label is None:
+                continue
+            if label in claimed:
+                raise PS4HTMLError(f"Duplicate label '{label}' ({claimed[label]}, {kind}) in {page.path}")
+            claimed[label] = kind
+            if kind == "title":
+                _add_label(labels, "heading", label, page, f"heading-{label}")
+            elif kind in ("figure", "latex", "svg"):
+                _add_label(labels, "figure", label, page, f"figure-{label}")
     return labels
 
 
@@ -76,7 +96,7 @@ def _add_label(labels, kind, label, page, anchor):
     key = (kind, label)
     if key in labels:
         raise PS4HTMLError(f"Duplicate {kind} label: {label}")
-    labels[key] = LabelTarget(page.output_path, anchor, page.source)
+    labels[key] = LabelTarget(page.published_path, anchor, page.source)
 
 
 class PageRenderer:
@@ -99,11 +119,13 @@ class PageRenderer:
             raise PS4HTMLError("Verso source renderer is required")
         self.verso = verso
         self.theorem_graph = theorem_graph
-        self.rendered_outputs = frozenset(page.output_path for page in self.pages)
+        self.rendered_outputs = frozenset(page.published_path for page in self.pages)
+        self._embedded_stages = set()
 
     def render(self, page: Page) -> str:
         self._expression_interactions = ExpressionInteractions()
         self._expression_interactions.enable_render_roots = True
+        self._embedded_stages = set()
         current_output = page.output_path
         contents = self.render_components(page, current_output)
         contents.extend(self._descendant_index(page.module, current_output))
@@ -132,11 +154,10 @@ class PageRenderer:
         templates = []
         current_dir = current_output.parent
         for component in page.components:
-            data = component.get("data", {}) if isinstance(component, dict) else {}
-            tag = "theorem" if "theorem" in data else "lemma" if "lemma" in data else None
-            if tag is None:
+            tag = component.get("kind") if isinstance(component, dict) else None
+            if tag not in ("theorem", "lemma"):
                 continue
-            record = self.bundle.theorem(data[tag]["value"]["proof"])
+            record = self.bundle.theorem(component["value"]["proof"])
             key = record.key
             graph = self.theorem_graph
             declaration_names = self.bundle.configuration(record.owner).declaration_names
@@ -226,31 +247,23 @@ class PageRenderer:
         ]
 
     def _component(self, component, page, current_output, index):
-        if not isinstance(component, dict) or not isinstance(component.get("data"), dict):
+        if not isinstance(component, dict) or not isinstance(component.get("kind"), str) or "value" not in component:
             raise PS4HTMLError(f"Invalid component in {page.path}")
-        data = component["data"]
-        if len(data) != 1:
-            raise PS4HTMLError(f"Component must contain exactly one tag in {page.path}")
-        tag = next(iter(data))
-        envelope = data[tag]
-        value = envelope.get("value") if isinstance(envelope, dict) else None
+        tag = component["kind"]
+        value = component["value"]
+        source = component["source"]
+        label = _component_label(component)
+        comp_lang = _component_lang(component)
+        translations = getattr(self.bundle, "i18n", {}).get(label, {}) if label else {}
         if tag == "text":
             from PS4HTML.schema import ExpressionResolver
             config = self.bundle.configuration(page.module)
-            label = value.get("label") if isinstance(value, dict) else None
-            if isinstance(label, str) and label:
-                translations = getattr(self.bundle, "i18n_text", {}).get(label, {})
-                comp_lang = value.get("lang", "en") if isinstance(value, dict) else "en"
+            if translations:
                 panels = []
                 for language in self.languages:
-                    if language in translations:
-                        lang_value = translations[language]
-                    elif language == comp_lang:
-                        lang_value = value
-                    elif "en" in translations:
-                        lang_value = translations["en"]
-                    else:
-                        lang_value = value
+                    translation = select_translation(language, translations, comp_lang)
+                    lang_value, lang_source = ((translation["value"], translation["source"]) if translation
+                                               else (value, source))
                     resolver = None
                     if isinstance(lang_value, dict) and "expressions" in lang_value:
                         resolver = ExpressionResolver(lang_value["expressions"], lang_value)
@@ -260,7 +273,7 @@ class PageRenderer:
                         lean2tex_config=config,
                         interactions=self._expression_interactions,
                         language=language,
-                    ).render(lang_value)
+                    ).render(lang_value, source=lang_source)
                     hidden = "" if language == self.default_language else " hidden"
                     panels.append(f'<div data-language-panel="{html.escape(language, quote=True)}"{hidden}>{rendered}</div>')
                 return "\n".join(panels)
@@ -271,37 +284,28 @@ class PageRenderer:
                                      expression_resolver=resolver,
                                      lean2tex_config=config,
                                      interactions=self._expression_interactions,
-                                     language=self.default_language).render(value)
+                                     language=self.default_language).render(value, source=source)
         if tag == "title":
-            label = value.get("label") if isinstance(value, dict) else None
-            translations = getattr(self.bundle, "i18n_title", {}).get(label, {}) if isinstance(label, str) and label else None
             return TitleRenderer(self.labels, self.build_root, current_output).render(
-                value, translations=translations, languages=self.languages, default_language=self.default_language
+                value, label=label, lang=comp_lang, translations=translations, languages=self.languages,
+                default_language=self.default_language
             )
         if tag in {"theorem", "lemma"}:
             return self._theorem(value, page, index)
-        if tag == "definition":
-            try:
-                config = self.bundle.configuration(page.module)
-            except (OSError, ValueError) as error:
-                raise PS4HTMLError(f"Invalid Lean2TeX configuration for {page.module}: {error}") from error
-            declaration = value.get("declaration")
-            if not isinstance(declaration, str) or declaration not in config.declaration_info:
-                raise PS4HTMLError(f"Definition Info is missing: {declaration}")
-            return DefinitionRenderer(
-                config=config, interactions=self._expression_interactions, bundle=self.bundle,
-                diagnostics=self.diagnostics, default_language=self.default_language
-            ).render(value, page, index, self.verso)
-        if tag == "latex":
-            rendered, diagnostics = render_latex(value, self.project_root, self.resources)
-            self.diagnostics.extend(diagnostics)
-            return rendered
-        if tag == "figure":
-            rendered, diagnostics = render_figure(value, self.export_root)
-            self.diagnostics.extend(diagnostics)
-            return rendered
-        if tag == "computation":
-            return render_computation(value)
+        if tag in MEDIA_KINDS:
+            if not translations:
+                rendered, diagnostics = self._media(tag, value, source, self.default_language, label)
+                self.diagnostics.extend(diagnostics)
+                return rendered
+            panels = []
+            for language in self.languages:
+                translation = select_translation(language, translations, comp_lang)
+                variant = translation["value"] if translation else value
+                rendered, diagnostics = self._media(tag, variant, source, language, label)
+                self.diagnostics.extend(diagnostics)
+                hidden = "" if language == self.default_language else " hidden"
+                panels.append(f'<div data-language-panel="{html.escape(language, quote=True)}"{hidden}>{rendered}</div>')
+            return "\n".join(panels)
         if tag == "references":
             panels = []
             for language in self.languages:
@@ -311,6 +315,31 @@ class PageRenderer:
                 panels.append(f'<div data-language-panel="{language}"{hidden}>{panel}</div>')
             return "\n".join(panels)
         return self._placeholder(tag, value)
+
+    def _media(self, kind, value, source, language, label):
+        if kind == "figure":
+            return render_figure(value, self.export_root, label)
+        if kind == "latex":
+            return render_latex(value, label, self.project_root, self.resources)
+        if kind == "svg":
+            return render_page_svg(value, label, self.project_root, self.resources)
+        if kind == "code":
+            return render_code(value, language), []
+        return render_computation(value, source, language), []
+
+    def _embed_stage(self, label, language):
+        """Render a stage component inside a proof. The first embedding per language owns the anchor."""
+        component = self.bundle.stage(label)
+        kind = component["kind"]
+        if kind not in MEDIA_KINDS:
+            raise PS4HTMLError(f"Stage '{label}' has kind '{kind}' and cannot be embedded in a proof")
+        translations = getattr(self.bundle, "i18n", {}).get(label, {})
+        translation = select_translation(language, translations, _component_lang(component))
+        variant = translation["value"] if translation else component["value"]
+        anchor_label = None if (label, language) in self._embedded_stages else label
+        self._embedded_stages.add((label, language))
+        rendered, diagnostics = self._media(kind, variant, component.get("source"), language, anchor_label)
+        return f'<div class="proof-stage">{rendered}</div>', diagnostics
 
     def _theorem(self, value, page, index):
         proof = value["proof"]
@@ -367,6 +396,7 @@ class PageRenderer:
                 resource_stack=(proof_path.resolve(),),
                 lean2tex_config=lean2tex_config,
                 step_rules=step_rules,
+                stage_renderer=self._embed_stage,
             )
             engine.renderer.interactions = self._expression_interactions
             engine.renderer.theorem_id = identity
@@ -394,7 +424,7 @@ class PageRenderer:
     def _placeholder(tag, value):
         title = tag
         if isinstance(value, dict):
-            title = value.get("metadata", {}).get("title") or tag
+            title = value.get("title") or tag
         preserved = html.escape(json.dumps(value, ensure_ascii=False), quote=True)
         return f'<section class="unsupported-component" data-component="{html.escape(tag, quote = True)}" data-component-value="{preserved}"><strong>{html.escape(str(title))}</strong><span>Component rendering is not supported yet.</span></section>'
 
@@ -405,19 +435,18 @@ def _render_code_only_declaration(name, anchor, code, lines, theorem_id, stateme
     source_title = html.escape(tr("proof.source_title", language), quote=True)
     back_title = html.escape(tr("proof.back_title", language), quote=True)
     statement_label = html.escape(tr("statement.label", language), quote=True)
+    source_label = code_label_markup("lean")
     return f'''<section class="theorem-proof theorem-code-only" id="{html.escape(anchor, quote=True)}" data-theorem-id="{html.escape(theorem_id, quote=True)}" data-language-panel="{language}"{hidden}>
   <div class="theorem-head" data-language="{language}" aria-label="{statement_label}">
     <h2><span>{html.escape(name)}</span>
       <button class="flip-btn" type="button" title="{source_title}" data-front-title="{source_title}" data-back-title="{back_title}"><i class="codicon codicon-file-code"></i></button>
     </h2>
-    <div class="proof-flip">
-      <div class="proof-flip-inner">
-        <div class="proof-flip-front">{statement}</div>
-        <div class="proof-flip-back proof-source-card">
-          <div class="verso-container">
-            <pre class="verso-source">{code}</pre>
-            <button class="verso-copy" type="button" data-verso-source="{html.escape(source, quote=True)}" aria-label="{copy_label}" title="{copy_label}"><i class="codicon codicon-copy" aria-hidden="true"></i></button>
-          </div>
+    <div class="proof-flip-inner">
+      <div class="proof-flip-front">{statement}</div>
+      <div class="proof-flip-back proof-source-card">
+        <div class="verso-source">{source_label}
+          <pre>{code}</pre>
+          <button class="verso-copy" type="button" data-verso-source="{html.escape(source, quote=True)}" aria-label="{copy_label}" title="{copy_label}"><i class="codicon codicon-copy" aria-hidden="true"></i></button>
         </div>
       </div>
     </div>
@@ -427,10 +456,6 @@ def _render_code_only_declaration(name, anchor, code, lines, theorem_id, stateme
 
 def _theorem_anchor(declaration) -> str:
     return f"theorem-{declaration}"
-
-
-def _definition_anchor(declaration) -> str:
-    return f"definition-{declaration}"
 
 
 def directory_modules(pages: list[Page]) -> list[str]:
@@ -454,11 +479,11 @@ def _render_index_tree(nodes, current_dir, prefix):
         if page is None:
             output_path = _module_output_path(".".join(path))
         else:
-            output_path = page.output_path
+            output_path = page.published_path
         href = quote_url_path(os.path.relpath(output_path, current_dir))
         label = (
-            f'<a href="{html.escape(href, quote=True)}">'
-            f'<span class="module-index-tree-mark" aria-hidden="true"></span>{html.escape(name)}</a>'
+            f'<a class="module-tree-node" href="{html.escape(href, quote=True)}">'
+            f'<span class="module-tree-node-mark" aria-hidden="true"></span>{html.escape(name)}</a>'
         )
         children = _render_index_tree(node["children"], current_dir, path)
         child_list = f'<ul>{children}</ul>' if children else ""

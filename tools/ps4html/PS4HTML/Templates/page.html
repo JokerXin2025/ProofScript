@@ -11,7 +11,6 @@
     <link rel="stylesheet" href="${asset_root}css/layout.css">
     <link rel="stylesheet" href="${asset_root}css/proof.css">
     <link rel="stylesheet" href="${asset_root}css/theorem-head.css">
-    <link rel="stylesheet" href="${asset_root}css/definition.css">
     <link rel="stylesheet" href="${asset_root}css/proof-step.css">
     <link rel="stylesheet" href="${asset_root}css/proof-dashboard.css">
     <link rel="stylesheet" href="${asset_root}css/proof-branch.css">
@@ -44,7 +43,6 @@
     <script defer src="${asset_root}js/animation.js"></script>
     <script defer src="${asset_root}js/proof-dashboard.js"></script>
     <script defer src="${asset_root}js/equation_size.js"></script>
-    <script defer src="${asset_root}js/definition-card.js"></script>
     <script defer src="${asset_root}js/code-flip.js"></script>
     <script defer src="${asset_root}js/references.js"></script>
     <script defer src="${asset_root}js/expression-tooltip.js?v=20261128-2"></script>
@@ -62,7 +60,6 @@
     <script defer src="${asset_root}js/share-link.js"></script>
     <script defer src="${asset_root}js/theorem-dependencies.js"></script>
     <script defer src="${asset_root}js/computation.js?v=5"></script>
-    <script defer src="${asset_root}js/e8-computation.js?v=5"></script>
     <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
     <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"></script>
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
@@ -84,7 +81,7 @@
     <div class="page-layout">
 ${navigation}
         <div class="page-splitter" role="separator" tabindex="0" aria-label="${resize_sidebar}" aria-orientation="vertical" aria-controls="main-content" aria-valuemin="240" aria-valuenow="320"></div>
-        <main id="main-content" class="proof-container">
+        <main id="main-content" class="page-content">
 
 ${contents}
 

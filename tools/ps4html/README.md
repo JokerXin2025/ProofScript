@@ -19,15 +19,13 @@ python3 -m pip install -e ./tools/ps4html
 ```sh
 lake build MyLibrary:proofscriptExport             # 只导出 JSON、图片和可执行 Wasm
 lake build MyLibrary:ps4html                       # 全库导出成功后渲染
-lake build +MyLibrary.Module:proofscriptExport     # 只导出一个模块
-lake build +MyLibrary.Module:ps4html               # 单模块渲染
 ps4html make --cache                               # 用已有完整库目标重新渲染
 ps4html config check                               # 校验项目根目录的渲染配置（不需要导出物）
 ps4html serve                                      # 本地 HTTP 预览
 ps4html clean                                      # 清理 .ProofScript/ 和 .PS4HTML/
 ```
 
-也可使用 `python3 -m PS4HTML` 调用 Python CLI；`-c` 是 `--cache` 的短选项。包级入口为 `.PS4HTML/build/index.html`，各库站点位于同级的 `.PS4HTML/build/<库名>/`，页面资源统一位于 `.PS4HTML/build/assets/`。单模块目标只导出该模块，imports 作为编译和配置依赖，不额外导出其页面。
+也可使用 `python3 -m PS4HTML` 调用 Python CLI；`-c` 是 `--cache` 的短选项。包级入口为 `.PS4HTML/build/index.html`，各库站点位于同级的 `.PS4HTML/build/<库名>/`，页面资源统一位于 `.PS4HTML/build/assets/`。
 
 PS4HTML 从 Lake 项目根目录读取可选的 `ps4html-config.toml`；所有库共用 `[site]` 元数据和 `[render]` 选项，未提供时使用默认值（界面语言为英语）。渲染入口和 `config check` 共用校验逻辑；配置格式、字段及部署 URL 的含义见[配置契约](../../docs/PS4HTML-Config-Contract-zh.md)。项目元数据不再写入 ProofScript 的 Info 导出物。
 
@@ -45,12 +43,12 @@ ProofScript 每个模块独立准备、校验和发布；编译、Info 固化、
 .ProofScript/proofs/Project/A/<声明路径>.json
 .ProofScript/resources/Project/A/...
 .ProofScript/manifests/modules/Project/A.json
-.ProofScript/manifests/targets/<包名>/<库名>/library/<库名>.json
+.ProofScript/manifests/targets/<包名>/<库名>.json
 ```
 
 页面模块的 Info JSON 只包含组件通过公共接口请求、在所属模块的最终 imports 视图中固化的声明和脚本配置；未配置的对象直接使用默认值。项目展示信息由 PS4HTML 的 TOML 配置统一提供，不写入模块 Info。纯配置模块没有 Info 或页面 JSON，空页面不会生成 HTML。渲染器依据目标清单选择模块，并校验模块清单及文件的 SHA-256；旧 `info/index.json`、散列 snapshots 与 library 分区 bundle 不再受支持，须重新执行 Lake 导出。
 
-页面使用 ProofText、标题、theorem/lemma、图片、LaTeX 和计算组件；Lean2TeX 读取该模块 Info 排版表达式，script 模板读取实际证明步骤与已固化的调用契约。定理源码来自原始 `#page` 文本及同次检查的 SubVerso 语义资源，经 Verso 生成高亮、悬浮、变量联动、目标状态和站内声明链接；复制按钮仍读取证明 JSON 的原始 `code`。原有录制步骤及中英文定理面板继续保留。定理导航依据 Lean 导出的证明事实，跨页面目标若不在本次渲染范围内则显示为无链接文本。Wasm 在导出阶段已生成，PS4HTML 仅复制所需运行文件。渲染完成后会提供 `assets/`、库内 `verso/` 和 `lean2tex-report.json`。计算页面应通过 `ps4html serve` 等 HTTP(S) 服务打开。
+页面使用 ProofText、标题、theorem/lemma、图片、LaTeX 和计算组件；Lean2TeX 读取该模块 Info 排版表达式，script 模板读取实际证明步骤与已固化的调用契约。证明中的 `stage` 步骤按标签嵌入同库（或导入可见模块）的 `#stage` 组件，与页面组件使用同一套媒体渲染与样式，并以 `.proof-stage` 包裹；LaTeX 组件的翻面视图读取其显式的 `source.code`。定理源码来自原始 `#page` 文本及同次检查的 SubVerso 语义资源，经 Verso 生成高亮、悬浮、变量联动、目标状态和站内声明链接；复制按钮仍读取证明 JSON 的原始 `code`。原有录制步骤及中英文定理面板继续保留。定理导航依据 Lean 导出的证明事实，跨页面目标若不在本次渲染范围内则显示为无链接文本。Wasm 在导出阶段已生成，PS4HTML 仅复制所需运行文件。渲染完成后会提供 `assets/`、库内 `verso/` 和 `lean2tex-report.json`。计算页面应通过 `ps4html serve` 等 HTTP(S) 服务打开。
 
 普通 script 步骤可点击展开仪表盘，查看录制的上下文、目标变化和由 `script_info.board` 配置的字段。配置示例和缺失字段规则见[Info 命令参考](../../docs/Info-Commands-zh.md#普通步骤仪表盘board)。
 

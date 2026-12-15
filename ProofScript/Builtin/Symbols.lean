@@ -1,13 +1,13 @@
 import ProofScript.Info.Decl.Commands
-import ProofScript.Extensions.Title
-import ProofScript.Extensions.ProofText
+import ProofScript.Page.Component.Title
+import ProofScript.Page.Component.ProofText
 
 
 -- TODO: determine the precedence of text-templates
 
-#page title (label := BuiltinSymbols) { Symbol\ Configurations }
+#page (label := BuiltinSymbols) title { Symbol Configurations }
 
-#page sub title (label := BuiltinRelations) { Relations }
+#page (label := BuiltinRelations) sub title { Relations }
 
 /- `Init.Prelude` -/
 decl_info relation Eq r"="                (mode := formula)
@@ -25,7 +25,7 @@ decl_info relation Membership.mem r"\in"  (mode := formula)
 decl_info relation Ne r"\ne"              (mode := formula)
 
 
-#page sub title (label := BuiltinOperators) { Operators }
+#page (label := BuiltinOperators) sub title { Operators }
 
 /- `Init.Prelude` -/
 -- `Not` is preferably rendered by template "not-true"

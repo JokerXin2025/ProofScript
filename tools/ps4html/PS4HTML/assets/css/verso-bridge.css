@@ -1,25 +1,33 @@
-.verso-container {
+
+.verso-source {
     position: relative;
     border: 1px solid transparent;
     border-radius: 8px;
-    transition: border-color 0.2s ease;
+    transition: all 0.25s ease;
 }
-.verso-container:hover,
-.verso-container:focus-within { border-color: #d1d5db; }
-.proof-source-card .verso-source {
+
+.verso-source:hover {
+    border-color: #cbd5e1;
+    box-shadow: 0 0 2px rgba(0, 0, 0, 0.12);
+    .verso-copy { opacity: 1 }
+}
+
+.verso-source > pre {
     margin: 0;
     padding: 24px 28px;
     overflow-x: auto;
     overflow-y: hidden;
     color: #374151;
-    font: 13px/1.65 'SF Mono', 'Cascadia Code', 'Fira Code', Consolas, monospace;
+    font: 13px/1.65 "SF Mono", "Cascadia Code", "Fira Code", Consolas, monospace;
     tab-size: 2;
+    white-space: pre;
+    counter-reset: line;
 }
-.verso-source > code.hl.lean.block { display: block; white-space: pre; }
+
 .verso-copy {
     position: absolute;
-    top: 0px;
-    right: 0px;
+    top: 0;
+    right: 0;
     padding: 8px;
     border: 0;
     background: transparent;
@@ -28,9 +36,7 @@
     opacity: 0;
     transition: all 0.2s ease;
 }
-.verso-copy .codicon { font-size: 20px; }
-.verso-container:hover .verso-copy,
-.verso-container:focus-within .verso-copy { opacity: 1; pointer-events: auto; }
-.verso-copy:focus-visible { opacity: 1; pointer-events: auto; }
-.verso-copy:hover { color: #2563eb; }
-.verso-source .tactic-toggle { position: absolute; }
+
+.verso-copy .codicon { font-size: 20 }
+.verso-source:hover .verso-copy { opacity: 1 }
+.verso-copy:hover { color: #2563eb }

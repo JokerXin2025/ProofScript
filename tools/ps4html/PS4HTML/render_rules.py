@@ -7,15 +7,24 @@ from PS4HTML.engine import render_step, render_strategy, render_details
 from PS4HTML.dashboard import CONTEXT_FIELDS, validate_dashboard, render_dashboard
 from PS4HTML.Rules.calc import rule_calc
 from PS4HTML.Rules.infer import rule_infer
-from PS4HTML.Rules.media import render_svg
 from PS4HTML.Rules.remark import rule_remark
 from PS4HTML.Rules.admit import rule_admit
+from PS4HTML.project import PS4HTMLError
 from PS4HTML.recording import BRANCHES_FIELD, RULE_ID_FIELD, branches, rule_id, slot_value, render_value, unpack
 from Lean2TeX.model import DisplayNode
 
 
+def render_stage(values, proof, *, language):
+    """Embed the page component named by the stage label, as the page renderer shows it."""
+    if proof.stage_renderer is None:
+        raise PS4HTMLError("Stage embedding requires a page renderer")
+    rendered, diagnostics = proof.stage_renderer(values["label"], language)
+    proof.diagnostics.extend(diagnostics)
+    return rendered
+
+
 SPECIAL_RENDERERS = {
-    "calc": rule_calc, "infer": rule_infer, "svg": render_svg,
+    "calc": rule_calc, "infer": rule_infer, "stage": render_stage,
     "remark": rule_remark, "admit": rule_admit,
 }
 COLOR = re.compile(r"#[0-9a-fA-F]{3,8}\Z")
@@ -89,7 +98,7 @@ SLOT = re.compile(r"\$\{([^}]+)\}")
 RENDERER_FIELDS = {
     "calc": ("init", "chain_relation", "chain_rhs", "chain_proof"),
     "infer": ("init", "chain_rhs", "chain_proof"),
-    "svg": ("metadata_title", "metadata_label", "metadata_extra_names", "metadata_extra_values", "code"),
+    "stage": ("label",),
     "remark": ("text",), "admit": ("reason",),
 }
 
@@ -123,18 +132,6 @@ def validate_record(rule, step, *, resolver=None, path=None):
                 raise ValueError(f"Invalid {renderer} proof state")
             if step["init"]["kind"] != "expr":
                 raise ValueError(f"Invalid {renderer} init expression")
-        elif renderer == "svg":
-            if step["metadata_title"]["kind"] != "plain" or not isinstance(step["metadata_title"]["value"], str) or \
-                    step["metadata_label"]["kind"] != "plain" or not isinstance(step["metadata_label"]["value"], str) or \
-                    step["code"]["kind"] != "plain" or not isinstance(step["code"]["value"], str) or \
-                    any(step[key]["kind"] != "array" for key in ("metadata_extra_names", "metadata_extra_values")) or \
-                    len(step["metadata_extra_names"]["value"]) != len(step["metadata_extra_values"]["value"]) or \
-                    any(item.get("kind") != "plain" or not isinstance(item["value"], str)
-                        for key in ("metadata_extra_names", "metadata_extra_values") for item in step[key]["value"]) or \
-                    (("source_language" in step) != ("source_code" in step)) or \
-                    any(step[key]["kind"] != "plain" or not isinstance(step[key]["value"], str)
-                        for key in ("source_language", "source_code") if key in step):
-                raise ValueError("Invalid recorded svg fields")
         elif step[RENDERER_FIELDS[renderer][0]]["kind"] != "plain" or not isinstance(step[RENDERER_FIELDS[renderer][0]]["value"], str):
             raise ValueError(f"Invalid recorded {renderer} text field")
     elif fields.get("display") is not False:
@@ -256,7 +253,7 @@ def _rule_style(fields):
     # Reset all values at the rule boundary so nested rules never inherit their parent's palette.
     values = {
         "--rule-tag-color": tag or "var(--text-color)",
-        "--rule-tag-border": border or "var(--cases-color-light)",
+        "--rule-tag-border": border or "var(--strategy-color-light)",
         "--rule-left-border": border or "var(--border-color)",
         "--rule-background": background or "transparent",
     }

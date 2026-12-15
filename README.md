@@ -11,7 +11,6 @@ ProofScript also integrates page components such as ProofText body content, theo
 - [ProofText](#prooftext)
 - [Automatic Reference Management](#automatic-reference-management)
 - [Other Page Components](#other-page-components)
-- [Definition Components (Stages 0–7 implemented)](#definition-components-stages-07-implemented)
 - [Unified Info Configuration](#unified-info-configuration)
 - [Page Export](#page-export)
 - [Requirements](#requirements)
@@ -40,10 +39,10 @@ Add ProofScript as a dependency in `lakefile.toml` and run `lake update`. You ca
 ```lean
 import ProofScript
 
-#page title (label := introduction) { Introduction }
+#page (label := introduction) title { Introduction }
 
 #page text {
-This\ page\ contains\ a\ recorded\ theorem.\ See\ \thm{mainResult}.
+This page contains a recorded theorem. See \thm{mainResult}.
 }
 
 #page theorem mainResult (P : Prop) (h : P) : P := script
@@ -116,7 +115,7 @@ ProofScript introduces script mode, initiated by `:= script`, as an alternative 
 
 1. Steps: `intro`, `apply`, and others serve as logical units in formal proofs and carry stronger semantics than ordinary Lean tactics.
 2. Strategies: `split_and`, `contra`, `induction`, and others determine the proof structure at a high level and share a uniform syntax.
-3. Metadata: `remark`, `latex`, and others embed explanatory text, diagrams, and other metadata in proof scripts.
+3. Metadata: `remark`, `stage`, and others embed explanatory text, diagrams, and other metadata in proof scripts.
 
 These three kinds of elements are collectively called script tactics. These constraints make proof scripts more suitable for stable mapping to natural language or interactive presentations while retaining Lean's formal verification capabilities. The following code provides a complete example.
 
@@ -369,8 +368,7 @@ The core module provides the following metadata tactics:
 | Tactic | Effect |
 | :- | :- |
 | `remark "text"` | Inserts a natural-language annotation |
-| `svg (title := "...", ...) "code"` | Inserts titled raw SVG |
-| `latex (title := "...", ...) "source"` | Compiles and records arbitrary LaTeX source and its SVG |
+| `stage <label>` | Embeds the stage component with that label, defined by `#stage` |
 | `admit "reason"` | Temporarily closes the goal with `sorry` and records the reason |
 | `cite theorem` | Cites the named theorem without changing the goal |
 
@@ -395,25 +393,23 @@ The `remark` tactic inserts a natural-language annotation to help readers better
   assumption
 ```
 
-##### LaTeX (SVG)
+##### Stages
 
-The `svg` and `latex` proof tactics share one SVG renderer and require metadata with a `title` (and optional `label`). `svg` records SVG markup directly; `latex` invokes the local LaTeX toolchain and also records the source as `{ lang: "latex", code: ... }`. Both use the media presentation, with a source flip view when source is present. For example:
+`#stage` has the same syntax as `#page`, including `(label := ..., lang := ...)`, `(title := "...")`, and `add_i18n`. Every `page_component`, such as `svg`, `latex`, or `figure`, defines both `#page` and `#stage`. A stage is not part of the page flow. A proof embeds it by label with the `stage` tactic, and PS4HTML renders it in the proof with the same presentation as on a page:
 
 ```lean
-#page theorem proofWithSvg (P : Prop) (h : P) : P := script
-  svg (title := "Diagram") "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"80\" height=\"20\"><text x=\"0\" y=\"15\">P</text></svg>"
-  assumption
+#stage (label := «square») svg (title := "Square") r#"
+<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40" viewBox="0 0 40 40">
+  <rect x="4" y="4" width="32" height="32" fill="none" stroke="black" stroke-width="2"/>
+</svg>
+"#
 
-#page theorem proofWithDiagram (P : Prop) (h : P) : P := script
-  latex (title := "Derivation Diagram", label := "proof-diagram") r#"
-    \begin{tikzpicture}
-      \draw[->] (0,0) -- (1,0);
-    \end{tikzpicture}
-  "#
-  assumption
+#page theorem proofWithSquare (n : Nat) : n + 0 = n := script
+  stage «square»
+  simp
 ```
 
-To ensure that the precompiler works correctly, make sure TeX Live is installed locally. This is the proof-level tactic; use the `#page latex` command described below for arbitrary page-level LaTeX.
+`#page` and `#stage` share one label namespace across the library. The same stage may be embedded in several proofs; only its first embedding in each language gets the `figure-<label>` anchor. Each stage must be declared before the proof that uses it. A label that names a `#page` component cannot be used by `stage`.
 
 #### Calculation Chains with `calc`
 
@@ -651,7 +647,7 @@ At the top level, every proof tree contains `module`, the complete Lean source i
 
 Within `:= script`, use unprefixed DSL names directly; the framework automatically adds the `script_` prefix and checks every step, recording it during page builds. `:= by` accepts ordinary Lean tactics but cannot use ProofScript's script tactics. Its exported tree retains the statement and its expression graph but does not output the step array `proof`. Literature-reference collection is separate from recording; see [Automatic Reference Collection](#automatic-reference-collection).
 
-Native `term`, `by`, equation, and `where` declarations are elaborated directly by Lean, then receive the same ProofScript page post-processing as script declarations. Their proof resources are code-only and do not contain recorded script steps. Only `:= script` uses `script_theorem_impl` / `script_lemma_impl`, an internal helper, and the recorder; the public theorem/lemma remains a native declaration with the declared name. Proof failures preserve Lean's native diagnostics, while metadata, proof resources, and dependency identities use the public theorem name.
+Native `term`, `by`, equation, and `where` declarations are elaborated directly by Lean, then receive the same ProofScript page post-processing as script declarations. Their proof resources are code-only and do not contain recorded script steps. Only `:= script` uses `script_page_impl`, an internal helper, and the recorder; the public theorem/lemma remains a native declaration with the declared name. Proof failures preserve Lean's native diagnostics, while metadata, proof resources, and dependency identities use the public theorem name.
 
 Ordinary `lake build` and IDE checking validate native and script declarations and retain editor information; page builds additionally persist proof resources, artifacts, facts, and components for export. In both modes, `cite` checks that the named declaration is a proof of a proposition; it does not require `theorem_info`. Info commands validate fields and targets in verification mode but do not persist their updates while `pageBuild` is off. Explicit low-level recorder APIs retain their recording capability.
 
@@ -663,12 +659,12 @@ The repository's default `lake build` builds the ProofScript library.
 
 ## ProofText
 
-`#page text` and `#page title` use `{...}` (or `#{...}#`) blocks directly as a built-in TeX-style markup DSL, without string literals, and accept optional `(label := <ident>, lang := <lang>)` i18n metadata.
+`#page text` and `#page title` use `{...}` (or `#{...}#`) blocks directly as a built-in TeX-style markup DSL, without string literals. Both accept optional `(label := <ident>, lang := <lang>)` i18n metadata directly after `#page`.
 
 ```lean
-#page title (label := overview, lang := en) { ProofText\ Overview }
+#page (label := overview, lang := en) title { ProofText\ Overview }
 
-#page text (label := «overview-text», lang := en) #{
+#page (label := «overview-text», lang := en) text #{
 This\ paragraph\ contains\ \b{bold},\ \i{emphasis},\ \b{\i{bold\ emphasis}},
 \d{deleted},\ \u{underlined},\ \h{highlighted},\ x\^{2},\ a\_{n},
 \rm{serif},\ \sf{sans-serif},\ \tt{monospace},\ \code{inline code},
@@ -682,24 +678,20 @@ $x + y$,\ and\ \link[https://example.com]{a\ link}.
 \+{Automatically\ numbered\ fifth\ step}
 
 \"{A\ quoted\ paragraph.}
-
-\[lean]{
-theorem example : True := by
-  trivial
-}
 }#
 ```
 
-You can create a sibling `i18n.lean` file in the same directory, explicitly `import` the page modules, and use `add_i18n title <label> [ ... ]` and `add_i18n text <label> [ ... ]` to provide localized translations (automatically discovered and exported to `.ProofScript/i18n/` by `proofscriptExport` and `ps4html`).
+Standalone code blocks are not ProofText syntax; see [Code Blocks](#code-blocks) below.
+
+You can create a sibling `i18n.lean` file in the same directory, explicitly `import` the page modules, and use `add_i18n <component> <label> [ <lang> => <right half> ]` to provide localized translations for any labelled `title`, `text`, `code`, `figure`, `latex`, `svg`, or `computation` component, including its `#stage` form. The right half is the translatable part of the component: `title` and `text` take ProofText bodies `{...}`, `code` takes a string, `latex` and `svg` take an optional `(title := "...")` followed by a string, and `figure` and `computation` take only an optional `(title := "...")`. The page supplies the fixed left half, such as the image path or the computation function, so a translation does not repeat it. A translation is a complete component value that replaces the page's value for its language. `proofscriptExport` and `ps4html` discover these files automatically and export the translations to `.ProofScript/i18n/`.
 
 ### Block-Level Structures
 
-- Independent page headings: `#page title (label := <ident>, lang := <lang>) {...}` and `#page sub ... title {...}`
-- Ordinary paragraphs: single newlines convert to a single space, blank lines (`\n\n`+) split paragraphs, standalone `\ ` creates an empty paragraph
+- Independent page headings: `#page (label := <ident>, lang := <lang>) title {...}` and `#page (label := <ident>) sub ... title {...}`
+- Ordinary paragraphs: a run of whitespace (including single newlines) outputs at most one space, blank lines (`\n\n`+) split paragraphs, `\ ` outputs an explicit space that is not merged with adjacent whitespace, and a standalone `\ ` creates an empty paragraph
 - Unordered lists: `\-{...}` (adjacent items separated by a single newline merge, blank lines split into separate lists, supports recursive nested blocks)
 - Ordered lists: `\+{...}` (auto-numbered) or `\<num>{...}` (forced numbering, such as `\4{...}`)
-- Block quotes: `\"{...}` (recursively contains paragraphs, lists, code blocks, etc.)
-- Code blocks: `\[lang]{...}` or `\[lang]#...#{...}#...#` (`\[]{...}` for untyped code blocks)
+- Block quotes: `\"{...}` (recursively contains paragraphs, lists, elaboration blocks, etc.)
 - Elaboration blocks: `\elab(...){...}` alone on the first line of a new paragraph
 
 ### Inline Structures
@@ -720,7 +712,6 @@ You can create a sibling `i18n.lean` file in the same directory, explicitly `imp
 | `\link[url]{text}` | Link |
 | `\title{label}` | Heading reference |
 | `\thm{Lean.DeclarationName}` | Theorem reference (fully qualified across modules) |
-| `\def{Lean.DeclarationName}` | Definition or abbreviation reference (fully qualified across modules) |
 | `\fig{label}` | Image or LaTeX component reference |
 | `\ ` / `\$` / `\\` / `\{` / `\}` | Space and special character escapes |
 
@@ -804,18 +795,40 @@ The [recording example](examples/recording/README.md) records a theorem used onl
 
 ## Other Page Components
 
-### Arbitrary LaTeX
+### Code Blocks
 
-`#page latex` accepts arbitrary LaTeX source and generates SVG at compile time. `title` is required, `label` is optional, and other fields are stored in the metadata's `extra`:
+`#page code` is a standalone code block, separate from ProofText. The optional `["language"]` before the content names the language on the block's top-left label, which shows the language's standard printed form (for example `latex` and `LaTeX` both display as LaTeX, and `lean` displays as L∃∀N). Leading and trailing blank lines and common indentation are removed:
 
 ```lean
-#page latex (
-  title := "Commutative Diagram",
-  label := "commutative-diagram"
-) r#"
+#page code ["lean"] r#"
+def singleton (x : Nat) : List Nat :=
+  {x}
+"#
+```
+
+### Arbitrary LaTeX
+
+`#page latex` accepts arbitrary LaTeX source and generates SVG at compile time. The optional `(label := ident, lang := ...)` comes directly after `#page`, and the optional `(title := "...")` follows the keyword; a missing `title` produces no caption. The exported component keeps the LaTeX source as `source: { lang: "latex", code: ... }`, which the rendered figure shows in a flip view:
+
+```lean
+#page (label := «commutative-diagram») latex (title := "Commutative Diagram") r#"
 \begin{tikzpicture}
   \draw[->] (0,0) -- (1,0);
 \end{tikzpicture}
+"#
+```
+
+`#stage latex` takes the same arguments, and a proof embeds it with `stage «label»`.
+
+### Arbitrary SVG
+
+`#page svg` accepts SVG markup directly and exports it without invoking the TeX toolchain. It follows the same `(label := ..., lang := ...)` and `(title := "...")` conventions as `#page latex` and renders with the same media presentation:
+
+```lean
+#page (label := «square») svg (title := "Square") r#"
+<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40" viewBox="0 0 40 40">
+  <rect x="4" y="4" width="32" height="32" fill="none" stroke="black" stroke-width="2"/>
+</svg>
 "#
 ```
 
@@ -824,11 +837,7 @@ The [recording example](examples/recording/README.md) records a theorem used onl
 `#page figure` accepts a relative image asset path that includes a file extension. ProofScript exports only the path and extension; it does not read or copy the file:
 
 ```lean
-#page figure (
-  title := "Architecture Diagram",
-  label := "architecture",
-  width := "wide"
-) "assets/architecture.png"
+#page (label := «architecture») figure "assets/architecture.png" (title := "Architecture Diagram")
 ```
 
 ### Custom Page Components
@@ -838,59 +847,43 @@ Use `page_component` to define a page component command. It is available through
 ```lean
 open Lean ProofScript
 
-page_component "myWidget" source:str => do
+page_component "myWidget" &"myWidget" source:str => do
   when_page_build
     let value := json% { "text": $(source.getString) }
-    addPageComponent source.raw "myWidget" value
+    commitPageComponent value
 
 #page myWidget "Hello"
 ```
 
-The first string names the component after `#page`. Subsequent arguments use native `elab` syntax, including optional arguments, repetitions and `sepBy`. Component names do not become reserved words for ordinary Lean identifiers. Identical or overlapping syntax follows native `elab` overloading and parser rules.
+The string after `page_component` is the component kind, written into the exported component record. The arguments after it use native `syntax` / `elab` syntax, including optional arguments, repetitions and `sepBy`. Literal keywords are written as `&"name"`, for example `&"myWidget"` names the component after `#page`. Component names do not become reserved words for ordinary Lean identifiers. Identical or overlapping syntax follows native `elab` overloading and parser rules.
 
-The code after `=>` has type `CommandElabM Unit` and runs in both modes. `when_page_build` is a `doElem` statement available only in a component definition's context. Only its indented block runs in page builds; returning to the surrounding indentation resumes ordinary code. Even initial pure calculations in that block are delayed, and its local variables stay inside the block. Editor annotations can remain outside it:
+Every `page_component` also accepts an optional `(label := ..., lang := ...)` directly after `#page`, as in `#page (label := myLabel) myWidget "Hello"`. The framework parses it and passes it to `commitPageComponent`, which records the label and language, so the body does not handle metadata itself.
+
+The code after `=>` has type `CommandElabM Unit` and runs in both modes. `when_page_build` is a `doElem` statement available only in a component definition's context. Only its indented block runs in page builds; returning to the surrounding indentation resumes ordinary code. Even initial pure calculations in that block are delayed, and its local variables stay inside the block:
 
 ```lean
-page_component "myFigure" metadata:componentMeta path:str => do
-  addComponentMetadataInfo metadata.raw
+page_component "myFigure" &"myFigure" path:str => do
   when_page_build
     let value := json% { path: $(path.getString) }
-    addPageComponent path.raw "myFigure" value
+    commitPageComponent value
 ```
 
 Put page-only validation and JSON construction inside `when_page_build`. Components, labels, and their Info requests are persisted together during page builds; actual resources are written by the module exporter. Components and Info updates can appear anywhere in a module. With `pageBuild` off, components do not register data.
 
-`figure`, `latex`, `text`, `references`, `#page computation`, `#page theorem` and `#page lemma` use the common component registration interface, with specialized validation where needed. Custom components may pass `InfoRequests` with separate `decls` and `scripts` lists to `addPageComponent`; requests are frozen only after the owner module compiles. See [the component API](ProofScript/Page/Component/Core.lean) and [the Info request API](ProofScript/Info/Freeze.lean).
+`figure`, `latex`, `text`, `references`, `#page computation`, `#page theorem` and `#page lemma` use the common component registration interface, with specialized validation where needed. Custom components may pass `InfoRequests` with separate `decls` and `scripts` lists to `commitPageComponent`; requests are frozen only after the owner module compiles. See [the component API](ProofScript/Page/Core.lean) and [the Info request API](ProofScript/Info/Freeze.lean).
 
-### Definition Components (Stages 0–7 implemented)
+By default each component stores the source text of its command in `source`, from the keyword to the end of the command, or `null` when it opts out. `commitPageComponent` accepts `keepSource : Bool := true`; pass `(keepSource := false)` to store `null`. The built-in `figure`, `code`, `title` and `latex` components opt out. `latex` carries its LaTeX code explicitly as `value.source = { lang, code }`, and that is what the flip view shows.
 
-The definition component provides `#page def` and `#page abbrev`. Both commands use the single
-`"definition"` page tag, with `form := "def" | "abbrev"` preserving the native command kind. They accept
-the complete native `def`/`abbrev` syntax and forward it to Lean's native elaborator. Equation, recursive,
-`where`, and structure-initializer definitions export their compiled body expression for Lean2TeX rendering.
-The declaration's `decl_info` controls the displayed head and templates through a frozen module Info request.
-
-Definition pages reuse theorem-style Verso source panels, bilingual switching, expression interactions,
-and anchors, with `@def:<declaration>` ProofText references. They remain separate from theorem/lemma components
-and theorem dependency graphs; the first version does not support `mutual`. Native declaration forwarding,
-compiled-body expression graphs, `.olean` persistence for components and `decl_info` requests, single-module or
-imported-module export, and PS4HTML definition rendering are implemented. The renderer validates the definition
-protocol, renders head/body/type with Lean2TeX, reuses the Verso source panel, and isolates definition expression
-owners. The `@def:` reference syntax and cross-page definition links are implemented. Stages 0 through 7 also
-publish the permanent protocol documentation in the [definition component schema](docs/schema/definition-component.schema.json)
-and the [module export layout](docs/ProofScript-Export-Layout-zh.md).
-
-For embedded computation, prefer the built-in `#page computation`: it accepts component metadata, a downstream renderer ID, a Lean function declaration, and a renderer-specific JSON manifest:
+For embedded computation, prefer the built-in `#page computation`: it accepts an optional title, a downstream renderer ID, a Lean function declaration, and a renderer-specific JSON manifest:
 
 ```lean
 def chooseOffset (large : Bool) : Nat := if large then 128 else 112
 
-#page computation {
-  metadata := (title := "Finite Computation", label := "finite-computation"),
+#page (label := «finite-computation») computation {
   renderer := "my-renderer/table-v1",
   function := chooseOffset,
   payload := r#"{"execution":{"backend":"table"},"results":[112,128]}"#
-}
+} (title := "Finite Computation")
 ```
 
 The output includes the declaration's full name, readable type, function body, and a structured Lean expression table. These fields are source information and intermediate artifacts; they do not promise a browser ABI for Lean compiler internals. Actual execution is jointly determined by the versioned renderer ID and manifest. See `docs/Frontend-Computation-Handoff-zh.md` for details.
@@ -948,7 +941,7 @@ See the [Chinese configuration section](README-zh.md#统一-info-配置) for que
 
 ## Page Export
 
-`lake build MyLibrary:proofscriptExport` compiles in page mode and independently publishes each completed module to `.ProofScript/`. After all modules finish, a complete library target freezes every configured declaration and script in a joint import view and publishes `.ProofScript/<library>-info.json`; conflicts or invalid configurations fail the library target. `lake build MyLibrary:ps4html` performs the same exports, then starts Python rendering only after the whole target succeeds. Use `lake build +Project.Module:proofscriptExport` or `lake build +Project.Module:ps4html` for one module. Rebuild exports after format changes. Each module completion manifest under `manifests/modules/` lists its files and SHA-256 digests; target manifests under `manifests/targets/` define the rendering scope. Module Info, pages, proofs and resources mirror Lean module paths; configuration-only modules have no module Info or page JSON. A module's output is replaced only after Info freezing, resource copying and Wasm construction all succeed. Other successfully exported modules remain published if a sibling fails; in that case PS4HTML is not started. `ps4html make --cache` re-renders completed library targets without running Lean or rebuilding Wasm. See [the export layout](docs/ProofScript-Export-Layout-zh.md).
+`lake build MyLibrary:proofscriptExport` compiles in page mode and independently publishes each completed module to `.ProofScript/`. After all modules finish, a complete library target freezes every configured declaration and script in a joint import view and publishes `.ProofScript/<library>-info.json`; conflicts or invalid configurations fail the library target. Duplicate page labels, and duplicate translations of the same label and language across modules, are reported as warnings in `labelWarnings` and do not fail the export, but PS4HTML refuses to render a library whose warnings are non-empty. `lake build MyLibrary:ps4html` performs the same exports, then starts Python rendering only after the whole target succeeds. The former single-module targets `+Project.Module:proofscriptExport` and `+Project.Module:ps4html` have been removed, and single-page previews are no longer provided; export and render by library with `lake build MyLibrary:proofscriptExport` and `lake build MyLibrary:ps4html`. Rebuild exports after format changes. Each module completion manifest under `manifests/modules/` lists its files and SHA-256 digests; target manifests under `manifests/targets/` define the rendering scope. Module Info, pages, proofs and resources mirror Lean module paths; configuration-only modules have no module Info or page JSON. A module's output is replaced only after Info freezing, resource copying and Wasm construction all succeed. Other successfully exported modules remain published if a sibling fails; in that case PS4HTML is not started. `ps4html make --cache` re-renders completed library targets without running Lean or rebuilding Wasm. See [the export layout](docs/ProofScript-Export-Layout-zh.md).
 
 ## Requirements
 
@@ -967,7 +960,6 @@ dvisvgm --version
 
 ## Current Limitations
 
-- Definition components currently include native `#page def` / `#page abbrev` forwarding, compiled-body expression graph encoding, `.olean` persistence for components and `decl_info` requests, module export for local and imported definitions, PS4HTML rendering with Verso panels, anchors, isolated expression interactions, and `@def:` cross-page links.
 - `#page theorem` and `#page lemma` do not provide page semantics for declarations inside a `mutual` block yet. Use separate non-mutual declarations; mutual page declarations are outside the supported syntax boundary.
 - `script` permits only registered tactics with the `script_` prefix, plus named and anonymous branches; it does not support arbitrary Lean tactics.
 - Native `:= by` proofs use ordinary Lean tactic mode and cannot use ProofScript script tactics implicitly. Use `:= script` when recorded script steps are required.
@@ -988,7 +980,6 @@ dvisvgm --version
 - [ProofText English syntax](docs/ProofText-Syntax.md)
 - [Recording proof JSON Schema](docs/schema/recording-proof.schema.json)
 - [Recording function JSON Schema](docs/schema/recording-function.schema.json)
-- [Definition component JSON Schema](docs/schema/definition-component.schema.json)
 - [Module export layout](docs/ProofScript-Export-Layout-zh.md)
 - Info model and snapshot schemas are generated in `.ProofScript/info/schema/`.
 

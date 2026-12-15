@@ -29,7 +29,7 @@ def main():
     cache = commands.add_parser("make", help="Render completed exports using the compiled read-only Verso renderer")
     cache.add_argument("-c", "--cache", action="store_true", required=True)
     cache.set_defaults(func=lambda args: render_cached())
-    rendered = commands.add_parser("_render-target", help="Render a completed ProofScript target")
+    rendered = commands.add_parser("_render-target", help="Render a completed ProofScript library target")
     rendered.add_argument("manifest", type=Path)
     rendered.set_defaults(func=lambda args: render_target(args.manifest))
     config = commands.add_parser("config", help="Inspect PS4HTML configuration")

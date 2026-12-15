@@ -14,20 +14,29 @@ from urllib.parse import quote as quote_url_path
 
 from Lean2TeX.configuration import interpret
 from PS4HTML.config import load_config
+from PS4HTML.i18n import BUILTIN_LANGUAGES
 from PS4HTML.info import RefInfo, TheoremRecord, name_key, name_text, printed_name_key, project_id
 from PS4HTML.large_json import loads as load_json
 from PS4HTML.project import PS4HTMLError, find_project_root
 from PS4HTML.recording import BRANCHES_FIELD, RULE_ID_FIELD, proof_steps
 from PS4HTML.render_rules import validate_record, validate_rules
-from PS4HTML.schema import validate_definition, validate_document
+from PS4HTML.schema import validate_document
 
 
+I18N_KINDS = frozenset({"title", "text", "code", "figure", "latex", "svg", "computation"})
 _DECLARATION_KINDS = frozenset({
     "axiom", "definition", "theorem", "opaque", "quotient",
     "inductive", "constructor", "recursor",
 })
 _FACT_FIELDS = frozenset({"declarationKind", "declarationType"})
 _MAX_DECLARATION_TYPE_LENGTH = 4096
+
+
+def _validate_component_source(component, relative):
+    if not isinstance(component, dict) or "source" not in component:
+        raise PS4HTMLError(f"Invalid page component: {relative}")
+    if component["source"] is not None and not isinstance(component["source"], str):
+        raise PS4HTMLError(f"Invalid page component source: {relative}")
 
 
 def _validate_declaration_facts(record, identity, *, source):
@@ -121,7 +130,7 @@ def _encoded_name(parts):
 def render_cached_targets():
     """Re-render the latest completed library targets."""
     root = find_project_root(Path.cwd()).resolve()
-    targets = sorted((root / ".ProofScript" / "manifests" / "targets").glob("*/*/library/*.json"))
+    targets = sorted((root / ".ProofScript" / "manifests" / "targets").glob("*/*.json"))
     if not targets:
         raise PS4HTMLError("No completed library export; run lake build <Library>:proofscriptExport")
     config = load_config(root)
@@ -143,6 +152,22 @@ def _relative(root, value):
 
 def _read(root, relative):
     return load_json(_relative(root, relative).read_text(encoding="utf-8"))
+
+
+def check_label_warnings(library_info):
+    """Refuse to render a library whose export reported duplicate labels or translations."""
+    warnings = library_info.get("labelWarnings")
+    if not isinstance(warnings, list) or not all(isinstance(item, dict) for item in warnings):
+        raise PS4HTMLError("Invalid library Info snapshot: labelWarnings missing; rebuild the library export")
+    if warnings:
+        lines = [
+            (f"  translation label '{item.get('label')}' language {', '.join(item.get('languages', []))}"
+             if item.get("scope") == "translation" else
+             f"  label '{item.get('label')}' ({', '.join(item.get('kinds', []))})")
+            + f" in {', '.join(str(module) for module in item.get('modules', []))}"
+            for item in warnings
+        ]
+        raise PS4HTMLError("Duplicate ProofScript labels or translations block rendering:\n" + "\n".join(lines))
 
 
 def _digest(path, expected):
@@ -176,15 +201,10 @@ def snapshot_target(manifest, destination):
                    "/" not in value and "\\" not in value for value in (package, library)):
             raise PS4HTMLError("Invalid target project identity")
         entries = target.get("modules")
-        if target.get("kind") not in ("module", "library") or not isinstance(entries, list) or not entries:
+        if not isinstance(entries, list) or not entries:
             raise PS4HTMLError("Invalid target module inventory")
-        target_name = target.get("target")
-        expected = root / "manifests" / "targets" / package / library / target["kind"]
-        if not isinstance(target_name, str) or not target_name or "/" in target_name or "\\" in target_name or "\0" in target_name or manifest != expected / (target_name + ".json"):
+        if manifest != root / "manifests" / "targets" / package / (library + ".json"):
             raise PS4HTMLError("Target manifest identity does not match its path")
-        if target["kind"] == "module" and (len(entries) != 1 or
-                name_text(entries[0].get("module")) != target.get("target")):
-            raise PS4HTMLError("Module target contains another module")
         modules, files = {}, set()
         for entry in entries:
             module = name_key(entry["module"])
@@ -219,26 +239,15 @@ def snapshot_target(manifest, destination):
                 output.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copyfile(source, output)
                 _digest(output, file["sha256"])
-        if target["kind"] == "library":
-            info = target.get("info")
-            if not isinstance(info, dict) or info.get("path") != f"{library}-info.json":
-                raise PS4HTMLError("Invalid library Info snapshot path")
-            source = _relative(root, info["path"])
-            _digest(source, info["sha256"])
-            output = _relative(destination, info["path"])
-            output.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(source, output)
-            _digest(output, info["sha256"])
-        i18n_dir = root / "i18n"
-        if i18n_dir.is_dir():
-            for i18n_file in sorted(i18n_dir.rglob("*.json")):
-                if not i18n_file.is_file() or i18n_file.name.endswith(".next"):
-                    continue
-                rel = i18n_file.relative_to(root).as_posix()
-                source = _relative(root, rel)
-                output = _relative(destination, rel)
-                output.parent.mkdir(parents=True, exist_ok=True)
-                shutil.copyfile(source, output)
+        info = target.get("info")
+        if not isinstance(info, dict) or info.get("path") != f"{library}-info.json":
+            raise PS4HTMLError("Invalid library Info snapshot path")
+        source = _relative(root, info["path"])
+        _digest(source, info["sha256"])
+        output = _relative(destination, info["path"])
+        output.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(source, output)
+        _digest(output, info["sha256"])
         return target, modules
 
 
@@ -251,21 +260,20 @@ class ModuleBundle:
         self.infos = {}
         self.pages = {}
         self.theorems = {}
-        self.definitions = {}
         self._proof_rules = {}
-        self.library_infos = None
-        self.library_declaration_facts = None
-        self.library_info_path = None
         self.languages = ("zh", "en")
-        self.i18n_text = {}
-        self.i18n_title = {}
+        self.i18n = {}
+        self._languages = []
+        self._labelled = set()
+        self.stages = {}
         selected_proofs = set()
         for module, completion in modules.items():
             paths = {item["path"] for item in completion["files"]}
+            for relative in sorted(path for path in paths if path.startswith("i18n/")):
+                self._load_translations(relative)
             if not completion["hasComponents"]:
-                non_i18n_paths = {p for p in paths if not p.startswith("i18n/")}
-                if non_i18n_paths:
-                    raise PS4HTMLError(f"Configuration-only module has outputs: {module}")
+                if any(path.startswith(("info/", "pages/")) for path in paths):
+                    raise PS4HTMLError(f"Configuration-only module has page or Info outputs: {module}")
                 continue
             info_paths = [path for path in paths if path.startswith("info/")]
             page_paths = [path for path in paths if path.startswith("pages/")]
@@ -276,7 +284,8 @@ class ModuleBundle:
             if (info.get("module") != list(module) or page.get("module") != list(module) or
                     info.get("library") != {"package": target["package"], "library": target["library"]} or
                     page.get("info") != ".ProofScript/" + info_paths[0] or
-                    not isinstance(page.get("components"), list) or not page["components"]):
+                    not isinstance(page.get("components"), list) or not isinstance(page.get("stages"), list) or
+                    not (page["components"] or page["stages"])):
                 raise PS4HTMLError(f"Module page/Info identity mismatch: {module}")
             records = {}
             for record in info["records"]:
@@ -299,85 +308,51 @@ class ModuleBundle:
             self.infos[module] = records
             self.pages[module] = page_paths[0]
             for component in page["components"]:
-                data = component.get("data", {}) if isinstance(component, dict) else {}
-                if "definition" in data:
-                    value = data["definition"].get("value")
-                    if not isinstance(value, dict):
-                        raise PS4HTMLError(f"Invalid definition component: {page_paths[0]}")
-                    try:
-                        resolver = validate_definition(value)
-                        declaration = printed_name_key(value["declaration"])
-                    except (ValueError, PS4HTMLError) as error:
-                        raise PS4HTMLError(f"Invalid definition component: {page_paths[0]}: {error}") from error
-                    if value["projectId"] != self.project_id:
-                        raise PS4HTMLError(f"Invalid definition project: {page_paths[0]}")
-                    if ("decl", declaration) not in records:
-                        raise PS4HTMLError(f"Definition Info is missing: {value['declaration']}")
-                    semantic = value["semanticCode"]["$resource"]
-                    semantic_path = semantic["path"].removeprefix(".ProofScript/")
-                    if semantic_path not in paths or not semantic_path.startswith("resources/"):
-                        raise PS4HTMLError(f"Definition Verso resource missing from module inventory: {page_paths[0]}")
-                    semantic_file = _relative(self.root, semantic_path)
-                    semantic_text = semantic_file.read_text(encoding="utf-8")
-                    semantic_hash = hashlib.sha256(json.dumps(
-                        semantic_text, ensure_ascii=False, separators=(",", ":")
-                    ).encode("utf-8")).hexdigest()
-                    source_hash = hashlib.sha256(json.dumps(
-                        value["code"], ensure_ascii=False, separators=(",", ":")
-                    ).encode("utf-8")).hexdigest()
-                    envelope = load_json(semantic_text)
-                    try:
-                        semantic_declaration = printed_name_key(envelope["declaration"])
-                    except (KeyError, TypeError, ValueError):
-                        semantic_declaration = None
-                    if (semantic_hash != semantic["hash"] or
-                            not isinstance(envelope, dict) or
-                            set(envelope) != {"format", "sourceHash", "declaration", "producer", "highlighted"} or
-                            envelope["format"] != "proofscript.verso.highlighted.v1" or
-                            envelope["producer"] != "verso-v4.32.0/subverso-0076a9e8" or
-                            envelope["sourceHash"] != source_hash or
-                            semantic_declaration != declaration or
-                            not isinstance(envelope["highlighted"], str)):
-                        raise PS4HTMLError(f"Definition Verso declaration/resource mismatch: {page_paths[0]}")
-                    key = (self.project_id, declaration)
-                    if key in self.definitions:
-                        raise PS4HTMLError(f"Duplicate definition: {value['declaration']}")
-                    self.definitions[key] = {
-                        "declaration": declaration, "module": module,
-                        "path": page_paths[0], "resolver": resolver,
-                    }
-                for tag in ("theorem", "lemma"):
-                    if tag in data:
-                        value = data[tag]["value"]
-                        reference = value["proof"]
-                        if not isinstance(reference, dict) or not isinstance(reference.get("$resource"), dict):
-                            raise PS4HTMLError(f"Invalid theorem proof reference: {page_paths[0]}")
-                        relative = self.relative(reference["$resource"]["path"])
-                        if relative in selected_proofs or relative not in paths or not relative.startswith("proofs/"):
-                            raise PS4HTMLError(f"Duplicate or missing theorem proof: {relative}")
-                        selected_proofs.add(relative)
-                        if value.get("projectId") != self.project_id:
-                            raise PS4HTMLError(f"Invalid theorem project: {relative}")
-                        try:
-                            declaration = name_key(value["declaration"])
-                            references = tuple(RefInfo(name_key(item["name"]), item["isDependency"])
-                                               for item in value["proofRefs"])
-                            dependencies = tuple(name_key(item) for item in value["proofDependencies"])
-                        except (KeyError, TypeError, ValueError) as error:
-                            raise PS4HTMLError(f"Invalid theorem facts: {relative}") from error
-                        if ("name" in value or type(value.get("sorryAx")) is not bool or
-                                any(type(item.is_dependency) is not bool for item in references) or
-                                len({item.name for item in references}) != len(references) or
-                                len(set(dependencies)) != len(dependencies) or
-                                declaration in dependencies or any(item.name == declaration for item in references) or
-                                not set(dependencies) <= {item.name for item in references if item.is_dependency}):
-                            raise PS4HTMLError(f"Invalid theorem facts: {relative}")
-                        key = (self.project_id, declaration)
-                        if key in self.theorems:
-                            raise PS4HTMLError(f"Duplicate theorem: {declaration}")
-                        self.theorems[key] = TheoremRecord(
-                            declaration, tag, self.project_id, references, dependencies,
-                            module, ".ProofScript/" + relative)
+                if not isinstance(component, dict) or component.get("kind") not in ("theorem", "lemma"):
+                    continue
+                tag = component["kind"]
+                value = component["value"]
+                reference = value["proof"]
+                if not isinstance(reference, dict) or not isinstance(reference.get("$resource"), dict):
+                    raise PS4HTMLError(f"Invalid theorem proof reference: {page_paths[0]}")
+                relative = self.relative(reference["$resource"]["path"])
+                if relative in selected_proofs or relative not in paths or not relative.startswith("proofs/"):
+                    raise PS4HTMLError(f"Duplicate or missing theorem proof: {relative}")
+                selected_proofs.add(relative)
+                if value.get("projectId") != self.project_id:
+                    raise PS4HTMLError(f"Invalid theorem project: {relative}")
+                try:
+                    declaration = name_key(value["declaration"])
+                    references = tuple(RefInfo(name_key(item["name"]), item["isDependency"])
+                                       for item in value["proofRefs"])
+                    dependencies = tuple(name_key(item) for item in value["proofDependencies"])
+                except (KeyError, TypeError, ValueError) as error:
+                    raise PS4HTMLError(f"Invalid theorem facts: {relative}") from error
+                if ("name" in value or type(value.get("sorryAx")) is not bool or
+                        any(type(item.is_dependency) is not bool for item in references) or
+                        len({item.name for item in references}) != len(references) or
+                        len(set(dependencies)) != len(dependencies) or
+                        declaration in dependencies or any(item.name == declaration for item in references) or
+                        not set(dependencies) <= {item.name for item in references if item.is_dependency}):
+                    raise PS4HTMLError(f"Invalid theorem facts: {relative}")
+                key = (self.project_id, declaration)
+                if key in self.theorems:
+                    raise PS4HTMLError(f"Duplicate theorem: {declaration}")
+                self.theorems[key] = TheoremRecord(
+                    declaration, tag, self.project_id, references, dependencies,
+                    module, ".ProofScript/" + relative)
+            for component in page["stages"]:
+                if (not isinstance(component, dict) or not isinstance(component.get("kind"), str) or
+                        not isinstance(component.get("label"), str) or not component["label"] or
+                        not isinstance(component.get("value"), dict)):
+                    raise PS4HTMLError(f"Invalid stage in {page_paths[0]}")
+                if component["label"] in self.stages:
+                    raise PS4HTMLError(f"Duplicate stage label: {component['label']}")
+                self.stages[component["label"]] = component
+            for component in [*page["components"], *page["stages"]]:
+                if isinstance(component, dict) and isinstance(component.get("label"), str) and component["label"]:
+                    self._labelled.add(component["label"])
+                    self._note_language(component.get("lang", "en"))
             for relative in paths:
                 if relative not in selected_proofs:
                     continue
@@ -414,85 +389,77 @@ class ModuleBundle:
                 if owner is None or semantic_declaration != owner.declaration:
                     raise PS4HTMLError(f"Verso declaration identity mismatch: {relative}")
                 self._proof_rules[relative] = self._rules(module, document, contracts, records, resolver)
-        if target["kind"] == "library":
-            library_path = target.get("info", {}).get("path")
-            if not isinstance(library_path, str):
-                raise PS4HTMLError("Invalid library Info snapshot path")
-            library_info = _read(root, library_path)
-            if (library_info.get("library") !=
-                    {"package": target["package"], "library": target["library"]} or
-                    not isinstance(library_info.get("records"), list)):
-                raise PS4HTMLError("Invalid library Info snapshot")
-            records = {}
-            declaration_facts = {}
-            for record in library_info["records"]:
-                identity = record.get("identity", {})
-                if (identity.get("kind") not in ("decl", "script") or
-                        not isinstance(identity.get("target"), list) or not identity["target"]):
-                    raise PS4HTMLError("Unsupported frozen library Info identity")
-                key = (identity["kind"], name_key(identity["target"]))
-                if key in records:
-                    raise PS4HTMLError(f"Duplicate frozen library Info: {key}")
-                if identity["kind"] == "decl":
-                    from Lean2TeX.names import validate_names
-                    try:
-                        validate_names(record["value"], name_text(identity["target"]))
-                    except ValueError as error:
-                        raise PS4HTMLError(str(error)) from error
-                facts = _validate_declaration_facts(record, identity, source=library_path)
-                records[key] = record["value"]
-                if facts is not None:
-                    declaration_facts[key] = facts
-            self.library_infos = records
-            self.library_declaration_facts = declaration_facts
-            self.library_info_path = library_path
+        library_path = target.get("info", {}).get("path")
+        if not isinstance(library_path, str):
+            raise PS4HTMLError("Invalid library Info snapshot path")
+        library_info = _read(root, library_path)
+        if (library_info.get("library") !=
+                {"package": target["package"], "library": target["library"]} or
+                not isinstance(library_info.get("records"), list)):
+            raise PS4HTMLError("Invalid library Info snapshot")
+        check_label_warnings(library_info)
+        records = {}
+        declaration_facts = {}
+        for record in library_info["records"]:
+            identity = record.get("identity", {})
+            if (identity.get("kind") not in ("decl", "script") or
+                    not isinstance(identity.get("target"), list) or not identity["target"]):
+                raise PS4HTMLError("Unsupported frozen library Info identity")
+            key = (identity["kind"], name_key(identity["target"]))
+            if key in records:
+                raise PS4HTMLError(f"Duplicate frozen library Info: {key}")
+            if identity["kind"] == "decl":
+                from Lean2TeX.names import validate_names
+                try:
+                    validate_names(record["value"], name_text(identity["target"]))
+                except ValueError as error:
+                    raise PS4HTMLError(str(error)) from error
+            facts = _validate_declaration_facts(record, identity, source=library_path)
+            records[key] = record["value"]
+            if facts is not None:
+                declaration_facts[key] = facts
+        self.library_infos = records
+        self.library_declaration_facts = declaration_facts
+        self.library_info_path = library_path
         if selected_proofs != set(self._proof_rules):
             raise PS4HTMLError(f"Theorem proof missing from target: {selected_proofs - set(self._proof_rules)}")
-        self._load_i18n()
+        for label, translations in self.i18n.items():
+            if label in self._labelled:
+                for language in translations:
+                    self._note_language(language)
+        self.languages = tuple(self._languages) or ("zh", "en")
 
-    def _load_i18n(self):
-        i18n_dir = self.root / "i18n"
-        if not i18n_dir.is_dir():
-            return
-        collected_languages = []
-        index_file = i18n_dir / "i18n.json"
-        if index_file.is_file():
-            doc = _read(self.root, "i18n/i18n.json")
-            if isinstance(doc, dict) and isinstance(doc.get("languages"), list):
-                for lang in doc["languages"]:
-                    if isinstance(lang, str) and lang and lang not in collected_languages:
-                        collected_languages.append(lang)
-        for path in sorted(i18n_dir.rglob("*.json")):
-            if not path.is_file() or path == index_file or path.name.endswith(".next"):
-                continue
-            rel = path.relative_to(self.root).as_posix()
-            doc = _read(self.root, rel)
-            if not isinstance(doc, dict):
-                continue
-            for lang in doc.get("languages", []):
-                if isinstance(lang, str) and lang and lang not in collected_languages:
-                    collected_languages.append(lang)
-            for entry in doc.get("entries", []):
-                if not isinstance(entry, dict):
-                    continue
-                kind = entry.get("kind")
-                label = entry.get("label")
-                translations = entry.get("translations", [])
-                if kind not in ("text", "title") or not isinstance(label, str) or not label or not isinstance(translations, list):
-                    raise PS4HTMLError(f"Invalid i18n entry in {rel}")
-                target_table = self.i18n_text if kind == "text" else self.i18n_title
-                by_lang = target_table.setdefault(label, {})
-                for trans in translations:
-                    if not isinstance(trans, dict) or not isinstance(trans.get("lang"), str) or not trans["lang"]:
-                        raise PS4HTMLError(f"Invalid i18n translation in {rel}")
-                    lang = trans["lang"]
-                    if lang not in collected_languages:
-                        collected_languages.append(lang)
-                    if lang in by_lang:
-                        raise PS4HTMLError(f"Duplicate i18n language {lang!r} for label {label!r} in {rel}")
-                    by_lang[lang] = trans
-        if collected_languages:
-            self.languages = tuple(collected_languages)
+    def stage(self, label):
+        component = self.stages.get(label)
+        if component is None:
+            raise PS4HTMLError(f"Unknown stage label: {label}")
+        return component
+
+    def _note_language(self, language):
+        if isinstance(language, str) and language and language not in self._languages:
+            self._languages.append(language)
+
+    def _load_translations(self, relative):
+        """Each translation replaces the whole value of its labelled component for one language."""
+        document = _read(self.root, relative)
+        entries = document.get("entries") if isinstance(document, dict) else None
+        if not isinstance(entries, list):
+            raise PS4HTMLError(f"Invalid i18n document: {relative}")
+        for entry in entries:
+            kind = entry.get("kind") if isinstance(entry, dict) else None
+            label = entry.get("label") if isinstance(entry, dict) else None
+            translations = entry.get("translations") if isinstance(entry, dict) else None
+            if kind not in I18N_KINDS or not isinstance(label, str) or not label or not isinstance(translations, dict):
+                raise PS4HTMLError(f"Invalid i18n entry in {relative}")
+            by_lang = self.i18n.setdefault(label, {})
+            for lang, translation in translations.items():
+                if (not lang or not isinstance(translation, dict) or not isinstance(translation.get("value"), dict)
+                        or "source" not in translation
+                        or (translation["source"] is not None and not isinstance(translation["source"], str))):
+                    raise PS4HTMLError(f"Invalid i18n translation for '{label}' in {relative}")
+                if lang in by_lang:
+                    raise PS4HTMLError(f"Duplicate i18n translation '{lang}' for '{label}' in {relative}")
+                by_lang[lang] = translation
 
     def _rules(self, module, document, contracts, records, resolver):
         rules = {}
@@ -569,7 +536,7 @@ class ModuleBundle:
         # wrapper configured in one page module) are exported only in the
         # module Info and must be visible while rendering that page. Let the
         # module record win when both snapshots contain the same declaration.
-        records = dict(self.library_infos or {})
+        records = dict(self.library_infos)
         records.update(self.infos[module])
         values = {}
         for (kind, target), value in records.items():
@@ -587,8 +554,6 @@ class ModuleBundle:
 
     def declaration_search_config(self, current_output):
         """Return the page-relative source for complete-library declaration search."""
-        if self.library_info_path is None:
-            return {"enabled": False, "url": ""}
         source = Path(".ProofScript") / self.library_info_path
         relative = os.path.relpath(source, Path(current_output).parent).replace(os.sep, "/")
         return {"enabled": True, "url": relative}
@@ -612,7 +577,11 @@ def render_target(manifest, config=None):
         target, modules = snapshot_target(manifest, exported)
         bundle = ModuleBundle(exported, target, modules)
         if config.default_language not in bundle.languages:
-            bundle.languages = bundle.languages + (config.default_language,)
+            if config.default_language not in BUILTIN_LANGUAGES:
+                raise PS4HTMLError(f"render.default_language '{config.default_language}' is neither built in nor "
+                                   f"used by a labelled component or translation of {target['library']}")
+        bundle.languages = (config.default_language, *(language for language in bundle.languages
+                                                        if language != config.default_language))
         lang_token = set_active_languages(bundle.languages)
         try:
             project_info = config.library_metadata(target["package"], target["library"])
@@ -624,17 +593,20 @@ def render_target(manifest, config=None):
                             document["components"], exported_path=Path(relative).relative_to("pages"))
                 if not isinstance(document["source"], str) or not document["source"]:
                     raise PS4HTMLError(f"Invalid page source: {relative}")
+                # A module that only defines stages has no page flow; its stages are embedded elsewhere.
+                if not page.components:
+                    continue
                 for index, component in enumerate(page.components):
-                    data = component["data"]
-                    tag = "theorem" if "theorem" in data else "lemma" if "lemma" in data else None
-                    if tag:
-                        record = bundle.theorem(data[tag]["value"]["proof"])
+                    _validate_component_source(component, relative)
+                    tag = component["kind"]
+                    if tag in ("theorem", "lemma"):
+                        record = bundle.theorem(component["value"]["proof"])
                         if record.owner != module or record.declaration_kind != tag:
                             raise PS4HTMLError(f"Theorem page/proof mismatch: {relative}")
                         key = record.key
                         if key in destinations:
                             raise PS4HTMLError(f"Duplicate theorem destination: {key}")
-                        destinations[key] = TheoremDestination(page.output_path,
+                        destinations[key] = TheoremDestination(page.published_path,
                             f"theorem-{name_text(list(record.declaration))}",
                             bundle.configuration(record.owner).declaration_info[name_text(list(record.declaration))]["names"],
                             name_text([record.declaration[-1]]), index)
@@ -646,10 +618,9 @@ def render_target(manifest, config=None):
             pages.sort(key=lambda page: page.module)
             graph = TheoremGraph(bundle.theorems.values(), destinations=destinations, modules=modules)
             site = stage / "site"
-            if bundle.library_info_path is not None:
-                published_info = site / ".ProofScript" / bundle.library_info_path
-                published_info.parent.mkdir(parents=True, exist_ok=True)
-                shutil.copyfile(exported / bundle.library_info_path, published_info)
+            published_info = site / ".ProofScript" / bundle.library_info_path
+            published_info.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(exported / bundle.library_info_path, published_info)
             executable = os.environ.get("PROOF_SCRIPT_VERSO_RENDERER") or root / ".lake/build/bin/proofscriptVersoRender"
             verso = VersoFragments(root, stage, pages, bundle, destinations, executable)
             verso.publish(site)

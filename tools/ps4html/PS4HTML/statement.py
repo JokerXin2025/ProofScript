@@ -11,7 +11,7 @@ def render_statement(statement, engine):
     parameters, conditions = render_context_parts(statement, engine)
     conclusion = html.escape(engine.tex(statement["conclusion"]))
     zh = engine.language == "zh"
-    parameter_html = ('<div class="statement-parameters"><i class="statement-parameter-mark" aria-hidden="true"></i>'
+    parameter_html = ('<div class="statement-parameters">'
                       + "".join(parameters) + '</div>') if parameters else ""
     condition_html = (f'<ul class="statement-conditions" aria-label="{"条件" if zh else "Conditions"}">'
                       + "".join(conditions) + '</ul>') if conditions else ""

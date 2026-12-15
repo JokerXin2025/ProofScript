@@ -119,21 +119,17 @@ def _build_computations(stage: Path, source_root: Path, proofscript_root: Path,
 
 
 def _verify_computations(stage: Path):
-    for page in (stage / "pages").rglob("*.json"):
-        document = _json(page)
-        for component in document.get("components", []):
-            value = component.get("data", {}).get("computation", {}).get("value")
-            if value is None:
-                continue
+    for path in _component_documents(stage):
+        for value in _component_values(_json(path), "computation"):
             execution = value.get("execution", {})
             if execution.get("status") != "ready":
-                raise ValueError(f"unbuilt computation in {page}")
+                raise ValueError(f"unbuilt computation in {path}")
             for key in ("manifest", "module", "wasm"):
-                path = execution[key]["$resource"]["path"]
-                if not path.startswith(".ProofScript/") or not _safe(
-                    stage, path.removeprefix(".ProofScript/")
+                resource = execution[key]["$resource"]["path"]
+                if not resource.startswith(".ProofScript/") or not _safe(
+                    stage, resource.removeprefix(".ProofScript/")
                 ).is_file():
-                    raise ValueError(f"missing computation {key}: {path}")
+                    raise ValueError(f"missing computation {key}: {resource}")
 
 
 def _validate_resource_references(stage: Path):
@@ -172,42 +168,53 @@ def _validate_resource_references(stage: Path):
 
     for page in (stage / "pages").rglob("*.json"):
         visit(_json(page))
+    for translation in (stage / "i18n").rglob("*.json"):
+        visit(_json(translation))
     for proof in (stage / "proofs").rglob("*.json"):
         visit(_json(proof))
 
 
+def _component_documents(stage: Path) -> list[Path]:
+    return [*(stage / "pages").rglob("*.json"), *(stage / "i18n").rglob("*.json")]
+
+
+def _component_values(document: dict, kind: str) -> list[dict]:
+    """Values of components of one kind: page and stage components, or translations of such components."""
+    if "entries" in document:
+        return [translation["value"] for entry in document["entries"] if entry["kind"] == kind
+                for translation in entry["translations"].values()]
+    return [component["value"] for component in [*document.get("components", []), *document.get("stages", [])]
+            if component.get("kind") == kind]
+
+
 def _seal_figures(stage: Path):
-    for page in (stage / "pages").rglob("*.json"):
-        document = _json(page)
+    for path in _component_documents(stage):
+        document = _json(path)
         changed = False
-        for component in document.get("components", []):
-            value = component.get("data", {}).get("figure", {}).get("value")
-            if not isinstance(value, dict) or not isinstance(value.get("path"), str):
+        for value in _component_values(document, "figure"):
+            if not isinstance(value.get("path"), str):
                 continue
-            path = value["path"]
-            if not path.startswith(".ProofScript/"):
-                raise ValueError(f"figure has no exported resource: {path}")
-            target = _safe(stage, path.removeprefix(".ProofScript/"))
+            figure = value["path"]
+            if not figure.startswith(".ProofScript/"):
+                raise ValueError(f"figure has no exported resource: {figure}")
+            target = _safe(stage, figure.removeprefix(".ProofScript/"))
             content = target.read_bytes()
             value["resource"] = {"$resource": {
-                "path": path, "hash": hashlib.sha256(content).hexdigest(),
+                "path": figure, "hash": hashlib.sha256(content).hexdigest(),
                 "mediaType": "application/octet-stream", "encoding": "binary",
                 "byteSize": len(content),
             }}
             changed = True
         if changed:
-            _write(page, document)
+            _write(path, document)
 
 
 def _validate_figures(stage: Path):
-    for page in (stage / "pages").rglob("*.json"):
-        for component in _json(page).get("components", []):
-            value = component.get("data", {}).get("figure", {}).get("value")
-            if not isinstance(value, dict):
-                continue
+    for path in _component_documents(stage):
+        for value in _component_values(_json(path), "figure"):
             descriptor = value.get("resource", {}).get("$resource", {})
             if value.get("path") != descriptor.get("path") or descriptor.get("encoding") != "binary":
-                raise ValueError(f"figure has no sealed export resource: {page}")
+                raise ValueError(f"figure has no sealed export resource: {path}")
 
 
 def _seal_proof_references(stage: Path):
@@ -215,26 +222,23 @@ def _seal_proof_references(stage: Path):
         document = _json(page)
         changed = False
         for component in document.get("components", []):
-            for declaration in ("theorem", "lemma"):
-                value = component.get("data", {}).get(declaration, {}).get("value")
-                if not isinstance(value, dict):
-                    continue
+            value = component.get("value") if component.get("kind") in ("theorem", "lemma") else None
+            if isinstance(value, dict):
                 reference = value.get("proof", {}).get("$resource")
-                if not isinstance(reference, dict) or not isinstance(reference.get("path"), str):
-                    continue
-                path = reference["path"]
-                if not path.startswith(".ProofScript/proofs/"):
-                    raise ValueError(f"invalid proof reference: {path}")
-                text = _safe(stage, path.removeprefix(".ProofScript/")).read_text(encoding="utf-8")
-                reference["hash"] = hashlib.sha256(json.dumps(text, ensure_ascii=False,
-                    separators=(",", ":")).encode("utf-8")).hexdigest()
-                changed = True
+                if isinstance(reference, dict) and isinstance(reference.get("path"), str):
+                    path = reference["path"]
+                    if not path.startswith(".ProofScript/proofs/"):
+                        raise ValueError(f"invalid proof reference: {path}")
+                    text = _safe(stage, path.removeprefix(".ProofScript/")).read_text(encoding="utf-8")
+                    reference["hash"] = hashlib.sha256(json.dumps(text, ensure_ascii=False,
+                        separators=(",", ":")).encode("utf-8")).hexdigest()
+                    changed = True
         if changed:
             _write(page, document)
 
 
 def _seal_text_references(stage: Path):
-    for kind in ("pages", "proofs"):
+    for kind in ("pages", "proofs", "i18n"):
         for path in (stage / kind).rglob("*.json"):
             document = _json(path)
             changed = False
@@ -292,14 +296,29 @@ def _printed_name_parts(value):
     return None
 
 
+def _validate_i18n_document(document: dict, path: str):
+    entries = document.get("entries")
+    if set(document) != {"module", "entries"} or not isinstance(entries, list) or not entries:
+        raise ValueError(f"invalid i18n document: {path}")
+    for entry in entries:
+        if not isinstance(entry, dict) or set(entry) != {"kind", "label", "translations"} or \
+                not isinstance(entry["kind"], str) or not isinstance(entry["label"], str) or \
+                not entry["label"] or not isinstance(entry["translations"], dict) or not entry["translations"]:
+            raise ValueError(f"invalid i18n entry: {path}")
+        for lang, translation in entry["translations"].items():
+            if not lang or not isinstance(translation, dict) or set(translation) != {"source", "value"} or \
+                    not isinstance(translation["value"], dict) or \
+                    not (translation["source"] is None or isinstance(translation["source"], str)):
+                raise ValueError(f"invalid i18n translation: {path}")
+
+
 def _validate_module_files(stage: Path, module: list, has_components: bool):
     files = set(_files(stage))
     for path in sorted(p for p in files if p.startswith("i18n/")):
         document = _json(stage / path)
         if document.get("module") != module:
             raise ValueError(f"invalid i18n identity: {path}")
-        if not isinstance(document.get("languages"), list) or not isinstance(document.get("entries"), list):
-            raise ValueError(f"invalid i18n document: {path}")
+        _validate_i18n_document(document, path)
     if not has_components:
         if any(path.startswith(("info/", "pages/")) for path in files):
             raise ValueError("configuration-only module exported a page or Info document")
@@ -484,47 +503,6 @@ def _commit(root: Path, stage: Path, files: list[str], old_files: set[str],
     shutil.rmtree(transaction)
 
 
-def _update_i18n_index(root: Path):
-    i18n_dir = root / "i18n"
-    if not i18n_dir.is_dir():
-        return
-    index_path = i18n_dir / "i18n.json"
-    languages = []
-    if index_path.is_file():
-        try:
-            existing = _json(index_path)
-            if isinstance(existing, dict) and isinstance(existing.get("languages"), list):
-                for lang in existing["languages"]:
-                    if isinstance(lang, str) and lang and lang not in languages:
-                        languages.append(lang)
-        except Exception:
-            pass
-    module_files = sorted(
-        path for path in i18n_dir.rglob("*.json")
-        if path.is_file() and path != index_path and not path.name.endswith(".next")
-    )
-    if not module_files and not languages:
-        return
-    for path in module_files:
-        doc = _json(path)
-        if isinstance(doc, dict):
-            for lang in doc.get("languages", []):
-                if isinstance(lang, str) and lang and lang not in languages:
-                    languages.append(lang)
-            for entry in doc.get("entries", []):
-                if isinstance(entry, dict):
-                    for trans in entry.get("translations", []):
-                        lang = trans.get("lang") if isinstance(trans, dict) else None
-                        if isinstance(lang, str) and lang and lang not in languages:
-                            languages.append(lang)
-    temporary = index_path.with_name("i18n.json.next")
-    _write(temporary, {"languages": languages})
-    with temporary.open("rb") as stream:
-        os.fsync(stream.fileno())
-    temporary.replace(index_path)
-    _fsync_directory(i18n_dir)
-
-
 def _publish(root: Path, stage: Path, module: list, package: str, library: str,
               manifest: str, has_components: bool):
     root.mkdir(parents=True, exist_ok=True)
@@ -569,8 +547,6 @@ def _publish(root: Path, stage: Path, module: list, package: str, library: str,
             if not current.is_file() or "staging" in current.relative_to(root).parts:
                 continue
             relative = current.relative_to(root).as_posix()
-            if relative == "i18n/i18n.json":
-                continue
             if relative.casefold() in {path.casefold() for path in files + [manifest]} and \
                     relative not in old_files | {manifest} and relative not in files:
                 raise ValueError(f"case-insensitive module output path collision: {relative}")
@@ -583,8 +559,6 @@ def _publish(root: Path, stage: Path, module: list, package: str, library: str,
         for path in old_files:
             _safe(root, path)
         _commit(root, stage, files, old_files, manifest, completion)
-        if any(path.startswith("i18n/") for path in files) or any(path.startswith("i18n/") for path in old_files):
-            _update_i18n_index(root)
 
 
 def publish(descriptor: Path, root: Path, source_root: Path,

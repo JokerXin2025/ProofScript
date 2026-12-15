@@ -208,8 +208,7 @@ def run (args : List String) : IO Unit := do
     |>.setObjVal! "cacheKey" (toJson (Json.sha256 <| json% {
       input: $(← parse (← IO.FS.readFile input)), assets: $assetManifest }))
   let path : FilePath := output
-  path.ensureParentDir
-  IO.FS.writeFile path result.pretty
+  path.writeJsonFile result
 
 end ProofScript.Verso
 

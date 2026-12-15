@@ -279,7 +279,7 @@ theorem_info lt_of_not_ge {
   names := [{ lang := zh, value := "不大于等于则严格小于" }, { lang := en, value := "Failure of a reverse weak inequality implies strict inequality" }]
 }
 
-#page title (label := «ecnu-20260523-problem22-title», lang := en) { ECNU-20260523-Problem22 }
+#page (label := «ecnu-20260523-problem22-title», lang := en) title { ECNU-20260523-Problem22 }
 
 #page theorem problem_1 (a : ℝ) (ha : a > 0) (f f' f'' : ℝ → ℝ)
     (h_deriv1 : IsDeriv f f')

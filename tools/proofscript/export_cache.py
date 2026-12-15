@@ -47,18 +47,13 @@ def completed(root: Path, manifest: Path, value: str) -> bool:
         if record.get("complete") is not True or \
                 record.get("exportFingerprint") != value:
             return False
-        has_i18n = False
         for entry in record["files"]:
             relative = entry["path"]
             if not isinstance(relative, str) or any(part in ("", ".", "..")
                                                     for part in relative.split("/")):
                 return False
-            if relative.startswith("i18n/"):
-                has_i18n = True
             if hashlib.sha256((root / relative).read_bytes()).hexdigest() != entry["sha256"]:
                 return False
-        if has_i18n and not (root / "i18n" / "i18n.json").is_file():
-            return False
         return True
     except (OSError, ValueError, KeyError, TypeError):
         return False

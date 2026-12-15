@@ -1,19 +1,16 @@
 import ProofScript.Core.References
-import ProofScript.Page.Component.Core
+import ProofScript.Page.Core
 
-open Lean
-open Lean.Elab.Command
+open Lean Elab Command
 open ProofScript
 
 
-page_component "references" => do
-  when_page_build
-    let references : Array RefInfo := (← getTheoremRefs).toArray
-    let component : Component := {
-      kind := "references", value := toJson references, references }
-    let requests : InfoRequests := { decls := references.map (·.name) }
-    match addComponent (← getEnv) component requests with
-    | .error message => throwError message
-    | .ok env =>
-      setEnv env
-    clearTheoremRefs
+/-- The references staged by the page's proofs, committed as one internal component. -/
+elab "#page" &"references" : command => do
+  Lean.Elab.Command.allowHashCommandLint do
+    withPageComponentScope "references" false none fun scope => letI : PageComponentScope := scope; do
+      when_page_build
+        let references := (← getTheoremRefs).toArray
+        let requests : InfoRequests := { decls := references.map (·.name) }
+        commitPageComponent (toJson references) requests (keepSource := false)
+        clearTheoremRefs

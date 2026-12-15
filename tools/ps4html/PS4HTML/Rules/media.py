@@ -1,7 +1,6 @@
 import base64
 import hashlib
 import html
-import json
 import mimetypes
 import re
 import xml.etree.ElementTree as ET
@@ -10,7 +9,7 @@ from string import Template
 
 from PS4HTML.project import PS4HTMLError
 from PS4HTML.schema import ResourceLoader
-from PS4HTML.highlight import highlight_code
+from PS4HTML.highlight import code_label_markup, highlight_code
 
 
 ET.register_namespace("", "http://www.w3.org/2000/svg")
@@ -18,99 +17,95 @@ ET.register_namespace("xlink", "http://www.w3.org/1999/xlink")
 
 TEMPLATE_DIR = Path(__file__).absolute().parent.parent / "Templates"
 TEMPLATE_MEDIA = Template((TEMPLATE_DIR / "media.html").read_text())
-TEMPLATE_LATEX = Template((TEMPLATE_DIR / "latex.html").read_text())
 TEMPLATE_MEDIA_ERROR = Template((TEMPLATE_DIR / "media_error.html").read_text())
-FIGURE_ZOOM_CONTROLS = """  <div class="page-media-controls">
+
+
+def _controls(flip_title=None):
+    """Zoom control, plus a source flip button when the component has LaTeX source."""
+    flip = ""
+    if flip_title is not None:
+        title = html.escape(flip_title, quote=True)
+        flip = (f'<button class="flip-btn page-media-flip-button" type="button" title="{title}" '
+                f'data-front-title="{title}" data-back-title="返回渲染结果">'
+                '<i class="codicon codicon-file-code"></i></button>')
+    return f"""  <div class="page-media-controls">
     <label class="page-media-zoom-control" title="调整图像缩放">
       <span class="page-media-zoom-value">100%</span>
       <input class="page-media-zoom-slider" type="range" min="50" max="200" value="100" step="5" aria-label="调整图像缩放">
     </label>
+    {flip}
   </div>"""
 
 
-def render_svg(value, proof, *, language):
-    """Render recorded SVG using the page media presentation."""
-    extra_names, extra_values = value["metadata_extra_names"], value["metadata_extra_values"]
-    if (not isinstance(extra_names, list) or not isinstance(extra_values, list) or
-            len(extra_names) != len(extra_values)):
-        raise ValueError("SVG metadata extra columns must be aligned")
-    metadata = {
-        "title": value["metadata_title"],
-        "label": None if value["metadata_label"] == "null" else value["metadata_label"],
-        "extra": list(zip(extra_names, extra_values)),
-    }
-    code = value["code"]
-    source = ({"lang": value["source_language"], "code": value["source_code"]}
-              if "source_language" in value and "source_code" in value else None)
-    if not code:
-        return "<!-- Silent Step: svg (empty) -->"
-    try:
-        svg = _sanitize_svg(code)
-    except ValueError as error:
-        rendered, diagnostics = _error(_title(metadata, "SVG"), str(error))
-        proof.diagnostics.extend(diagnostics)
-        return rendered
-    encoded = base64.b64encode(svg.encode("utf-8")).decode("ascii")
-    parameters = dict(
-        anchor=html.escape(f"figure-{metadata['label']}" if metadata.get("label") else "", quote=True),
-        title=html.escape(_title(metadata, "SVG")),
-        extra=html.escape(json.dumps(metadata.get("extra", []), ensure_ascii=False), quote=True),
-        uri=html.escape(f"data:image/svg+xml;base64,{encoded}", quote=True),
-        alt=html.escape(_title(metadata, "SVG"), quote=True),
+def _body(uri, alt, source_code):
+    """The image, with a reverse face showing the highlighted LaTeX source when it exists."""
+    image = f'<img src="{html.escape(uri, quote=True)}" alt="{html.escape(alt, quote=True)}">'
+    if source_code is None:
+        return image
+    highlighted = highlight_code(source_code, "latex", theme="light")[0]
+    copy_label = "复制源码"
+    return (
+        '<div class="proof-flip-inner page-media-flip-inner">'
+        f'<div class="proof-flip-front page-media-flip-front">{image}</div>'
+        '<div class="proof-flip-back proof-source-card page-media-flip-back">'
+        f'<div class="verso-source">{code_label_markup("latex")}'
+        f'<pre><code>{highlighted}</code></pre>'
+        f'<button class="verso-copy" type="button" data-verso-source="{html.escape(source_code, quote=True)}" '
+        f'aria-label="{copy_label}" title="{copy_label}"><i class="codicon codicon-copy" aria-hidden="true"></i></button>'
+        '</div></div></div>'
     )
-    if source is None:
-        return TEMPLATE_MEDIA.substitute(**parameters, kind="svg", controls="", source_block="")
-    highlighted = highlight_code(source["code"], source["lang"], theme="light")[0]
-    return TEMPLATE_LATEX.substitute(**parameters, source=highlighted,
-                                     source_language=html.escape(source["lang"]),
-                                     source_button_title="查看源代码")
 
 
-def render_latex(value, project_root: Path | None = None,
+def render_latex(value, label, project_root: Path | None = None,
                  resource_loader: ResourceLoader | None = None) -> tuple[str, list[dict]]:
+    source = value.get("source") if isinstance(value, dict) else None
+    if not isinstance(source, dict) or source.get("lang") != "latex" or not isinstance(source.get("code"), str):
+        return _error("LaTeX", "LaTeX component is missing source")
+    return _render_svg_component(value, source["code"], label, project_root, resource_loader,
+                                 name="LaTeX", alt="LaTeX SVG")
+
+
+def render_page_svg(value, label, project_root: Path | None = None,
+                    resource_loader: ResourceLoader | None = None) -> tuple[str, list[dict]]:
+    return _render_svg_component(value, None, label, project_root, resource_loader,
+                                 name="SVG", alt="SVG")
+
+
+def _render_svg_component(value, source_code, label, project_root, resource_loader, *, name, alt):
     if not isinstance(value, dict):
-        return _error("LaTeX", "Invalid LaTeX component")
-    metadata, svg, source = value.get("metadata"), value.get("svg"), value.get("source")
-    if not isinstance(metadata, dict) or not isinstance(source, str):
-        return _error("LaTeX", "LaTeX component is missing required fields")
+        return _error(name, f"Invalid {name} component")
+    title, svg = value.get("title"), value.get("svg")
     if isinstance(svg, dict):
         if project_root is None:
-            return _error(_title(metadata, "LaTeX"), "LaTeX resource requires a project root")
+            return _error(_title(title, name), f"{name} resource requires a project root")
         try:
             loader = resource_loader or ResourceLoader(project_root)
             svg = loader.read_text(svg, "image/svg+xml")
         except PS4HTMLError as error:
-            return _error(_title(metadata, "LaTeX"), str(error))
+            return _error(_title(title, name), str(error))
     if not isinstance(svg, str):
-        return _error("LaTeX", "LaTeX component is missing required fields")
+        return _error(name, f"{name} component is missing required fields")
     try:
         svg = _sanitize_svg(svg)
     except ValueError as error:
-        return _error(_title(metadata, "LaTeX"), str(error))
-    label = metadata.get("label")
+        return _error(_title(title, name), str(error))
     anchor = f"figure-{label}" if isinstance(label, str) else ""
-    parameters = dict(
-        anchor = html.escape(anchor, quote = True),
-        title = html.escape(_title(metadata, "LaTeX")),
-        extra = html.escape(json.dumps(metadata.get("extra", []), ensure_ascii = False), quote = True),
-    )
-    highlighted_source = highlight_code(source, "latex", theme="light")[0]
     encoded = base64.b64encode(svg.encode("utf-8")).decode("ascii")
-    return TEMPLATE_LATEX.substitute(
-        **parameters,
-        uri=html.escape(f"data:image/svg+xml;base64,{encoded}", quote=True),
-        alt="LaTeX SVG",
-        source=highlighted_source,
-        source_language="LaTeX",
-        source_button_title="查看 LaTeX 源代码",
+    return TEMPLATE_MEDIA.substitute(
+        kind="svg",
+        anchor=html.escape(anchor, quote=True),
+        controls=_controls("查看 LaTeX 源代码" if source_code is not None else None),
+        body=_body(f"data:image/svg+xml;base64,{encoded}", alt, source_code),
+        caption=_caption(title),
+        source_block="",
     ), []
 
 
-def render_figure(value, export_root: Path) -> tuple[str, list[dict]]:
+def render_figure(value, export_root: Path, label) -> tuple[str, list[dict]]:
     if not isinstance(value, dict):
         return _error("Figure", "Invalid figure component")
-    metadata, resource, extension = value.get("metadata"), value.get("path"), value.get("extension")
-    if not isinstance(metadata, dict) or not isinstance(resource, str) or not isinstance(extension, str):
+    title, resource, extension = value.get("title"), value.get("path"), value.get("extension")
+    if not isinstance(resource, str) or not isinstance(extension, str):
         return _error("Figure", "Figure component is missing required fields")
     descriptor = value.get("resource", {}).get("$resource") if isinstance(value.get("resource"), dict) else None
     if not isinstance(descriptor, dict) or descriptor.get("path") != resource or not resource.startswith(".ProofScript/resources/"):
@@ -119,32 +114,29 @@ def render_figure(value, export_root: Path) -> tuple[str, list[dict]]:
     try:
         path.relative_to(export_root.resolve())
     except ValueError:
-        return _error(_title(metadata, "Figure"), "Figure resource escapes the Lean project")
+        return _error(_title(title, "Figure"), "Figure resource escapes the Lean project")
     try:
         content = path.read_bytes()
     except OSError as error:
-        return _error(_title(metadata, "Figure"), f"Unable to read figure resource: {error}")
+        return _error(_title(title, "Figure"), f"Unable to read figure resource: {error}")
     if hashlib.sha256(content).hexdigest() != descriptor.get("hash"):
         raise PS4HTMLError("Figure resource hash mismatch")
     mime = mimetypes.guess_type(path.name)[0]
     if mime is None:
         mime = "image/svg+xml" if extension.lower() == "svg" else f"image/{extension.lower()}"
     encoded = base64.b64encode(content).decode("ascii")
-    return _render("figure", metadata, f"data:{mime};base64,{encoded}", path.name, resource), []
+    return _render("figure", label, title, f"data:{mime};base64,{encoded}", path.name, resource), []
 
 
-def _render(kind, metadata, uri, alt, source):
-    label = metadata.get("label")
+def _render(kind, label, title, uri, alt, source):
     anchor = f"figure-{label}" if isinstance(label, str) else ""
     return TEMPLATE_MEDIA.substitute(
         kind = kind,
-        controls = FIGURE_ZOOM_CONTROLS,
+        controls = _controls(),
         anchor = html.escape(anchor, quote = True),
-        title = html.escape(_title(metadata, kind.title())),
-        uri = html.escape(uri, quote = True),
-        alt = html.escape(alt, quote = True),
+        caption = _caption(title),
+        body = f'<img src="{html.escape(uri, quote = True)}" alt="{html.escape(alt, quote = True)}">',
         source_block = f'<span class="page-media-source" title="{html.escape(source, quote=True)}">{html.escape(source)}</span>',
-        extra = html.escape(json.dumps(metadata.get("extra", []), ensure_ascii = False), quote = True),
     )
 
 
@@ -154,9 +146,15 @@ def _error(title, message):
     ), [{"kind": "media-error", "message": message}]
 
 
-def _title(metadata, fallback):
-    title = metadata.get("title") if isinstance(metadata, dict) else None
+def _title(title, fallback):
     return title if isinstance(title, str) and title else fallback
+
+
+def _caption(title):
+    """A figure caption exists only when the component has a title."""
+    if not isinstance(title, str) or not title:
+        return ""
+    return f"<figcaption>{html.escape(title)}</figcaption>"
 
 
 def _sanitize_svg(source: str) -> str:
@@ -165,7 +163,7 @@ def _sanitize_svg(source: str) -> str:
     except ET.ParseError as error:
         raise ValueError(f"Invalid SVG resource: {error}") from error
     if root.tag.split("}")[-1].lower() != "svg":
-        raise ValueError("LaTeX resource root must be an SVG element")
+        raise ValueError("SVG resource root must be an SVG element")
 
     unsafe_tags = {"script", "foreignobject", "iframe", "object", "embed"}
     external_url = re.compile(r"(?:https?:|//|data:|javascript:)", re.IGNORECASE)

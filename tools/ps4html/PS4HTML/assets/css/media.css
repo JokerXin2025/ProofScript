@@ -1,50 +1,111 @@
-.page-media { margin: 36px 0; scroll-margin-top: 24px; text-align: center; }
-.page-media-stage { min-height: 80px; display: grid; place-items: center; overflow: auto; }
-.page-media-latex.is-flipped .page-media-stage { min-height: 0; }
-.page-media img { display: block; max-width: 100%; height: auto; margin: 0 auto; }
-.page-media-latex img { width: auto; }
-.page-media-latex { position: relative; }
-.page-media-controls { display: flex; align-items: center; justify-content: flex-end; gap: 6px; margin: 0 0 4px auto; }
-.page-media-latex .page-media-flip-button { display: flex; width: fit-content; margin: 0; }
+.page-media {
+    margin: 0;
+    scroll-margin-top: 24px;
+    text-align: center;
+}
+
+.page-media-stage {
+    min-height: 80;
+    display: grid;
+    place-items: center;
+    overflow: auto;
+}
+
+.page-media-svg.is-flipped .page-media-stage {
+    min-height: 0;
+}
+
+.page-media img {
+    display: block;
+    max-width: 100%;
+    margin: 0 auto;
+}
+
+.page-media-controls {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 6px;
+}
+
+/* Zoom and source controls stay hidden until the media component is hovered or keyboard-focused. */
+.page-media .page-media-controls,
+.page-media .page-media-source {
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.2s ease;
+}
+
+.page-media:hover .page-media-controls,
+.page-media:hover .page-media-source,
+.page-media:has(:focus-visible) .page-media-controls,
+.page-media:has(:focus-visible) .page-media-source {
+    opacity: 1;
+    pointer-events: auto;
+}
+
+@media (hover: none) {
+    .page-media .page-media-controls,
+    .page-media .page-media-source {
+        opacity: 1;
+        pointer-events: auto;
+    }
+}
+
 .page-media-zoom-control {
     display: inline-flex;
     align-items: center;
     gap: 6px;
     color: #52525b;
     font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-    font-size: 9px;
+    font-size: 11px;
     font-weight: 600;
-    opacity: 0;
-    transition: opacity 0.2s ease;
 }
-.page-media-zoom-control:hover,
-.page-media-zoom-control:has(.page-media-zoom-slider:hover),
-.page-media-zoom-control:has(.page-media-zoom-slider:focus-visible) {
-    opacity: 1;
-}
-.page-media-latex.is-flipped .page-media-zoom-control {
+
+.page-media-svg.is-flipped .page-media-zoom-control {
     opacity: 0;
     visibility: hidden;
     pointer-events: none;
 }
+
 .page-media-zoom-value {
-    min-width: 26px;
+    min-width: 34px;
     text-align: right;
 }
+
 .page-media-zoom-slider {
-    width: 76px;
-    height: 4px;
+    width: 90;
+    height: 16px;
     margin: 0;
     -webkit-appearance: none;
     appearance: none;
-    border-radius: 2px;
     outline: none;
-    background: #d4d4d8;
+    background: transparent;
     cursor: ew-resize;
 }
+
+.page-media-zoom-slider:focus-visible {
+    outline: 2px solid var(--accent-color);
+    outline-offset: 2px;
+}
+
+.page-media-zoom-slider::-webkit-slider-runnable-track {
+    height: 6px;
+    border-radius: 3px;
+    background: #d4d4d8;
+}
+
+.page-media-zoom-slider::-moz-range-track {
+    height: 6px;
+    border-radius: 3px;
+    background: #d4d4d8;
+}
+
 .page-media-zoom-slider::-webkit-slider-thumb {
-    width: 14px;
-    height: 14px;
+    width: 16px;
+    height: 16px;
+    margin-top: -5px;
+    box-sizing: border-box;
     -webkit-appearance: none;
     appearance: none;
     border: 2px solid #fff;
@@ -53,9 +114,10 @@
     box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
     cursor: ew-resize;
 }
+
 .page-media-zoom-slider::-moz-range-thumb {
-    width: 14px;
-    height: 14px;
+    width: 16px;
+    height: 16px;
     box-sizing: border-box;
     border: 2px solid #fff;
     border-radius: 50%;
@@ -63,12 +125,41 @@
     box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
     cursor: ew-resize;
 }
-.page-media-flip-inner { width: 100%; overflow: hidden; }
-.page-media-flip-front { display: grid; min-height: 80px; place-items: center; }
-.page-media-flip-back { text-align: left; }
-.page-media-flip-back .code-header { min-height: 30px; box-sizing: border-box; }
-.page-media figcaption { margin-top: 12px; color: var(--text-color); font-size: 18px; font-weight: 650; }
-.page-media-source { display: block; color: var(--text-muted); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; }
-.page-media-error { padding: 20px; border: 1px solid #fecaca; border-radius: 8px; background: #fef2f2; color: var(--proof-mark-error-color-light); }
-.page-media-error figcaption { margin-top: 0; color: inherit; }
-.page-media-error p { margin: 8px 0 0; }
+
+.page-media-flip-inner {
+    width: 100%;
+    overflow: hidden;
+}
+
+.page-media-flip-front {
+    min-height: 80;
+}
+
+.page-media-flip-back {
+    text-align: left;
+}
+
+.page-media figcaption {
+    margin-top: 12px;
+    font-size: 18px;
+    font-weight: 650;
+}
+
+.page-media-source {
+    display: block;
+    color: var(--text-muted);
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 11px;
+}
+
+.page-media-error {
+    padding: 20;
+    border: 1px solid #fecaca;
+    border-radius: 8px;
+    background: #fef2f2;
+    color: var(--proof-status-error);
+}
+
+.page-media-error p {
+    margin: 8px 0 0;
+}

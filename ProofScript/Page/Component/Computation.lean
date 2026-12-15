@@ -1,18 +1,42 @@
-import ProofScript.Page.Component.Core
-import Lean.Data.Json
+import ProofScript.Page.I18n
 import ProofScript.Output.Path
-import ProofScript.Page.Model
-import ProofScript.Page.Component.ComputationEncoding
+import ProofScript.Core.EncodingM
 import ProofScript.Core.ModuleExtensionEntries
+import ProofScript.Script.Expression
 
-open Lean
-open System
+open Lean System
 open Lean.Elab.Command (CommandElabM liftCoreM liftIO liftTermElabM)
-open ProofScript
 
+open Lean Elab Tactic ProofScript in section
+
+/-- Read computation provenance in the declaration's current context. The function
+    and implementation retain native expressions independently of proof sessions
+    and execution bundles. -/
+def captureComputationFunction (declaration : Name)
+    (implementation : Expr) : TacticM (Expr × Expr) := do
+  try
+    withoutModifyingState' <| Term.withoutErrToSorry <| withoutRecover do
+      let expression ← captureExpression (← mkConstWithLevelParams declaration)
+      let implementation ← captureExpression implementation
+      return (expression, implementation)
+  catch ex =>
+    let message ← ex.toMessageData.toString
+    throwError "failed to capture computation function `{declaration}`: {message}"
+
+/-- Export one complete function owner without querying Lean. Both expressions
+    share its node table. -/
+def encodeComputationFunction (declaration : Name) (type : String)
+    (expression implementation : Expr) : Except String Json :=
+  return withEncodedExprs do
+    let expression ← encodeExpr expression
+    let implementation ← encodeExpr implementation
+    return [("declaration", toJson declaration.toString),
+      ("type", toJson type), ("expression", expression),
+      ("implementation", implementation)]
+
+end
 
 namespace ProofScript.Computation
-
 
 private def success (value : Json) := json% { ok: true, value: $value }
 
@@ -104,7 +128,7 @@ structured Lean expression as provenance and an intermediate artifact; it is not
 browser execution ABI. Renderers should select an execution backend by `renderer`.
 -/
 structure ComputationComponent where
-  metadata : ComponentMetadata
+  title? : Option String := none
   renderer : String
   function : ComputationFunction
   execution : ComputationExecution
@@ -112,11 +136,17 @@ structure ComputationComponent where
 
 def ComputationComponent.encode (component : ComputationComponent) : Except String Json := do
   let function ← component.function.encode
-  return json% {
-    metadata: $(component.metadata),
-    renderer: $(component.renderer), function: $function,
-    execution: $(component.execution), payload: $(component.payload)
-  }
+  return Json.mkObj <|
+    Json.opt "title" component.title? ++ [
+      ("renderer", toJson component.renderer), ("function", function),
+      ("execution", toJson component.execution), ("payload", component.payload)]
+
+/-- The left half of a computation: its declaration names the requested Info, and its component is
+    the encoded value without the title. -/
+structure ComputationLeft where
+  declaration : Name
+  component : Json
+deriving Inhabited, ToJson, FromJson
 
 private structure FunctionShape where
   input : Expr
@@ -206,14 +236,12 @@ private def resolveComputationDeclaration (stx : Syntax) (name : Name) : Command
     | throwErrorAt stx s!"unknown Lean declaration '{name}'"
   return resolved
 
-private def addComputationComponent (metadataStx : Syntax)
-                                    (rendererStx : TSyntax `str)
-                                    (functionStx : TSyntax `ident)
-                                    (payloadStx : TSyntax `str)
-                                    : CommandElabM Unit := do
-  let metadata ←  match parseComponentMetadata metadataStx with
-                  | .ok metadata => pure metadata
-                  | .error message => throwErrorAt metadataStx message
+/-- The left half of a computation: resolves and checks the function, records its pending entry
+    and returns the encoded component without its title. -/
+private def computationLeft (rendererStx : TSyntax `str)
+                            (functionStx : TSyntax `ident)
+                            (payloadStx : TSyntax `str)
+                            : CommandElabM ComputationLeft := do
   let declaration ← resolveComputationDeclaration functionStx.raw functionStx.getId
   Elab.addConstInfo functionStx.raw declaration
   let env ← getEnv
@@ -242,11 +270,7 @@ private def addComputationComponent (metadataStx : Syntax)
     functionType := { input := inputType, output := outputType, errorMode := shape.errorMode }
   }
   let manifest := Computation.pendingEntryPath pending.module pending.entry
-  let labels := match metadata.label with
-    | some label => #[(("figure" : ReferenceKind), label)]
-    | none => #[]
   let value : ComputationComponent := {
-    metadata
     renderer := rendererStx.getString
     function := {
       declaration, type, expression, implementation }
@@ -259,12 +283,10 @@ private def addComputationComponent (metadataStx : Syntax)
     payload
   }
   let encoded ← ofExcept <| value.encode
-  let requests : InfoRequests := { decls := #[declaration] }
   -- If validation fails, neither the pending task nor its component reaches the environment.
   let (env, _) := Computation.recordPendingEntry (← getEnv) pending
-  match addComponent env { kind := "computation", value := encoded } requests labels with
-  | .ok env => setEnv env
-  | .error message => throwErrorAt functionStx message
+  setEnv env
+  return { declaration, component := encoded }
 
 /--
 Adds an interactive computation backed by a Lean declaration.
@@ -272,19 +294,15 @@ Adds an interactive computation backed by a Lean declaration.
 The final JSON string is a renderer-specific manifest. Keeping execution
 behind a named renderer avoids treating Lean compiler internals as a stable web ABI.
 -/
-syntax computationFieldValue := componentMeta <|> str <|> ident
+syntax computationFieldValue := str <|> ident
 syntax computationField := ident " := " computationFieldValue
 
 private def annotateComputationFields (fields : Array (TSyntax ``computationField))
     : CommandElabM Unit := do
   for field in fields do
     match field with
-    | `(computationField| $key:ident := $value:computationFieldValue) =>
+    | `(computationField| $key:ident := $_value:computationFieldValue) =>
         match key.getId with
-        | `metadata =>
-            Elab.addConstInfo key.raw ``ComputationComponent.metadata
-            if let `(computationFieldValue| $metadata:componentMeta) := value then
-              addComponentMetadataInfo metadata.raw
         | `renderer => Elab.addConstInfo key.raw ``ComputationComponent.renderer
         | `function => Elab.addConstInfo key.raw ``ComputationComponent.function
         | `payload => Elab.addConstInfo key.raw ``ComputationComponent.payload
@@ -309,8 +327,7 @@ private def annotateComputationFunction (fields : Array (TSyntax ``computationFi
     | _ => pure ()
 
 private def parseComputationFields (fields : Array (TSyntax ``computationField)) :
-    CommandElabM (Syntax × TSyntax `str × TSyntax `ident × TSyntax `str) := do
-  let mut metadata : Option Syntax := none
+    CommandElabM (TSyntax `str × TSyntax `ident × TSyntax `str) := do
   let mut renderer : Option (TSyntax `str) := none
   let mut function : Option (TSyntax `ident) := none
   let mut payload : Option (TSyntax `str) := none
@@ -319,16 +336,12 @@ private def parseComputationFields (fields : Array (TSyntax ``computationField))
     match field with
     | `(computationField| $key:ident := $value:computationFieldValue) =>
         let name := key.getId.toString
-        unless ["metadata", "renderer", "function", "payload"].contains name do
+        unless ["renderer", "function", "payload"].contains name do
           throwErrorAt key m!"unknown #page computation field `{name}`"
         if assigned.contains name then
           throwErrorAt key m!"duplicate #page computation field `{name}`"
         assigned := name :: assigned
-        if name == "metadata" then
-          match value with
-          | `(computationFieldValue| $item:componentMeta) => metadata := some item.raw
-          | _ => throwErrorAt value "invalid value for #page computation field `metadata`"
-        else if name == "function" then
+        if name == "function" then
           match value with
           | `(computationFieldValue| $item:ident) => function := some item
           | _ => throwErrorAt value "invalid value for #page computation field `function`"
@@ -338,20 +351,26 @@ private def parseComputationFields (fields : Array (TSyntax ``computationField))
               if name == "renderer" then renderer := some item else payload := some item
           | _ => throwErrorAt value m!"invalid value for #page computation field `{name}`"
     | _ => throwErrorAt field "invalid #page computation field"
-  let some metadataStx := metadata | throwError "#page computation requires metadata"
   let some rendererStx := renderer | throwError "#page computation requires renderer"
   let some functionStx := function | throwError "#page computation requires function"
   let some payloadStx := payload | throwError "#page computation requires payload"
-  return (metadataStx, rendererStx, functionStx, payloadStx)
+  return (rendererStx, functionStx, payloadStx)
 
-page_component "computation" "{" fields:computationField,* "}" => do
-  annotateComputationFields fields
-  unless ← pageBuild? do
-    annotateComputationFunction fields
-    return
-  let (metadataStx, rendererStx, functionStx, payloadStx) ← parseComputationFields fields
-  when_page_build
-    addComputationComponent metadataStx rendererStx functionStx payloadStx
-
+/-- A computation over a Lean function. Its optional title is translatable; the function, renderer
+    and payload are fixed by the page. -/
+page_component "computation" &"computation" "{" fields:computationField,* "}" : titleOpt?:componentTitleOpt
+  left ComputationLeft := do
+    annotateComputationFields fields
+    unless ← pageBuild? do
+      annotateComputationFunction fields
+      return default
+    let (rendererStx, functionStx, payloadStx) ← parseComputationFields fields
+    computationLeft rendererStx functionStx payloadStx
+  build := do
+    when_page_build
+      let value := match optionalComponentTitle titleOpt?.raw with
+        | some title => left.component.setObjVal! "title" (toJson title)
+        | none => left.component
+      commitPageComponent value ({ decls := #[left.declaration] } : InfoRequests)
 
 end ProofScript

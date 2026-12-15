@@ -116,19 +116,11 @@ _ACTIVE_LANGUAGES: ContextVar[tuple[str, ...]] = ContextVar(
 
 TRANSLATIONS = {
     "zh": {
-        "proof.indent_title": "调整当前证明的层级缩进",
-        "proof.indent_label": "证明缩进",
         "proof.source_title": "查看 Lean 源代码",
         "proof.back_title": "返回证明",
         "proof.copy_source": "复制源码",
         "statement.label": "定理表述",
         "statement.proof": "证明",
-        "definition.def": "定义",
-        "definition.abbrev": "缩写定义",
-        "definition.body": "定义体",
-        "definition.bring_head": "将定义移到前方",
-        "definition.bring_body": "将定义体移到前方",
-        "definition.back_title": "返回定义",
         "proof.lines": "行",
         "strategy.induction": "数学归纳法",
         "strategy.complete_induction": "强数学归纳法",
@@ -168,6 +160,15 @@ TRANSLATIONS = {
         "display_options.label": "显示选项",
         "display_options.wrappers": "展示工程细节",
         "display_options.beta_reduce": "自动beta规约",
+        "display_options.close": "关闭",
+        "display_options.group_switches": "开关",
+        "display_options.group_layout": "排版",
+        "display_options.proof_indent": "证明缩进",
+        "display_options.group_placeholders": "其它样式",
+        "display_options.placeholder_badge": "占位",
+        "display_options.placeholder_note": "以下控件仅用于预览样式，暂不影响页面。",
+        "display_options.number": "数值",
+        "display_options.color": "颜色",
         "share.title": "分享链接",
         "share.description": "包含当前模版配置",
         "share.local": "复制本地链接",
@@ -250,19 +251,11 @@ TRANSLATIONS = {
         "expression.value.recursor": "递归器",
     },
     "en": {
-        "proof.indent_title": "Adjust the nesting indentation of this proof",
-        "proof.indent_label": "Proof indentation",
         "proof.source_title": "View Lean source code",
         "proof.back_title": "Return to proof",
         "proof.copy_source": "Copy source",
         "statement.label": "Theorem statement",
         "statement.proof": "Proof",
-        "definition.def": "Definition",
-        "definition.abbrev": "Abbreviation",
-        "definition.body": "Definition body",
-        "definition.bring_head": "Bring definition to front",
-        "definition.bring_body": "Bring definition body to front",
-        "definition.back_title": "Return to definition",
         "proof.lines": "lines",
         "strategy.induction": "By induction,",
         "strategy.complete_induction": "By strong induction,",
@@ -302,6 +295,15 @@ TRANSLATIONS = {
         "display_options.label": "Display options",
         "display_options.wrappers": "Show technical details",
         "display_options.beta_reduce": "Automatic beta reduction",
+        "display_options.close": "Close",
+        "display_options.group_switches": "Switches",
+        "display_options.group_layout": "Layout",
+        "display_options.proof_indent": "Proof indentation",
+        "display_options.group_placeholders": "Other styles",
+        "display_options.placeholder_badge": "Placeholder",
+        "display_options.placeholder_note": "The controls below only preview styles and do not change the page yet.",
+        "display_options.number": "Number",
+        "display_options.color": "Color",
         "share.title": "Share link",
         "share.description": "Including the current template configuration",
         "share.local": "Copy local link",
@@ -419,6 +421,15 @@ def language_fallbacks(language: str | None) -> tuple[str, ...]:
         if item not in candidates:
             candidates.append(item)
     return tuple(dict.fromkeys(candidates))
+
+
+def select_translation(language: str, translations, component_language: str):
+    """The complete translation rendered for a language, or None to render the component's own value."""
+    if language in translations:
+        return translations[language]
+    if language == component_language:
+        return None
+    return translations.get("en")
 
 
 def tr(key: str, language: str | None = None, **values) -> str:

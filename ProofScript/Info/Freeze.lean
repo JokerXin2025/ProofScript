@@ -25,11 +25,6 @@ initialize infoRequestExt : SimplePersistentEnvExtension InfoRequests Unit ←
 def requestInfo (env : Environment) (requests : InfoRequests) : Except String Environment :=
   .ok <| infoRequestExt.addEntry env requests
 
-/-- Check all component requirements before publishing any of the updates. -/
-def requestComponentInfos (env : Environment) (requests : InfoRequests) :
-    Except String Environment :=
-  requestInfo env requests
-
 /-- Component elaborators use this gated entry point; requests are never frozen here. -/
 def requestInfoCommand (requests : InfoRequests) : CommandElabM Unit := do
   if ← pageBuild? then

@@ -13,6 +13,14 @@ LANGUAGE_ALIASES = {
     "sh": "bash",
 }
 
+# Standard printed forms shown in code block labels; keys are compared case-insensitively.
+LANGUAGE_LABELS = {
+    "latex": r"$\LaTeX$",
+    "tex": r"$\TeX$",
+    "lean": "L∃∀N",
+    "lean4": "L∃∀N",
+}
+
 TOKEN_CLASSES = (
     (Comment, "code-comment"),
     (Keyword.Type, "code-type"),
@@ -54,6 +62,18 @@ def highlight_code(source: str, language: str, theme: str = "dark") -> tuple[str
         return "".join(rendered), True
     except (ClassNotFound, ValueError):
         return html.escape(source), False
+
+
+def code_language_label(language: str | None) -> str:
+    if not isinstance(language, str) or not language.strip():
+        return ""
+    name = language.strip()
+    return LANGUAGE_LABELS.get(name.lower(), name)
+
+
+def code_label_markup(language: str | None) -> str:
+    label = code_language_label(language)
+    return f'<span class="verso-source-label">{html.escape(label)}</span>' if label else ""
 
 
 def _token_class(token_type) -> str | None:

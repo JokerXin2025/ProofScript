@@ -36,9 +36,8 @@ def ProjectKey.projectId (project : ProjectKey) : String :=
   (toJson project).compress
 
 private def field [FromJson α] (value : Json) (key : String) : IO α :=
-  match value.getObjValAs? α key with
-  | .ok result => pure result
-  | .error message => throw <| IO.userError s!"invalid ProofScript registry field {key}: {message}"
+  IO.ofExcept <| (value.getObjValAs? α key).mapError fun message =>
+    s!"invalid ProofScript registry field {key}: {message}"
 
 def ProjectRegistry.fromSession (value : Json) (owners : Array Name) : IO ProjectRegistry := do
   let parseEnv ← mkEmptyEnvironment
@@ -54,26 +53,23 @@ def ProjectRegistry.fromSession (value : Json) (owners : Array Name) : IO Projec
   let rootNames : Array String ← field value "projectRoots"
   let mut roots := #[]
   for text in rootNames do
-    let root ← match printedName parseEnv text with
-      | .ok root => pure root
-      | .error message => throw <| IO.userError s!"invalid ProofScript library root {text}: {message}"
+    let root ← IO.ofExcept <| (printedName parseEnv text).mapError fun message =>
+      s!"invalid ProofScript library root {text}: {message}"
     if roots.contains root then throw <| IO.userError s!"duplicate ProofScript library root {text}"
     roots := roots.push root
   let libraryNames : Array String ← field value "libraryModules"
   let mut libraryModules := #[]
   for text in libraryNames do
-    let moduleName ← match printedName parseEnv text with
-      | .ok name => pure name
-      | .error message => throw <| IO.userError s!"invalid ProofScript library module {text}: {message}"
+    let moduleName ← IO.ofExcept <| (printedName parseEnv text).mapError fun message =>
+      s!"invalid ProofScript library module {text}: {message}"
     if libraryModules.contains moduleName then throw <| IO.userError s!"duplicate ProofScript library module {text}"
     libraryModules := libraryModules.push moduleName
   let assignments : Array Json ← field value "moduleProjects"
   let mut modules := #[]
   for assignment in assignments do
     let moduleText : String ← field assignment "module"
-    let project : ProjectKey ← match fromJson? assignment with
-      | .ok project => pure project
-      | .error message => throw <| IO.userError s!"invalid ProofScript module assignment: {message}"
+    let project : ProjectKey ← IO.ofExcept <| (fromJson? assignment).mapError fun message =>
+      s!"invalid ProofScript module assignment: {message}"
     let some module := owners.find? (·.toString == moduleText) | throw <| IO.userError s!"unknown ProofScript module {moduleText}"
     unless project == selected && !modules.any (·.1 == module) do
       throw <| IO.userError s!"duplicate or mismatched ProofScript module assignment {moduleText}"
@@ -84,12 +80,10 @@ def ProjectRegistry.fromSession (value : Json) (owners : Array Name) : IO Projec
   let mut closure := #[]
   for assignment in closureEntries do
     let moduleText : String ← field assignment "module"
-    let module ← match printedName parseEnv moduleText with
-      | .ok module => pure module
-      | .error message => throw <| IO.userError s!"invalid ProofScript closure module {moduleText}: {message}"
-    let project : ProjectKey ← match fromJson? assignment with
-      | .ok project => pure project
-      | .error message => throw <| IO.userError s!"invalid ProofScript closure assignment: {message}"
+    let module ← IO.ofExcept <| (printedName parseEnv moduleText).mapError fun message =>
+      s!"invalid ProofScript closure module {moduleText}: {message}"
+    let project : ProjectKey ← IO.ofExcept <| (fromJson? assignment).mapError fun message =>
+      s!"invalid ProofScript closure assignment: {message}"
     unless !moduleText.isEmpty && !project.package.isEmpty && !project.library.isEmpty &&
         !closure.any (·.1 == module) do
       throw <| IO.userError s!"invalid or duplicate ProofScript closure module {moduleText}"

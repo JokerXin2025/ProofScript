@@ -11,7 +11,7 @@ inductive ScriptRenderer where
 | «default»
 | «remark»
 | «admit»
-| «svg»
+| «stage»
 | «calc»
 | «infer»
 deriving BEq, ToJson, InfoCodec

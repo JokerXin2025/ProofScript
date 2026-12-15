@@ -4,7 +4,7 @@ import Mathlib
 
 /-!
   Natural-looking Mathlib proofs for the strategy recorder and PS4HTML.
-  Build with `lake build +Test.PageStrategyGallery:ps4html`.
+  Build with `lake build Test:ps4html`.
 -/
 
 set_option pageBuild true

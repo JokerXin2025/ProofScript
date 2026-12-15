@@ -1,12 +1,12 @@
 import ProofScript.Info.Decl.Commands
 import Mathlib
 
-import ProofScript.Extensions.Title
-import ProofScript.Extensions.ProofText
+import ProofScript.Page.Component.Title
+import ProofScript.Page.Component.ProofText
 
 -- TODO: determine the precedence of text-templates
 
-#page title (label := BuiltinWrappers) { Wrapper\ Configurations\ in\ \b{ProofScript} }
+#page (label := BuiltinWrappers) title { Wrapper Configurations in \b{ProofScript} }
 
 
 decl_info wrapper OfNat.ofNat 1
