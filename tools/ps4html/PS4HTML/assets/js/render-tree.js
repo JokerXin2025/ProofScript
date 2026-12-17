@@ -9,6 +9,14 @@
         while ((node.kind === "wrapper" || node.kind === "expression") && node.children.length) node = node.children[0];
         return node;
     };
+    const bareBody = node => {
+        let current = node;
+        while (true) {
+            const inner = visible(current.children[2]);
+            if (inner.kind !== "lambda" || !inner.metadata.bodyOnly) return current.children[2];
+            current = inner;
+        }
+    };
     const builtinKey = name => JSON.stringify(["builtin", name]).replace(",", ", ");
     const literalAtom = (value, style, fragment) => `[[PS4HTML-LITERAL-${style}-${Array.from(value)
         .map(char => char.codePointAt(0).toString(16).padStart(6, "0")).join("")}-${fragment}]]`;
@@ -48,12 +56,14 @@
     }
     function templateIndex(catalog) {
         if (!catalogIndexes.has(catalog)) {
-            if (!Number.isInteger(catalog.arity) || catalog.arity < 0) throw Error("invalid frozen arity");
             const index = new Map();
-            for (const template of catalog.templates) {
+            for (const [ordinal, template] of catalog.templates.entries()) {
                 if (!Array.isArray(template.instructions) || !Array.isArray(template.argumentIndices)
                         || !Number.isInteger(template.precedence) || template.precedence < 0 || template.precedence > maxPrecedence
-                          || !["text", "formula"].includes(template.mode)) throw Error("invalid frozen template");
+                          || !["text", "formula"].includes(template.mode)
+                          || template.ordinal !== ordinal
+                          || !Number.isInteger(template.requiredArguments) || template.requiredArguments < 0)
+                    throw Error("invalid frozen template");
                 templateRequirements.set(template, binderRequirements(template.instructions));
                 const key = JSON.stringify([template.label, template.lang]);
                 if (index.has(key)) throw Error("duplicate frozen template identity");
@@ -75,28 +85,52 @@
             return true;
         });
     }
-    function selectTemplate(catalog, requested, node, language) {
-        if (node.children.length !== catalog.arity) return null;
+    function validMoves(catalog, moves) {
+        return (Array.isArray(moves) ? moves : []).filter(ordinal => Number.isInteger(ordinal)
+            && ordinal >= 0 && ordinal < catalog.templates.length);
+    }
+    function moveLabels(catalog, moves) {
+        const labels = [];
+        for (const ordinal of validMoves(catalog, moves)) {
+            const label = catalog.templates[ordinal].label;
+            if (!labels.includes(label)) labels.push(label);
+        }
+        for (const template of catalog.templates) {
+            if (!labels.includes(template.label)) labels.push(template.label);
+        }
+        return labels;
+    }
+    function accepts(template, node) {
+        return node.children.length >= template.requiredArguments && guardsMatch(template, node);
+    }
+    function usableTemplates(catalog, moves, node, language) {
         const index = templateIndex(catalog);
-        const labels = new Set([requested, catalog.default, ...catalog.templates.map(item => item.label)]);
-        for (const label of labels) {
-            if (label == null) continue;
+        const entries = [];
+        for (const label of moveLabels(catalog, moves)) {
             for (const lang of languages(language)) {
                 const template = index.get(JSON.stringify([label, lang]));
-                if (template && guardsMatch(template, node)) return template;
+                if (template && accepts(template, node)) {
+                    entries.push(template);
+                    break;
+                }
+            }
+        }
+        return entries;
+    }
+    function selectTemplate(catalog, moves, node, language) {
+        const index = templateIndex(catalog);
+        for (const label of moveLabels(catalog, moves)) {
+            for (const lang of languages(language)) {
+                const template = index.get(JSON.stringify([label, lang]));
+                if (template && accepts(template, node)) return template;
             }
         }
         return null;
     }
-    function availableLabels(catalog, node, language) {
+    function availableLabels(catalog, language) {
         const candidates = languages(language);
-        if (catalog.kind !== "builtin") {
-            templateIndex(catalog);
-            if (node && node.children.length !== catalog.arity) return [];
-        }
         return [...new Set(catalog.templates.filter(template => template.available !== false
-            && candidates.includes(template.lang ?? null)
-            && (catalog.kind === "builtin" || !node || guardsMatch(template, node))).map(template => template.label))];
+            && candidates.includes(template.lang ?? null)).map(template => template.label))];
     }
     function childTex(child, parent, position) {
         let parens = child.precedence < parent.precedence;
@@ -111,7 +145,7 @@
         const tex = switchMode(child.tex, child.mode, parent.mode);
         return parent.mode === "formula" ? `\\left(${tex}\\right)` : `(${tex})`;
     }
-    function render(tree, catalog, selections, language, parentMode, fragments, names = {}) {
+    function render(tree, catalog, selections, order, language, parentMode, fragments, names = {}) {
         let visits = 0, length = 0;
         const literalFragments = new Map();
         const fragmentOwners = new Map();
@@ -153,8 +187,7 @@
                 : node.kind === "metavariable" ? "metavariable"
                 : ["lambda", "let", "application"].includes(node.kind) ? node.kind : null;
             const builtinCatalog = builtinName && catalog[builtinKey(builtinName)];
-            const requestedStyle = (node === rootNode ? node.metadata.requestedTemplate : null)
-                ?? selections[builtinKey(builtinName)];
+            const requestedStyle = selections[builtinKey(builtinName)];
             const builtinStyle = builtinCatalog && builtinCatalog.templates.some(template =>
                 template.label === requestedStyle && template.available !== false)
                 ? requestedStyle : builtinCatalog?.default;
@@ -166,9 +199,7 @@
                 const name = names[category]?.[original] || original;
                 output = result(`\\operatorname{${escapeText(name)}}`);
             } else if (macro) {
-                const template = selectTemplate(macro,
-                    (node === rootNode ? node.metadata.requestedTemplate : null) ?? selections[key],
-                    node, language);
+                const template = selectTemplate(macro, order[key], node, language);
                 if (!template) {
                     const original = node.metadata.leanName || node.name;
                     const head = result(`\\operatorname{${escapeText(names.decl?.[original] || original)}}`);
@@ -231,6 +262,11 @@
                     }
                     output = result(renderInstructions(template.instructions, template.mode), template.mode, layout.fixity, template.precedence,
                         layout.associativity, identity);
+                    const extra = node.children.slice(template.requiredArguments);
+                    if (extra.length) {
+                        output = renderApplication([output, ...extra.map(child => renderNode(child, depth + 1))],
+                            selections[builtinKey("application")] || catalog[builtinKey("application")]?.default || "call");
+                    }
                 }
             } else if (["fvar", "bvar", "binder"].includes(node.kind)) {
                 let tex = node.generated ? `\\textcolor{gray}{${node.name}}` : node.name;
@@ -253,13 +289,16 @@
                 output = result(builtinStyle === "unknown" ? "\\operatorname{未知}" : "\\textcolor{gray}{?}");
             } else if (node.kind === "application") {
                 output = renderApplication(node.children.map(child => renderNode(child, depth + 1)), builtinStyle);
+            } else if (node.kind === "lambda" && node.metadata.bodyOnly) {
+                output = renderNode(bareBody(node), depth + 1);
             } else if (["lambda", "forall", "let"].includes(node.kind)) {
                 const arrow = node.kind === "forall" && !!node.metadata.isArrow;
                 const chain = [node];
                 let terminal = node.children[2];
                 while (true) {
                     const inner = visible(terminal);
-                    if (inner.kind !== node.kind || (node.kind === "forall" && !!inner.metadata.isArrow !== arrow)) break;
+                    if (inner.kind !== node.kind || inner.metadata.bodyOnly ||
+                            (node.kind === "forall" && !!inner.metadata.isArrow !== arrow)) break;
                     if (inner !== terminal) break;
                     if (chain.length >= 256 - depth) throw Error("render depth exceeded");
                     chain.push(inner);
@@ -391,5 +430,5 @@
         }
         return finish(switchMode(rendered.tex, rendered.mode, parentMode));
     }
-    window.PS4HTMLRenderTree = {render, selectTemplate, availableLabels};
+    window.PS4HTMLRenderTree = {render, selectTemplate, usableTemplates, moveLabels, validMoves, availableLabels};
 })();

@@ -12,6 +12,7 @@ import ProofScript.Page.I18n
 import ProofScript.Core.ProofText
 import ProofScript.Core.EncodingM
 import ProofScript.Script.Expression
+import ProofScript.Page.Component.Elab
 
 namespace ProofScript.ProofText
 
@@ -27,7 +28,6 @@ mutual
   | orderedList (start : Nat) (items : Array ListItem)
   | unorderedList (items : Array ListItem)
   | quote (content : Array Block)
-  | elab (term : ProofScript.ProofText.ElabTerm)
   deriving ToJson
 
   structure ListItem where
@@ -62,18 +62,6 @@ private def isQuoteCommandAt? (c : Cursor) : Option Cursor :=
   if c.curr? == some '\\' && c.next.curr? == some '"' then
     some c.next.next
   else none
-
-private def isElabCommandAt? (c : Cursor) : Option Cursor :=
-  if c.curr? != some '\\' then none
-  else
-    let after := c.next
-    match after.curr? with
-    | some ch =>
-        if ch.isAlpha then
-          let (name, afterName) := takeWhileCursor after Char.isAlpha
-          if name == "elab" then some afterName else none
-        else none
-    | none => none
 
 private partial def parseParagraphInlines (c : Cursor) (expectCloseBrace : Bool)
     (out : Array Inline) : Except ParseError (Array Inline × Cursor × Nat) := do
@@ -155,20 +143,6 @@ partial def parseBlocksInContext (c : Cursor) (expectCloseBrace : Bool)
         parseBlocksInContext afterQuoteCmd.next true cur.pos "unclosed ProofText command '\\\"'"
       let (cNext, nextSep) := consumeWhitespace afterQuote
       loopBlocks cNext false nextSep (blocks.push (.quote quoteBlocks))
-    else if let some afterElabName := isElabCommandAt? cur then
-      let (term, afterElab) ← parseElabCommand afterElabName cur.pos
-      let (cNext, nextSep) := consumeWhitespace afterElab
-      if cNext.atEnd || (expectCloseBrace && cNext.curr? == some '}') || nextSep >= 1 then
-        loopBlocks cNext false nextSep (blocks.push (.elab term))
-      else
-        if let some (blkCmd, afterBlk) := isPureBlockCommandAt cNext then
-          failAt cNext.pos afterBlk.pos s!"block command '{blkCmd}' must be on a new line"
-        else
-          let initial := if cNext.pos.byteIdx > afterElab.pos.byteIdx then
-            appendText #[.elab term] " " else #[.elab term]
-          let (inlines, cAfterPara, paraSep) ←
-            parseParagraphInlines cNext expectCloseBrace initial
-          loopBlocks cAfterPara false paraSep (blocks.push (.paragraph inlines))
     else
       let (inlines, cAfterPara, paraSep) ←
         parseParagraphInlines cur expectCloseBrace #[]
@@ -200,21 +174,7 @@ private def elaborateElabTerm (fallbackRef : Syntax) (term : ProofScript.ProofTe
     | none => fallbackRef
   withRef ref do
     let stx ← ofExcept <| Parser.runParserCategory (← getEnv) `term term.source
-    let expectedSource? := term.options.expected
-    runTermElabM fun _ => do
-      let expected? ← match expectedSource? with
-        | none => pure none
-        | some expected => do
-            let expectedStx ← ofExcept <| Parser.runParserCategory (← getEnv) `term expected
-            some <$> Term.elabType expectedStx
-      let expr ← Term.elabTermAndSynthesize stx expected?
-      let type ← Meta.inferType expr
-      let holder ← Meta.mkFreshExprMVar (some type)
-      let _ ← Tactic.run holder.mvarId! do
-        let captured ← ProofScript.captureExpression expr
-        (← getMainGoal).assign captured
-        replaceMainGoal []
-      instantiateMVars holder
+    elabExpression stx
 
 private partial def elaborateInline (fallbackRef : Syntax) (inline : Inline) :
     CommandElabM Inline := do
@@ -239,9 +199,6 @@ private partial def elaborateBlock (fallbackRef : Syntax) (block : Block) :
     CommandElabM Block := do
   match block with
   | .paragraph content => return .paragraph (← content.mapM (elaborateInline fallbackRef))
-  | .elab term =>
-      let expr ← elaborateElabTerm fallbackRef term
-      pure <| .elab { term with expr := some expr }
   | .orderedList start items =>
       return .orderedList start (← items.mapM fun item => do
         return { item with content := ← item.content.mapM (elaborateBlock fallbackRef) })
@@ -249,13 +206,6 @@ private partial def elaborateBlock (fallbackRef : Syntax) (block : Block) :
       return .unorderedList (← items.mapM fun item => do
         return { item with content := ← item.content.mapM (elaborateBlock fallbackRef) })
   | .quote content => return .quote (← content.mapM (elaborateBlock fallbackRef))
-
-private def encodeElabTerm (term : ElabTerm) : EncodingM ElabTerm := do
-  match term.expr with
-  | none => return term
-  | some expr =>
-      let ref ← encodeExpr expr
-      return { term with ref := some ref }
 
 private partial def encodeInline (inline : Inline) : EncodingM Inline :=
   match inline with
@@ -277,7 +227,6 @@ private partial def encodeBlock (block : Block) : EncodingM Block :=
   match block with
   | .paragraph content =>
       return .paragraph (← content.mapM encodeInline)
-  | .elab term => return .elab (← encodeElabTerm term)
   | .orderedList start items =>
       return .orderedList start (← items.mapM fun item => do
         return { item with content := ← item.content.mapM encodeBlock })
@@ -295,12 +244,28 @@ instance : ToJson TextComponent where
       let blocks ← component.blocks.mapM encodeBlock
       return [("blocks", toJson blocks)]
 
+private partial def inlineElabConstants : Inline → Array Name
+  | .elab term => (term.expr.map elabConstants).getD #[]
+  | .strong content | .emphasis content | .strike content | .underline content
+  | .highlight content | .superscript content | .subscript content | .rm content
+  | .sf content | .tt content | .link content _ =>
+      content.foldl (fun names inline => names ++ inlineElabConstants inline) #[]
+  | _ => #[]
+
+private partial def blockElabConstants : Block → Array Name
+  | .paragraph content => content.foldl (fun names inline => names ++ inlineElabConstants inline) #[]
+  | .orderedList _ items | .unorderedList items =>
+      items.foldl (fun names item =>
+        names ++ item.content.foldl (fun names block => names ++ blockElabConstants block) #[]) #[]
+  | .quote content => content.foldl (fun names block => names ++ blockElabConstants block) #[]
+
 page_component "text" &"text" : body:proofTextBody
   build := do
     let (_, blocks) ← parseBlocksSyntax body.raw
     let blocks ← blocks.mapM (elaborateBlock body.raw)
     when_page_build
       let component : TextComponent := { blocks }
-      commitPageComponent (toJson component)
+      let decls := (blocks.foldl (fun names block => names ++ blockElabConstants block) #[]).toList.eraseDups.toArray
+      commitPageComponent (toJson component) { decls := decls }
 
 end ProofScript.ProofText

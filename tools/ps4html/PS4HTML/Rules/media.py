@@ -48,9 +48,9 @@ def _body(uri, alt, source_code):
         '<div class="proof-flip-inner page-media-flip-inner">'
         f'<div class="proof-flip-front page-media-flip-front">{image}</div>'
         '<div class="proof-flip-back proof-source-card page-media-flip-back">'
-        f'<div class="verso-source">{code_label_markup("latex")}'
+        f'<div class="code-block">{code_label_markup("latex")}'
         f'<pre><code>{highlighted}</code></pre>'
-        f'<button class="verso-copy" type="button" data-verso-source="{html.escape(source_code, quote=True)}" '
+        f'<button class="code-copy" type="button" data-code-block="{html.escape(source_code, quote=True)}" '
         f'aria-label="{copy_label}" title="{copy_label}"><i class="codicon codicon-copy" aria-hidden="true"></i></button>'
         '</div></div></div>'
     )

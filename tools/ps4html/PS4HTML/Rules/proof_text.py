@@ -13,6 +13,9 @@ TEMPLATE_PROOF_TEXT = Template(
 TEMPLATE_PROOF_TEXT_PLAIN = Template(
     (Path(__file__).absolute().parent.parent / "Templates" / "proof_text_plain.html").read_text()
 )
+TEMPLATE_ELAB = Template(
+    (Path(__file__).absolute().parent.parent / "Templates" / "elab.html").read_text()
+)
 
 
 class ProofTextRenderer(InlineTextRenderer):
@@ -27,11 +30,6 @@ class ProofTextRenderer(InlineTextRenderer):
     def _elab(self, value, *, parent="Text"):
         if self.expression_resolver is None:
             return self._unsupported("elab")
-        # ElabTerm is flattened by its Lean ToJson instance.  Keep accepting
-        # the old wrapped shape so cached pages from the transition period do
-        # not fail with an opaque "Unsupported elab" marker.
-        if isinstance(value, dict) and isinstance(value.get("term"), dict):
-            value = value["term"]
         reference = value.get("expr") if isinstance(value, dict) else None
         try:
             expression = self.expression_resolver.resolve(reference)
@@ -40,17 +38,30 @@ class ProofTextRenderer(InlineTextRenderer):
             renderer.interactions = self.interactions
             language = getattr(self, "language", "zh")
             renderer.language_panel = language
-            return renderer.render(expression, parent=parent,
-                                   language=language, label=value.get("template"))
+            return renderer.render(expression, parent=parent, language=language)
         except Exception as error:
             return f'<span class="unsupported-inline" title="{html.escape(str(error), quote=True)}">Unsupported elab</span>'
 
     def _inline(self, inline):
         if isinstance(inline, dict) and len(inline) == 1:
             tag, value = next(iter(inline.items()))
-            if tag == "elab" and isinstance(value, dict):
-                return self._elab(value, parent="Text")
+            if tag == "elab" and isinstance(value, dict) and isinstance(value.get("term"), dict):
+                return self._elab(value["term"], parent="Text")
         return super()._inline(inline)
+
+    def render_elab(self, value, source=None) -> str:
+        formula = f'<div class="proof-elab">{self._elab(value, parent="Formula")}</div>'
+        if source is None:
+            return formula
+        highlighted, _applied = highlight_code(source, "lean", theme="light")
+        return TEMPLATE_ELAB.substitute(
+            formula=formula,
+            source=highlighted,
+            source_label=code_label_markup("lean"),
+            copy_source=html.escape(source, quote=True),
+            copy_label=html.escape(tr("proof.copy_source", self.language), quote=True),
+        )
+
     def render(self, value, source=None) -> str:
         blocks = value.get("blocks", []) if isinstance(value, dict) else []
         if source is None:
@@ -79,12 +90,6 @@ class ProofTextRenderer(InlineTextRenderer):
 
         if tag == "paragraph":
             return f'<p>{self._inlines(value.get("content", []))}</p>'
-        if tag == "elab":
-            # Formula roots are materialized by template-switcher.js.  It
-            # calls KaTeX directly for formula-mode roots, so keep this as a
-            # bare TeX body rather than adding delimiters that would become
-            # visible before the interaction layer refreshes the root.
-            return self._elab(value, parent="Formula")
         if tag == "orderedList":
             return self._list(value, ordered = True)
         if tag == "unorderedList":

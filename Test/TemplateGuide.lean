@@ -145,6 +145,11 @@ decl_info templates Real.sqrt + [{
 下面同一个声明的两个模板分别使用这两种编号方式。
 `typed` 用下标标出所属类型。例如自然数对的类型是 `ℕ × ℕ`。
 写 raw 模板前，可以用 `#check @Prod.mk` 查看参数顺序；实例参数也必须计数。
+
+`raw n` 额外声明吸收的参数范围：从 arg(0) 到 arg(n) 的全部参数都由该模板消耗，即使模板没有显示它们。
+不写 n 时，所需参数数为模板引用的最大参数加一。写了 n 时，所需参数数为 n + 1，且 n 不能小于模板引用的最大参数，否则冻结时报错；n 可以大于原生参数数量。
+应用参数不足 n + 1 时模板不匹配，回退为普通应用；多出的参数仍按全局应用样式拼接。被吸收但未引用的参数直接丢弃。
+下面的 `second` 吸收前三个参数，只显示第二个分量。
 -/
 
 decl_info templates Prod.mk + [{
@@ -153,6 +158,9 @@ decl_info templates Prod.mk + [{
 }, {
   label := "typed", content :=
   template%:100 raw ${ "(" arg!(2) ", " arg!(3) ")_{" arg!(0) r"\times " arg!(1) "}" }$
+}, {
+  label := "second", content :=
+  template%:100 raw 3 ${ "\\operatorname{snd}(" arg(3) ")" }$
 }]
 
 

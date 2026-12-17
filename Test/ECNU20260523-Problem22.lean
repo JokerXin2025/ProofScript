@@ -20,7 +20,6 @@ axiom taylor_lagrange {f f' f'' : ℝ → ℝ} {x₀ x : ℝ} (h_neq : x₀ ≠ 
 decl_info IsDeriv {
   kind := relation,
   names := [{ lang := zh, value := "导函数关系" }, { lang := en, value := "Derivative relation" }],
-  default_template := "prose",
   templates := [
     { label := "prose", lang := zh,
       content := template%:50 { "函数 " $ arg(0) $ " 的导函数为 " $ arg(1) $ } },
@@ -31,7 +30,6 @@ decl_info IsDeriv {
 
 decl_info IsContinuous {
   names := [{ lang := zh, value := "连续性" }, { lang := en, value := "Continuity" }],
-  default_template := "prose",
   templates := [
     { label := "prose", lang := zh,
       content := template%:50 { "函数 " $ arg(0) $ " 连续" } },
@@ -42,7 +40,6 @@ decl_info IsContinuous {
 
 decl_info IsLocalExtremum {
   names := [{ lang := zh, value := "局部极值" }, { lang := en, value := "Local extremum" }],
-  default_template := "prose",
   templates := [
     { label := "prose", lang := zh,
       content := template%:50 { "函数 " $ arg(0) $ " 在 " $ arg(1) $ " 处取得局部极值" } },
@@ -127,24 +124,26 @@ decl_info Set.Ioo {
   ]
 }
 
--- 让存在量词与合取读作句子，同时保留可切换的公式模板。
-decl_info templates Exists + [
-  { label := "prose", lang := zh,
-    content := template%:20 raw { "存在 " $ binder(1, 1) "\\in " arg(0) $ "，使得 " body!(1, 1) } },
-  { label := "prose", lang := en,
-    content := template%:20 raw { "there exists " $ binder(1, 1) "\\in " arg(0) $ " such that " body!(1, 1) } }
-]
+-- 让存在量词与合取读作句子，同时保留可切换的公式模板；列表首项即默认显示。
 decl_info Exists {
   names := [{ lang := zh, value := "存在" }, { lang := en, value := "Existence" }],
-  default_template := "prose"
+  templates := [
+    { label := "prose", lang := zh,
+      content := template%:20 raw { "存在 " $ binder(1, 1) "\\in " arg(0) $ "，使得 " body!(1, 1) } },
+    { label := "prose", lang := en,
+      content := template%:20 raw { "there exists " $ binder(1, 1) "\\in " arg(0) $ " such that " body!(1, 1) } },
+    { label := "formula", content := template%:20 raw ${ "\\exists " binder(1, 1) "\\in " arg(0) ",\\ " body(1, 1) }$ }
+  ]
 }
-decl_info templates And + [
-  { label := "prose", lang := zh, content := template%:35 { arg(0) "，且 " arg(1) } },
-  { label := "prose", lang := en, content := template%:35 { arg(0) " and " arg(1) } }
-]
 decl_info And {
   names := [{ lang := zh, value := "并且" }, { lang := en, value := "Conjunction" }],
-  default_template := "prose"
+  templates := [
+    { label := "prose", lang := zh, content := template%:35 { arg(0) "，且 " arg(1) } },
+    { label := "prose", lang := en, content := template%:35 { arg(0) " and " arg(1) } },
+    { label := "formula", content := template%:35 ${ arg(0) "\\land " arg(1) }$ },
+    { label := "call", lang := en, content := template%:90 ${ "\\operatorname{both}(" arg(0) "," arg(1) ")" }$ },
+    { label := "call", lang := zh, content := template%:90 ${ "\\operatorname{同时}(" arg(0) "," arg(1) ")" }$ }
+  ]
 }
 
 

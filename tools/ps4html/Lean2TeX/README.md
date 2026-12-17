@@ -15,7 +15,7 @@ decl_info infixl HAdd.hAdd "+" (mode := formula, precedence := 65)
 decl_info Real { var_name := "x", templates := [
   { label := "formula", content := template%:100 ${ "\\mathbb{R}" }$ }
 ] }
-decl_info Exists { default_template := "text", templates := [
+decl_info Exists { templates := [
   { label := "function",
     content := template%:90 raw ${ "\\operatorname{Exists}(" arg(0) "," arg(1) ")" }$ },
   { label := "text", lang := zh,
@@ -25,13 +25,15 @@ decl_info Exists { default_template := "text", templates := [
 ] }
 ```
 
-例子中的 Real 需导入 Mathlib。Exists 的类型参数属于原始槽 0，谓词属于槽 1；auto_arity 为 false 的模板可读取两者。每条模板独立选择显式或原始参数编号，允许稀疏、重复和重排选择器。`binder(1, 1)` 取第一层变量，`body(1, 1)` 取去除第一层 lambda 后的正文，`body(1, 0)` 保留整个参数。每个参数所需的最少连续 lambda 层数由选择器的最大深度决定。参数数量必须等于声明的完整原生 arity；缺参、多参都普通展示。零参数常量可套用模板，定理仍走 theorem_info 通路。
+例子中的 Real 需导入 Mathlib。Exists 的类型参数属于原始槽 0，谓词属于槽 1；auto_arity 为 false 的模板可读取两者。每条模板独立选择显式或原始参数编号，允许稀疏、重复和重排选择器。`binder(1, 1)` 取第一层变量，`body(1, 1)` 取去除第一层 lambda 后的正文，`body(1, 0)` 保留整个参数。每个参数所需的最少连续 lambda 层数由选择器的最大深度决定。模板所需参数数由它实际引用的最大原生槽位加一决定；`raw n` 模板则取 n 加一与之中的较大者（吸收参数不必被引用，未引用者直接丢弃）。应用参数数不少于该值即可匹配，多出的参数按全局应用样式（`call` 或 `juxtaposed`）拼接在模板结果之后；参数不足时不匹配。不引用参数的模板可匹配任何应用，包括零参数常量。定理仍走 theorem_info 通路。
 
 concept、relation、prefix、infix、postfix 共用同一模板模型。wrapper_index 使用包含隐式参数的原始索引，只有 wrapper 透明；alias_target 转发到已经配置且原生 binder 布局兼容的目标链。两类声明自身模板忽略。
 
-模板身份为 `(label, lang)`。普通 label 可无语言，formula 无特殊规则；label 查找按当前语言、none、英语回退。label 选择按用户请求、冻结默认、列表其它项、普通展示回退。default_template 为 none 时，Lean 取最终列表首项 label；悬空默认及 binder 不匹配由渲染器静默回退。
+模板身份为 `(label, lang)`。普通 label 可无语言，formula 无特殊规则；label 查找按当前语言、none、英语回退。
 
-整个 `$` label 名称空间保留；四种符号简写置顶 `$relation/$prefix/$infix/$postfix`，语言始终 none，不改变显式默认。简写默认 formula，可用 `mode := text` 修改；手写模板使用 `template% { ... }` 表示文本、`template% ${ ... }$` 表示公式。优先级用 `template%:70`，原始参数编号用 `template% raw`，组合时优先级在 raw 前面。不再接受独立的 mode、precedence、auto_arity、isolated_args 字段。
+模板顺序即默认顺序，不再有 `default_template` 字段。渲染时每个常量维护一个前移列表（序数基准为全部语言的模板数组下标），按列表顺序排出 label，列表之外的 label 按声明顺序跟随，同一 label 只出现一次。浏览器切换模板时把对应序数移到列表首位，并通过页面 URL 在站内链接间携带。列表中的序数越界或重复时被忽略。没有任何可用模板时退回普通函数应用。
+
+整个 `$` label 名称空间保留；四种符号简写置顶 `$relation/$prefix/$infix/$postfix`，语言始终 none。简写默认 formula，可用 `mode := text` 修改；手写模板使用 `template% { ... }` 表示文本、`template% ${ ... }$` 表示公式。优先级用 `template%:70`，原始参数编号用 `template% raw`，组合时优先级在 raw 前面。不再接受独立的 mode、precedence、auto_arity、isolated_args 字段。
 
 所有模板都有 precedence（冻结默认 60），数值范围与 Lean parser 一致（0 到 `Lean.Parser.maxPrec`，当前为 1024）。`arg:70(0)` 和 `body:70(0, 1)` 可为单个插入位置指定父环境优先级，省略时继承模板优先级；`arg!`、`body!` 无条件跳过当前插入的自动括号，且不能与数值标注组合。`binder` 始终不加括号，且没有 `binder!` 语法。`$infixl` 和 `$infixr` 分别表示左结合与右结合，`$infix` 不省略同级括号；同优先级仅同一原始常量和同一实际模板可按标签省括号，其它组合保留。跨 text/formula 仍比较优先级，括号位于公式侧。它们不改变子表达式的真实优先级。内部 `$ ... $` 是非嵌套的双向模式切换，按片段整体转换。
 
@@ -56,10 +58,9 @@ tex = renderer.render(expr, language="en")
 # 也可在每个定理开始前清空变量分配状态：
 renderer.reset()
 
-# 指定单个根对象的模版，或按对象身份设置整棵表达式：
+# 内置样式可通过 selections 指定；常量模板由前移列表决定，Python 静态渲染使用声明顺序：
 from Lean2TeX import RenderTarget
-tex = renderer.render(expr, language="en", label="formula")
-tex = renderer.render(expr, language="en", selections={RenderTarget("constant", "Nat"): "mathbb"})
+tex = renderer.render(expr, language="en", selections={RenderTarget("builtin", "application"): "juxtaposed"})
 ```
 
 `expr` 由录制文档的表达式根清单取得，例如：
@@ -74,7 +75,7 @@ tex = renderer.render(expr)
 
 普通 JSON 中形似表达式或 `$ref` 的对象仍按数据处理。只有根清单声明的叶子及原生节点的结构引用会解析成 `Expression`；`mdata.data` 始终是不含图引用语义的标量对象。
 
-默认表达式读取器补充 `ProofScript.userName` 和命名类型描述 `ProofScript.type`。所有标量元数据（包括自定义键）始终导出，没有启用开关。类型描述由 Lean 在有效上下文中分类，Python 只读取描述，不查询上下文或展开类型。
+默认表达式读取器补充 `ProofScript.userName` 和命名类型描述 `ProofScript.type`。所有标量元数据（包括自定义键）始终导出，没有启用开关。类型描述由 Lean 在有效上下文中分类，Python 只读取描述，不查询上下文或展开类型。`fun'` 对 lambda 链的每一层标记 `ProofScript.bodyOnly`；独立渲染时只输出函数体并跳过这些绑定子，外层常量模板仍按原规则控制，前端也不为其提供模板切换。
 
 每个模块从 `.ProofScript/info/<模块路径>.json` 加载冻结配置。`renderer.convert(expr)` 返回 DisplayTree，`renderer.render_display(display)` 排版已有树。`renderer.render_relation(expr)` 返回 `RenderedRelation(text, mode)`，或对非常量关系返回 None，调用方使用普通表达式渲染；调用方根据 `mode` 决定按公式加美元符号还是按纯文本 HTML 转义。`ProofEngine.render_relation` 已完成这些处理。每个渲染器拥有独立的变量分配和诊断状态；无可用模板时静默回退，缺失模块 Info 则阻止发布。
 

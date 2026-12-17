@@ -16,11 +16,9 @@ add_i18n text «text-component-example» [
     Heading \title{proof-text}, theorem \thm{Nat.add_comm}, figure \fig{plot-1}.
     Escaped \$ \{ \} \\\ and literal *asterisks* [brackets] {braces}.
 
-    Inline elaboration: \elab(template := "$infix"){Nat.add 1 2}.
+    Inline elaboration: \elab{Nat.add 1 2}.
 
-    \elab(expected := "Nat → Nat"){
-    fun x : Nat => x + 1
-    }
+    \elab{(fun x : Nat => x + 1 : Nat → Nat)}
 
     \3{third item}
     \4{fourth item

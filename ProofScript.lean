@@ -9,10 +9,12 @@ import ProofScript.Page.Component.LaTeX
 import ProofScript.Page.Component.SVG
 import ProofScript.Page.Component.Figure
 import ProofScript.Page.Component.Code
+import ProofScript.Page.Component.Elab
 import ProofScript.Builtin.Scripts
 import ProofScript.Builtin.Symbols
 import ProofScript.Builtin.Types
 import ProofScript.Builtin.Wrappers
+import ProofScript.Script.Fun
 
 import ProofScript.ProofText.Doc
 

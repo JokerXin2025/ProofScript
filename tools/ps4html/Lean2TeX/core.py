@@ -7,7 +7,7 @@ from pathlib import Path
 
 from .expr import flatten_app, unwrap_mdata
 from .configuration import EffectiveConfiguration
-from .macros import MacroRegistry, select_parameter_template
+from .macros import MacroRegistry, choose_template, select_parameter_template
 from .model import DisplayNode, RenderDiagnostic, RenderTarget
 from .renderer import LayoutRenderer
 from .interactions import ExpressionInteractions
@@ -162,7 +162,6 @@ class Expr2TeX:
     def render_display(
         self,
         node: DisplayNode,
-        label: str | None = None,
         *,
         parent: str = "Text",
         language: str = "zh",
@@ -171,7 +170,7 @@ class Expr2TeX:
         parent_mode = "text" if parent == "Text" else "formula"
         fragments = self.interactions.register(node, self.theorem_id, self.language_panel) if self.interactions else None
         try:
-            tex = self.layout.render(node, label, parent_mode, language=language,
+            tex = self.layout.render(node, parent_mode, language=language,
                                      interactions=self.interactions, fragments=fragments,
                                      selections=selections)
         except Exception:
@@ -183,7 +182,7 @@ class Expr2TeX:
             if self.interactions.enable_render_roots and not self.interactions._render_depth:
                 root = self.interactions.add_root(node, fragments, self.registry, language, parent_mode,
                                                    self.layout.declaration_names, self.layout.theorem_names,
-                                                  selections=selections, label=label)
+                                                  selections=selections)
                 tex = f"[[PS4HTML-ROOT-{root}]]{tex}[[PS4HTML-ENDROOT-{root}]]"
         self.diagnostics.extend(self.layout.diagnostics)
         return tex
@@ -193,14 +192,13 @@ class Expr2TeX:
         node: dict,
         *,
         parent: str = "Text",
-        label: str | None = None,
         language: str = "zh",
         selections: dict[RenderTarget, str] | None = None,
     ) -> str:
         """Render an expression occurrence using the requested style and language."""
         with self.allocator.transaction():
             display = self.convert(node)
-            return self.render_display(display, label, parent=parent, language=language,
+            return self.render_display(display, parent=parent, language=language,
                                        selections=selections)
 
     def render_relation(self, relation: dict) -> RenderedRelation | None:
@@ -242,7 +240,7 @@ class Expr2TeX:
         macro = self.registry.get(name)
         if macro is None:
             return "text"
-        template = self.registry.template_for(macro, None, None, language=self.language_panel or "zh")
+        template = choose_template(macro, None, self.language_panel or "zh")
         return template.mode if template is not None else "text"
 
 

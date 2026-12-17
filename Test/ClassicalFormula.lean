@@ -22,32 +22,32 @@ decl_info MeasureTheory.MeasureSpace.volume { names := [{ lang := zh, value := "
   { label := "measure", lang := zh, content := template%:100 ${ "\\mathrm{d}x" }$ },
   { label := "measure", lang := en, content := template%:100 ${ "\\mathrm{d}x" }$ }
 ] }
-decl_info Finset.Ico { names := [{ lang := zh, value := "整数区间" }], default_template := "formula", templates := [
+decl_info Finset.Ico { names := [{ lang := zh, value := "整数区间" }], templates := [
   { label := "formula", content := template%:90 ${ "\\{" arg(0) ",\\ldots," arg(1) "-1\\}" }$ },
   { label := "interval", lang := zh, content := template%:70 ${ "[" arg(0) "," arg(1) ")\\cap\\mathbb{Z}" }$ },
   { label := "interval", lang := en, content := template%:70 ${ "[" arg(0) "," arg(1) ")\\cap\\mathbb{Z}" }$ }
 ] }
-decl_info Int.fract { names := [{ lang := zh, value := "小数部分" }], default_template := "formula", templates := [
+decl_info Int.fract { names := [{ lang := zh, value := "小数部分" }], templates := [
   { label := "formula", content := template%:100 ${ "\\{" arg(0) "\\}" }$ },
   { label := "fractional", lang := zh, content := template%:100 ${ "\\operatorname{frac}(" arg(0) ")" }$ },
   { label := "fractional", lang := en, content := template%:100 ${ "\\operatorname{frac}(" arg(0) ")" }$ }
 ] }
-decl_info ContDiff { names := [{ lang := zh, value := "连续可微" }], default_template := "formula", templates := [
+decl_info ContDiff { names := [{ lang := zh, value := "连续可微" }], templates := [
   { label := "formula", content := template%:50 ${ arg(2) "\\in C^{" arg(1) "}(" arg(0) ")" }$ },
   { label := "smoothness", lang := zh, content := template%:50 ${ arg(2) "\\in C^{" arg(1) "}(" arg(0) ")" }$ },
   { label := "smoothness", lang := en, content := template%:50 ${ arg(2) "\\in C^{" arg(1) "}(" arg(0) ")" }$ }
 ] }
-decl_info DifferentiableOn { names := [{ lang := zh, value := "区域上的可微性" }], default_template := "formula", templates := [
+decl_info DifferentiableOn { names := [{ lang := zh, value := "区域上的可微性" }], templates := [
   { label := "formula", content := template%:50 ${ arg(1) $ " 在 " $ arg(2) $ " 上对 " $ arg(0) $ " 可微" $ }$ },
   { label := "prose", lang := zh, content := template%:50 { "函数" arg(1) "在" arg(2) "上对" arg(0) "可微" } },
   { label := "prose", lang := en, content := template%:50 { arg(1) " is differentiable over " arg(0) " on " arg(2) } }
 ] }
-decl_info Metric.closedBall { names := [{ lang := zh, value := "闭圆盘" }], default_template := "formula", templates := [
+decl_info Metric.closedBall { names := [{ lang := zh, value := "闭圆盘" }], templates := [
   { label := "formula", content := template%:90 ${ "\\overline{D}(" arg(0) "," arg(1) ")" }$ },
   { label := "set", lang := zh, content := template%:100 ${ "\\{z:|z-" arg(0) "|\\leq " arg(1) "\\}" }$ },
   { label := "set", lang := en, content := template%:100 ${ "\\{z:|z-" arg(0) "|\\leq " arg(1) "\\}" }$ }
 ] }
-decl_info Metric.ball { names := [{ lang := zh, value := "开圆盘" }], default_template := "formula", templates := [
+decl_info Metric.ball { names := [{ lang := zh, value := "开圆盘" }], templates := [
   { label := "formula", content := template%:90 ${ "D(" arg(0) "," arg(1) ")" }$ },
   { label := "set", lang := zh, content := template%:100 ${ "\\{z:|z-" arg(0) "|<" arg(1) "\\}" }$ },
   { label := "set", lang := en, content := template%:100 ${ "\\{z:|z-" arg(0) "|<" arg(1) "\\}" }$ }
@@ -85,15 +85,15 @@ theorem_info euler_maclaurin {
 }
 
 decl_info circleIntegral {
-  names := [{ lang := zh, value := "圆周积分" }], default_template := "display", templates := [{
-    label := "formula",
-    content := template% ${ "\\oint_{|" binder(0, 1) "-" arg(1) "|=" arg(2) "}" body(0, 1) "\\,\\mathrm{d}" binder(0, 1) }$
-  }, {
+  names := [{ lang := zh, value := "圆周积分" }], templates := [{
     label := "display", lang := zh,
     content := template% ${ "\\displaystyle\\oint_{|" binder(0, 1) "-" arg(1) "|=" arg(2) "}" body(0, 1) "\\,\\mathrm{d}" binder(0, 1) }$
   }, {
     label := "display", lang := en,
     content := template% ${ "\\displaystyle\\oint_{|" binder(0, 1) "-" arg(1) "|=" arg(2) "}" body(0, 1) "\\,\\mathrm{d}" binder(0, 1) }$
+  }, {
+    label := "formula",
+    content := template% ${ "\\oint_{|" binder(0, 1) "-" arg(1) "|=" arg(2) "}" body(0, 1) "\\,\\mathrm{d}" binder(0, 1) }$
   }, {
     label := "function", lang := zh,
     content := template% ${ "\\operatorname{circleIntegral}(" arg(0) "," arg(1) "," arg(2) ")" }$

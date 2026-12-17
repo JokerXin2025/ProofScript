@@ -285,6 +285,14 @@ class PageRenderer:
                                      lean2tex_config=config,
                                      interactions=self._expression_interactions,
                                      language=self.default_language).render(value, source=source)
+        if tag == "elab":
+            from PS4HTML.schema import ExpressionResolver
+            resolver = ExpressionResolver(value["expressions"], value)
+            return ProofTextRenderer(self.labels, self.build_root, current_output,
+                                     expression_resolver=resolver,
+                                     lean2tex_config=self.bundle.configuration(page.module),
+                                     interactions=self._expression_interactions,
+                                     language=self.default_language).render_elab(value, source=source)
         if tag == "title":
             return TitleRenderer(self.labels, self.build_root, current_output).render(
                 value, label=label, lang=comp_lang, translations=translations, languages=self.languages,
@@ -444,9 +452,9 @@ def _render_code_only_declaration(name, anchor, code, lines, theorem_id, stateme
     <div class="proof-flip-inner">
       <div class="proof-flip-front">{statement}</div>
       <div class="proof-flip-back proof-source-card">
-        <div class="verso-source">{source_label}
+        <div class="code-block">{source_label}
           <pre>{code}</pre>
-          <button class="verso-copy" type="button" data-verso-source="{html.escape(source, quote=True)}" aria-label="{copy_label}" title="{copy_label}"><i class="codicon codicon-copy" aria-hidden="true"></i></button>
+          <button class="code-copy" type="button" data-code-block="{html.escape(source, quote=True)}" aria-label="{copy_label}" title="{copy_label}"><i class="codicon codicon-copy" aria-hidden="true"></i></button>
         </div>
       </div>
     </div>

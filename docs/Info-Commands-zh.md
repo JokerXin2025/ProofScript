@@ -195,7 +195,7 @@ decl_info postfix Nat.factorial "!" (mode := formula, precedence := 80)
 
 ### 自定义表达式模板
 
-符号简写不够用时，给 `templates` 一个列表。`label` 是读者可选择的样式名；`default_template` 是默认选用的 label：
+符号简写不够用时，给 `templates` 一个列表。`label` 是读者可选择的样式名；列表顺序即默认顺序，未经选择时使用第一个可用的 label：
 
 ```lean
 def interval (a b : Nat) : Nat × Nat := (a, b)
@@ -205,14 +205,13 @@ decl_info interval {
     { label := "pair", content := template%:100 ${ "(" arg(0) "," arg(1) ")" }$ },
     { label := "description", lang := zh,
       content := template% { "从" arg(0) "到" $ arg(1) $ "的区间" } }
-  ],
-  default_template := "pair"
+  ]
 }
 ```
 
 `template% { ... }` 是文本模板，`template% ${ ... }$` 是公式模板；示例中的 `arg(0)`、`arg(1)` 插入第一个和第二个**显式参数**。字符串片段原样输出，字符串外的空格和换行只为排版源码。文本模板内部用 `$ ... $` 暂时切换到公式模式，公式模板内也可反向切换；切换片段必须成对且非空，不能嵌套。目前字符串片段不接受美元符号。完整内容必须使用 `template%` 专属字面量，不能使用旧式字符串模板。
 
-每项模板都需要非空、可打印 ASCII 的 `label` 和非空 `content`；`lang` 可不写（表示语言无关），同一 `(label, lang)` 不能重复。`formula` 是普通 label，不是强制字段。`template%:70` 设置优先级（范围与 Lean parser 相同，为 0 到 `Lean.Parser.maxPrec`，当前最大值 1024，省略时为 60）；`template%:70 raw ${ ... }$` 将编号方式改为包含隐式、严格隐式和实例参数的**所有原始参数**。模板对象中不再填写 `precedence`、`auto_arity` 或旧的 `isolated_args`。
+每项模板都需要非空、可打印 ASCII 的 `label` 和非空 `content`；`lang` 可不写（表示语言无关），同一 `(label, lang)` 不能重复。`formula` 是普通 label，不是强制字段。`template%:70` 设置优先级（范围与 Lean parser 相同，为 0 到 `Lean.Parser.maxPrec`，当前最大值 1024，省略时为 60）；`template%:70 raw ${ ... }$` 将编号方式改为包含隐式、严格隐式和实例参数的**所有原始参数**；`template% raw 3 ${ ... }$` 额外吸收 `arg(0)` 到 `arg(3)`，要求 `3` 不小于模板引用的最大参数，所需参数数为 4，未引用的吸收参数被丢弃。参数模板不接受 `raw n`。模板对象中不再填写 `precedence`、`auto_arity` 或旧的 `isolated_args`。
 
 | 片段 | 用途 |
 | --- | --- |
@@ -222,7 +221,11 @@ decl_info interval {
 | `arg!(0)`、`body!(0, 1)` | 本次插入由模板自行处理括号，仍保留文本/公式模式转换；`binder` 始终不添加括号 |
 | `arg:70(0)`、`body:70(0, 1)` | 为单个插入位置指定父环境优先级；不能与 `!` 同时使用 |
 
-`binder` / `body` 还决定模板所要求的最少连续 lambda 层数；条件不符时尝试其他模板。字符串中的 `#0`、`@0` 不代表参数。模板选择顺序是“用户选择的 label → `default_template` → 其余 label → 普通展示”；每个 label 依次试当前语言、无语言、英语，并检查对应版本的参数结构。原生 theorem/lemma 不使用这些模板。
+`binder` / `body` 还决定模板所要求的最少连续 lambda 层数；条件不符时尝试其他模板。字符串中的 `#0`、`@0` 不代表参数。
+
+**模板所需参数数**：由模板实际引用的最大 `arg` / `binder` / `body` 下标加一决定，与常量的全部参数数无关。应用时参数数不少于所需数即可匹配；多出的参数不影响匹配，按全局应用样式（`call` 或 `juxtaposed`）拼接在模板结果之后。例如模板只需两个参数、应用了三个参数时，`call` 样式渲染为“模板结果 `(c)`”，`juxtaposed` 样式渲染为“模板结果 `\,c`”（模板结果本身仍按其优先级决定是否加括号）。不引用任何参数的模板所需参数数为 `0`，可匹配任何应用。
+
+**选择顺序**：页面中每个常量有一个前移列表，记录读者最近切换过的模板序数。渲染时先按前移列表依次尝试，列表之外的 label 按声明顺序排在其后；同一 label 只出现一次。每个 label 依次试当前语言、无语言、英语，并检查对应版本的参数数与 lambda 结构。都不匹配时退回普通函数应用。前移列表通过 URL 在整个站点的页面之间携带，因此切换一次后，该常量在整个站点中都使用该模板。原生 theorem/lemma 不使用这些模板。
 
 只有声明**完整应用**、参数数目与原生声明相符并且模板可用时，普通常量才会使用模板；缺参、多参会回退普通应用并保留全部参数。参数个数只数声明类型最外层连续绑定，不展开返回类型的别名；零参数常量可以使用零参数模板。裸函数和回退应用的头部也会按当前语言选择 `names`。
 
@@ -275,7 +278,6 @@ decl_info Fin {
 | `kind` | `concept`；还可为 `relation`、`operator`、`wrapper`、`«alias»`、`«theorem»`（最后一种仅适用于原生 theorem） |
 | `var_name` | `""`；匿名变量前缀 |
 | `templates` | `[]`；完整的表达式模板列表 |
-| `default_template` | `none`；最终列表非空且未指定时取首项 label |
 | `wrapper_index`、`alias_target` | `none`；相应 kind 的必要字段 |
 | `calc_symbol` | `none`；calc 中的连接符；渲染模式跟随模板 |
 | `parameter_template` | `[]`；多语言定理参数描述模板列表（也支持直接写单条 `template%`） |
@@ -304,7 +306,7 @@ decl_info templates Eq + [
 decl_info templates Eq - [("call", none)]
 ```
 
-`names -` 按语言删除；`tags -` 按 `(lang, value)` 删除一个匹配项；脚本模板按语言增删。`board +` 依次追加，`board -` 按完整二元组逐项删除最早的一处。声明模板按 `(label, lang)` 增删，新增项在列表末尾；已有身份、重复项或删除不存在的项会报错。符号简写生成的 `$relation`、`$prefix`、`$postfix`、`$infix`、`$infixl`、`$infixr` 是保留 label，不能用模板 `+` / `-` 操作；符号简写会把对应模板放在列表首位，不改变已有显式 `default_template`。手写保留运算符模板也必须符合其操作数布局。普通模板不能用 `+` 替换已有项，须整体重写根字段。
+`names -` 按语言删除；`tags -` 按 `(lang, value)` 删除一个匹配项；脚本模板按语言增删。`board +` 依次追加，`board -` 按完整二元组逐项删除最早的一处。声明模板按 `(label, lang)` 增删，新增项在列表末尾；已有身份、重复项或删除不存在的项会报错。符号简写生成的 `$relation`、`$prefix`、`$postfix`、`$infix`、`$infixl`、`$infixr` 是保留 label，不能用模板 `+` / `-` 操作；符号简写会把对应模板放在列表首位。手写保留运算符模板也必须符合其操作数布局。普通模板不能用 `+` 替换已有项，须整体重写根字段。
 
 这些增删命令读取当前**完整可见列表**，再写回完整列表，并非跨模块按条目自动合并。独立模块各自改同一个列表仍可能冲突；有导入冲突时，先在下游显式赋值完整根字段来解决。
 

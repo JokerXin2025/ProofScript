@@ -38,10 +38,14 @@ def linear_template(template, children: list) -> bool:
                     or index in references for index, child in enumerate(children)))
 
 
-def eligible_literals(root, registry, language: str, selections=None) -> set[int]:
-    """Find literals for which the complete render root has a safe HTML layout."""
-    from .macros import DISPLAY_KINDS
-    from .model import RenderTarget, visible_node
+def eligible_literals(root, registry) -> set[int]:
+    """Find literals for which the complete render root has a safe HTML layout.
+
+    The browser may select any template that accepts this node, so every such
+    template must be a linear formula layout regardless of language.
+    """
+    from .macros import DISPLAY_KINDS, accepts
+    from .model import visible_node
     root = visible_node(root)
     if root.kind == "literal" and root.metadata.get("literalKind") == "literal.str":
         return {id(root)}
@@ -50,13 +54,9 @@ def eligible_literals(root, registry, language: str, selections=None) -> set[int
     macro = registry.get(root.macro_name)
     if macro is None:
         return set()
-    selected = (selections or {}).get(RenderTarget("constant", root.metadata.get("leanName", root.macro_name)))
-    template = registry.template_for(macro, requested=selected, node=root, language=language)
-    if template is None or template.mode != "formula" or not linear_template(template, root.children):
-        return set()
-    if any(label != template.label for label in registry.labels(macro, language, root)):
-        # A change of the containing constant template may move a literal into
-        # a grouped math layout; the immutable browser tree cannot reclassify it.
+    applicable = [template for template in macro.templates if accepts(template, root)]
+    if not applicable or any(template.mode != "formula" or not linear_template(template, root.children)
+                             for template in applicable):
         return set()
     for child in root.children:
         if child.kind == "literal" and child.metadata.get("literalKind") == "literal.str":

@@ -20,9 +20,9 @@ TEMPLATE = Template('''<section class="computation-component" data-computation d
 </section>''')
 
 SOURCE_BACK = Template('''<div class="proof-flip-back proof-source-card">
-      <div class="verso-source">$source_label
+      <div class="code-block">$source_label
         <pre><code>$source</code></pre>
-        <button class="verso-copy" type="button" data-verso-source="$copy_source" aria-label="$copy_label" title="$copy_label"><i class="codicon codicon-copy" aria-hidden="true"></i></button>
+        <button class="code-copy" type="button" data-code-block="$copy_source" aria-label="$copy_label" title="$copy_label"><i class="codicon codicon-copy" aria-hidden="true"></i></button>
       </div>
     </div>''')
 

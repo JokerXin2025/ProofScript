@@ -45,52 +45,54 @@ class MacroRegistry:
             raise ValueError(f"L2T005: duplicate macro {macro.name}")
         self.macros[macro.name] = macro
 
-    def labels(self, macro: Macro, language: str, node=None) -> tuple[str, ...]:
-        """Available labels in list order, including neutral and English fallback."""
-        languages = _languages(language)
-        return tuple(dict.fromkeys(template.label for template in macro.templates
-                                   if template.language in languages and
-                                   (node is None or _selectors_match(template, node))))
-
-    def template_for(self, macro: Macro, requested: str | None = None, node=None,
-                     language: str = "zh") -> DisplayTemplate | None:
-        """Requested label, frozen default, then remaining labels; never guess a default.
-
-        A label tries current language, neutral, and English, in that order.
-        Unavailable languages and failed binder guards are ordinary fallbacks.
-        """
-        if node is not None and len(node.children) != macro.arity:
-            return None
-        labels = dict.fromkeys([requested, macro.default_label, *(item.label for item in macro.templates)])
-        languages = _languages(language)
-        templates = {template.identity: template for template in macro.templates}
-        for label in labels:
-            if label is None:
-                continue
-            for lang in languages:
-                template = templates.get((label, lang))
-                if template is not None and _selectors_match(template, node):
-                    return template
-        return None
-
-
 def _languages(language: str) -> tuple[str | None, ...]:
     return tuple(dict.fromkeys((language, None, "en")))
 
 
-def _selectors_match(template: DisplayTemplate, node) -> bool:
+def accepts(template: DisplayTemplate, node) -> bool:
+    """Whether a node supplies enough arguments and lambda layers for a template.
+
+    Extra arguments are not rejected: the renderer applies the template to the
+    required prefix and renders the remainder as an ordinary application.
+    """
     if node is None:
         return not template.binder_requirements
+    if len(node.children) < template.required_arguments:
+        return False
     for index, required in template.binder_requirements.items():
         raw_index = template.argument_indices[index]
-        if raw_index >= len(node.children):
-            return False
         child = visible_node(node.children[raw_index])
         for _ in range(required):
             if child.kind != "lambda" or len(child.children) != 3:
                 return False
             child = visible_node(child.children[2])
     return True
+
+
+def label_sequence(macro: Macro, moves: tuple[int, ...] = ()) -> tuple[str, ...]:
+    """Labels in dynamic priority: valid move-to-front ordinals first, then declaration order."""
+    labels: list[str] = []
+    for ordinal in moves:
+        if type(ordinal) is int and 0 <= ordinal < len(macro.templates):
+            label = macro.templates[ordinal].label
+            if label not in labels:
+                labels.append(label)
+    for template in macro.templates:
+        if template.label not in labels:
+            labels.append(template.label)
+    return tuple(labels)
+
+
+def choose_template(macro: Macro, node, language: str,
+                    moves: tuple[int, ...] = ()) -> DisplayTemplate | None:
+    """Try labels in dynamic order; each label tries current, neutral, then English."""
+    templates = {template.identity: template for template in macro.templates}
+    for label in label_sequence(macro, moves):
+        for lang in _languages(language):
+            template = templates.get((label, lang))
+            if template is not None and accepts(template, node):
+                return template
+    return None
 
 
 def native_binders(entry: dict) -> tuple[str, ...]:
@@ -115,25 +117,23 @@ def macro_from_data(entry: dict) -> Macro:
             OBSOLETE_FIELDS.intersection(entry) or "argument_indices" in entry):
         raise ValueError(f"L2T008: invalid frozen declaration {name}")
     infos = native_binders(entry)
-    if "default_template" not in entry or (entry["default_template"] is not None and
-            (not isinstance(entry["default_template"], str) or not entry["default_template"])):
-        raise ValueError(f"L2T008: missing or invalid frozen default_template for {name}")
     raw_templates = entry.get("templates")
     if not isinstance(raw_templates, list):
         raise ValueError(f"L2T008: missing frozen templates for {name}")
-    templates = tuple(_parse_template(name, raw, infos) for raw in raw_templates)
+    templates = tuple(_parse_template(name, raw, infos, ordinal)
+                      for ordinal, raw in enumerate(raw_templates))
     keys = [template.identity for template in templates]
     if len(keys) != len(set(keys)):
         raise ValueError(f"L2T008: duplicate template label and language for {name}")
-    return Macro(name, kind, len(infos), templates, entry["default_template"])
+    return Macro(name, kind, len(infos), templates)
 
 
 def _indices(value) -> bool:
     return isinstance(value, list) and all(type(index) is int and index >= 0 for index in value)
 
 
-def _parse_template(name: str, raw: dict, infos: tuple[str, ...]) -> DisplayTemplate:
-    fields = {"label", "lang", "mode", "content", "auto_arity",
+def _parse_template(name: str, raw: dict, infos: tuple[str, ...], ordinal: int) -> DisplayTemplate:
+    fields = {"label", "lang", "mode", "content", "auto_arity", "absorbed_arguments",
                "precedence", "argument_indices", "instructions"}
     if not isinstance(raw, dict) or set(raw) != fields:
         raise ValueError(f"L2T008: incomplete or unknown frozen template fields for {name}")
@@ -143,7 +143,8 @@ def _parse_template(name: str, raw: dict, infos: tuple[str, ...]) -> DisplayTemp
             (language is not None and (not isinstance(language, str) or not language)) or
             not isinstance(mode, str) or mode not in MODES or not isinstance(raw["content"], str) or not raw["content"] or
             type(raw["auto_arity"]) is not bool or type(raw["precedence"]) is not int or
-             not 0 <= raw["precedence"] <= MAX_PRECEDENCE):
+             not 0 <= raw["precedence"] <= MAX_PRECEDENCE or
+            type(raw["absorbed_arguments"]) is not int or raw["absorbed_arguments"] < 0):
         raise ValueError(f"L2T008: invalid frozen template for {name}")
     indices = raw["argument_indices"]
     expected = [i for i, info in enumerate(infos) if info == "explicit"] if raw["auto_arity"] else list(range(len(infos)))
@@ -162,8 +163,22 @@ def _parse_template(name: str, raw: dict, infos: tuple[str, ...]) -> DisplayTemp
                 requirements[item.index] = max(requirements.get(item.index, 0), item.depth)
 
     collect(instructions)
+    referenced = _referenced_slots(instructions)
+    required = max(raw["absorbed_arguments"], max((indices[slot] + 1 for slot in referenced), default=0))
     return DisplayTemplate(label, mode, raw["content"], language, raw["precedence"],
-                           raw["auto_arity"], tuple(indices), instructions, requirements)
+                           raw["auto_arity"], tuple(indices), instructions, requirements,
+                           ordinal, required)
+
+
+def _referenced_slots(instructions) -> set[int]:
+    """Template argument slots (positions in argument_indices) read by any instruction."""
+    slots: set[int] = set()
+    for item in instructions:
+        if item.kind == "mode_switch":
+            slots |= _referenced_slots(item.instructions)
+        elif item.kind in ("argument", "binder", "body"):
+            slots.add(item.index)
+    return slots
 
 
 def _parse_instruction(name, raw, arity, mode, allow_switch=True) -> TemplateInstruction:

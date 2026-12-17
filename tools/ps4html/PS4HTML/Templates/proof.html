@@ -10,23 +10,23 @@
       </button>
     </h2>
 
-    ${statement}
-  </div>
+    <div class="proof-flip-inner">
+      <div class="proof-flip-front">
+        ${statement}
 
-  ${statement_divider}
+        ${statement_divider}
 
-  <div class="proof-flip-inner">
-    <div class="proof-flip-front">
-      <div class="proof-children">
+        <div class="proof-children">
 
 ${content}
 
+        </div>
       </div>
-    </div>
-    <div class="proof-flip-back proof-source-card">
-      <div class="verso-source">${source_label}
-        <pre>${code}</pre>
-        <button class="verso-copy" type="button" data-verso-source="${source}" aria-label="${copy_label}" title="${copy_label}"><i class="codicon codicon-copy" aria-hidden="true"></i></button>
+      <div class="proof-flip-back proof-source-card">
+        <div class="code-block">${source_label}
+          <pre>${code}</pre>
+          <button class="code-copy" type="button" data-code-block="${source}" aria-label="${copy_label}" title="${copy_label}"><i class="codicon codicon-copy" aria-hidden="true"></i></button>
+        </div>
       </div>
     </div>
   </div>

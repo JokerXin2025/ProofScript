@@ -51,56 +51,56 @@
 }
 
 /* Light syntax theme for verso source boxes, including reverse-side code and page code blocks. */
-.verso-source .code-theme-light.code-comment {
+.code-block .code-theme-light.code-comment {
     color: #6a737d;
     font-style: italic;
 }
 
-.verso-source .code-theme-light.code-keyword {
+.code-block .code-theme-light.code-keyword {
     color: #d73a49;
 }
 
-.verso-source .code-theme-light.code-type,
-.verso-source .code-theme-light.code-function {
+.code-block .code-theme-light.code-type,
+.code-block .code-theme-light.code-function {
     color: #6f42c1;
 }
 
-.verso-source .code-theme-light.code-builtin,
-.verso-source .code-theme-light.code-constant,
-.verso-source .code-theme-light.code-number {
+.code-block .code-theme-light.code-builtin,
+.code-block .code-theme-light.code-constant,
+.code-block .code-theme-light.code-number {
     color: #005cc5;
 }
 
-.verso-source .code-theme-light.code-namespace,
-.verso-source .code-theme-light.code-tag {
+.code-block .code-theme-light.code-namespace,
+.code-block .code-theme-light.code-tag {
     color: #22863a;
 }
 
-.verso-source .code-theme-light.code-attribute,
-.verso-source .code-theme-light.code-heading,
-.verso-source .code-theme-light.code-strong {
+.code-block .code-theme-light.code-attribute,
+.code-block .code-theme-light.code-heading,
+.code-block .code-theme-light.code-strong {
     color: #b08800;
 }
 
-.verso-source .code-theme-light.code-string {
+.code-block .code-theme-light.code-string {
     color: #032f62;
 }
 
-.verso-source .code-theme-light.code-operator,
-.verso-source .code-theme-light.code-punctuation {
+.code-block .code-theme-light.code-operator,
+.code-block .code-theme-light.code-punctuation {
     color: #24292e;
 }
 
-.verso-source .code-theme-light.code-emphasis {
+.code-block .code-theme-light.code-emphasis {
     font-style: italic;
 }
 
-.verso-source .code-theme-light.code-inserted {
+.code-block .code-theme-light.code-inserted {
     color: #22863a;
 }
 
-.verso-source .code-theme-light.code-deleted,
-.verso-source .code-theme-light.code-error {
+.code-block .code-theme-light.code-deleted,
+.code-block .code-theme-light.code-error {
     color: #cb2431;
 }
 

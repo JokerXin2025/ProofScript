@@ -5,7 +5,7 @@
 }
 
 .page-media-stage {
-    min-height: 80;
+    min-height: 80px;
     display: grid;
     place-items: center;
     overflow: auto;
@@ -74,7 +74,7 @@
 }
 
 .page-media-zoom-slider {
-    width: 90;
+    width: 90px;
     height: 16px;
     margin: 0;
     -webkit-appearance: none;
@@ -132,7 +132,7 @@
 }
 
 .page-media-flip-front {
-    min-height: 80;
+    min-height: 80px;
 }
 
 .page-media-flip-back {
@@ -153,7 +153,7 @@
 }
 
 .page-media-error {
-    padding: 20;
+    padding: 20px;
     border: 1px solid #fecaca;
     border-radius: 8px;
     background: #fef2f2;

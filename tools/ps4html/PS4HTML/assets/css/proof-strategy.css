@@ -29,7 +29,7 @@
 
 .proof-strategy.remark {
     background: var(--remark-color-background);
-    padding: 12px var(--strategy-content-inset) 10 var(--strategy-content-indent);
+    padding: 12px var(--strategy-content-inset) 10px var(--strategy-content-indent);
 }
 
 .proof-annotation-icon {
@@ -52,5 +52,5 @@
 .proof-strategy > .proof-tag {
     color: var(--rule-tag-color);
     border: 1px solid var(--rule-tag-border);
-    margin: 20 0 0 calc(var(--strategy-content-indent) - var(--proof-indent));
+    margin: 20px 0 0 calc(var(--strategy-content-indent) - var(--proof-indent));
 }

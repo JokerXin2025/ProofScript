@@ -123,17 +123,23 @@ def freezeDefinitionTemplate (facts : DefinitionArgumentFacts) (template : Defin
   let indices := if template.content.auto_arity then facts.explicit_indices else Array.range facts.arity
   let instructions ← compileDefinitionInstructions template
   if active then
+    let mut required := 0
     for instruction in DefinitionTemplateInstruction.flatten instructions do
       match instruction with
       | .argument index .. | .binder index .. | .body index .. =>
         if index >= indices.size then
           throw <| constraint "content" "template references a missing declaration argument"
+        required := max required (index + 1)
       | .literal _ | .modeSwitch .. => pure ()
+    let absorbed := template.content.absorbed_arguments
+    if absorbed > 0 && required > absorbed then
+      throw <| constraint "content" "raw argument count must cover every referenced argument"
     validateSymbolLayout template instructions
   return json% {
     label: $(template.label), lang: $(template.lang), mode: $(template.mode),
     content: $(template.content.display),
     auto_arity: $(template.content.auto_arity),
+    absorbed_arguments: $(template.content.absorbed_arguments),
     precedence: $(template.content.precedence.getD 60),
     argument_indices: $indices, instructions: $instructions }
 
@@ -209,13 +215,11 @@ def freezeDeclValue (env : Environment) (target : Name) (value : DeclInfo) :
         infoFieldError "parameter_template" (infoIndexError index error)
     TypedInfoChange.validate (.decl target #[⟨.names, value.names⟩, ⟨.tags, value.tags⟩,
       ⟨.parameterTemplate, value.parameter_template⟩])
-    let value : DeclInfo := { value with
-      default_template := value.default_template.or ((value.templates.entries[0]?).map (fun (template : DefinitionTemplate) => template.label)) }
     return json% {
       names: $(value.names),
       tags: $(value.tags), var_name: $(value.var_name), kind: $(value.kind),
       wrapper_index: $(value.wrapper_index), alias_target: $(value.alias_target),
-      templates: $templates, default_template: $(value.default_template),
+      templates: $templates,
       calc_symbol: $(value.calc_symbol), parameter_template: $parameterTemplates,
       extra: $(value.extra), arity: $(facts.arity),
       binder_infos: $(facts.binder_infos.map binderName),

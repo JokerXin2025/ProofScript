@@ -8,6 +8,21 @@
     --proof-text-font-tt: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
 }
 
+/* A standalone `#page elab` expression is a centred display formula. It shares the
+   inline formula's font metrics so the two sizes match. */
+.proof-elab {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    margin: 1em 0;
+    text-align: center;
+    overflow-x: auto;
+    color: var(--paper-ink);
+    font-family: var(--proof-text-font-sf);
+    font-size: 16px;
+    line-height: 1.8;
+}
+
 /* The source button stays hidden until the ProofText card is hovered or keyboard-focused. */
 .proof-text-card > .proof-text-flip-button {
     display: flex;
@@ -122,7 +137,7 @@
 
 .proof-text ul,
 .proof-text ol {
-    margin: 20 0 24px;
+    margin: 20px 0 24px;
 }
 
 .proof-text ul {
@@ -136,7 +151,7 @@
 
 .proof-text li {
     position: relative;
-    margin: 10 0;
+    margin: 10px 0;
     padding-left: 36px;
 }
 
@@ -168,7 +183,7 @@
     margin: 26px 0;
     padding: 18px 22px 18px 54px;
     border: 0;
-    border-radius: 10;
+    border-radius: 10px;
     background: #f5f8f9;
     color: #4a6170;
 }

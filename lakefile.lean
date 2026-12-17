@@ -21,7 +21,7 @@ lean_lib ProofScript
 lean_lib Test where
   roots := #[
     `Test.SharedDeclInfo,
-    -- `Test.«ECNU20260523-Problem22»,
+    `Test.«ECNU20260523-Problem22»,
     `Test.ClassicalFormula,
     `Test.PageComponent.Title,
     `Test.PageComponent.Figure,
@@ -36,6 +36,7 @@ lean_lib Test where
     `Test.PageTheoremExpressionBoundaries,
     `Test.PageStrategyGallery,
     `Test.PageBetaReduction,
+    `Test.PageBodyOnlyLambda,
   ]
 
 lean_exe proofscriptModuleExport where

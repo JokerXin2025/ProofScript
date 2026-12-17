@@ -50,43 +50,43 @@ decl_info Real.sqrt { names := [{ lang := zh, value := "平方根" }], templates
   { label := "root", lang := en, content := template%:100 ${ "\\sqrt{" arg(0) "}" }$ }
 ] }
 decl_info Nat.factorial { names := [{ lang := zh, value := "阶乘" }] }
-decl_info tsum { names := [{ lang := zh, value := "无穷级数" }], default_template := "display", templates := [
-  { label := "formula", content := template% ${ "\\sum_{" binder(0, 1) "=0}^{\\infty}" body(0, 1) }$ },
+decl_info tsum { names := [{ lang := zh, value := "无穷级数" }], templates := [
   { label := "display", lang := zh, content := template% ${ "\\displaystyle\\sum_{" binder(0, 1) "=0}^{\\infty}" body(0, 1) }$ },
   { label := "display", lang := en, content := template% ${ "\\displaystyle\\sum_{" binder(0, 1) "=0}^{\\infty}" body(0, 1) }$ },
+  { label := "formula", content := template% ${ "\\sum_{" binder(0, 1) "=0}^{\\infty}" body(0, 1) }$ },
   { label := "function", lang := zh, content := template% ${ "\\operatorname{tsum}(" arg(0) ")" }$ },
   { label := "function", lang := en, content := template% ${ "\\operatorname{tsum}(" arg(0) ")" }$ }
 ] }
-decl_info Finset.sum { names := [{ lang := zh, value := "有限求和" }], default_template := "display", templates := [
-  { label := "formula", content := template% ${ "\\sum_{" binder(1, 1) "\\in " arg(0) "}" body(1, 1) }$ },
+decl_info Finset.sum { names := [{ lang := zh, value := "有限求和" }], templates := [
   { label := "display", lang := zh, content := template% ${ "\\displaystyle\\sum_{" binder(1, 1) "\\in " arg(0) "}" body(1, 1) }$ },
   { label := "display", lang := en, content := template% ${ "\\displaystyle\\sum_{" binder(1, 1) "\\in " arg(0) "}" body(1, 1) }$ },
+  { label := "formula", content := template% ${ "\\sum_{" binder(1, 1) "\\in " arg(0) "}" body(1, 1) }$ },
   { label := "function", lang := zh, content := template% ${ "\\operatorname{sum}(" arg(0) "," arg(1) ")" }$ },
   { label := "function", lang := en, content := template% ${ "\\operatorname{sum}(" arg(0) "," arg(1) ")" }$ }
 ] }
-decl_info intervalIntegral { names := [{ lang := zh, value := "区间积分" }], default_template := "display", templates := [
-  { label := "formula", content := template% ${ "\\int_{" arg(1) "}^{" arg(2) "}" body(0, 1) "\\,\\mathrm{d}" binder(0, 1) }$ },
+decl_info intervalIntegral { names := [{ lang := zh, value := "区间积分" }], templates := [
   { label := "display", lang := zh, content := template% ${ "\\displaystyle\\int_{" arg(1) "}^{" arg(2) "}" body(0, 1) "\\,\\mathrm{d}" binder(0, 1) }$ },
   { label := "display", lang := en, content := template% ${ "\\displaystyle\\int_{" arg(1) "}^{" arg(2) "}" body(0, 1) "\\,\\mathrm{d}" binder(0, 1) }$ },
+  { label := "formula", content := template% ${ "\\int_{" arg(1) "}^{" arg(2) "}" body(0, 1) "\\,\\mathrm{d}" binder(0, 1) }$ },
   { label := "function", lang := zh, content := template% ${ "\\operatorname{integral}(" arg(0) "," arg(1) "," arg(2) ")" }$ },
   { label := "function", lang := en, content := template% ${ "\\operatorname{integral}(" arg(0) "," arg(1) "," arg(2) ")" }$ }
 ] }
-decl_info deriv { names := [{ lang := zh, value := "导数" }], default_template := "formula", templates := [
+decl_info deriv { names := [{ lang := zh, value := "导数" }], templates := [
   { label := "formula", content := template%:90 ${ arg(0) "'(" arg(1) ")" }$ },
   { label := "derivative", lang := zh, content := template%:90 ${ "\\frac{\\mathrm{d}}{\\mathrm{d}x}" arg(0) "\\big|_{x=" arg(1) "}" }$ },
   { label := "derivative", lang := en, content := template%:90 ${ "\\frac{\\mathrm{d}}{\\mathrm{d}x}" arg(0) "\\big|_{x=" arg(1) "}" }$ }
 ] }
-decl_info Membership.mem { names := [{ lang := zh, value := "属于" }], default_template := "formula", templates := [
+decl_info Membership.mem { names := [{ lang := zh, value := "属于" }], templates := [
   { label := "formula", content := template%:50 ${ arg(1) "\\in " arg(0) }$ },
   { label := "membership", lang := zh, content := template%:50 ${ arg(1) "\\in " arg(0) }$ },
   { label := "membership", lang := en, content := template%:50 ${ arg(1) "\\in " arg(0) }$ }
 ] }
-decl_info Complex { names := [{ lang := en, value := "ℂ" }], default_template := "formula", templates := [
+decl_info Complex { names := [{ lang := en, value := "ℂ" }], templates := [
   { label := "formula", content := template%:100 ${ "\\mathbb{C}" }$ },
   { label := "number-set", lang := zh, content := template%:100 ${ "\\mathbb{C}" }$ },
   { label := "number-set", lang := en, content := template%:100 ${ "\\mathbb{C}" }$ }
 ] }
-decl_info Complex.I { names := [{ lang := en, value := "i" }], default_template := "formula", templates := [
+decl_info Complex.I { names := [{ lang := en, value := "i" }], templates := [
   { label := "formula", content := template%:100 ${ "\\mathrm{i}" }$ },
   { label := "imaginary", lang := zh, content := template%:100 ${ "\\mathrm{i}" }$ },
   { label := "imaginary", lang := en, content := template%:100 ${ "\\mathrm{i}" }$ }
@@ -227,10 +227,10 @@ decl_info Finset { names := [{ lang := zh, value := "有限集合" }], templates
   { label := "type", lang := zh, content := template% { arg(0) "的有限集合" } },
   { label := "type", lang := en, content := template% { "finite subsets of " arg(0) } }
 ] }
-decl_info Finset.prod { names := [{ lang := zh, value := "有限乘积" }], default_template := "display", templates := [
-  { label := "formula", content := template% ${ "\\prod_{" binder(1, 1) "\\in " arg(0) "}" body(1, 1) }$ },
+decl_info Finset.prod { names := [{ lang := zh, value := "有限乘积" }], templates := [
   { label := "display", lang := zh, content := template% ${ "\\displaystyle\\prod_{" binder(1, 1) "\\in " arg(0) "}" body(1, 1) }$ },
   { label := "display", lang := en, content := template% ${ "\\displaystyle\\prod_{" binder(1, 1) "\\in " arg(0) "}" body(1, 1) }$ },
+  { label := "formula", content := template% ${ "\\prod_{" binder(1, 1) "\\in " arg(0) "}" body(1, 1) }$ },
   { label := "call", lang := zh, content := template%:90 ${ "\\operatorname{乘积}(" arg(0) "," arg(1) ")" }$ },
   { label := "call", lang := en, content := template%:90 ${ "\\operatorname{prod}(" arg(0) "," arg(1) ")" }$ }
 ] }

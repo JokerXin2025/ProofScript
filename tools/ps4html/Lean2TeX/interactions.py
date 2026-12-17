@@ -11,7 +11,7 @@ from .builtin_styles import ACTIVE_KEYS, STYLE_BY_KEY, target_for_node
 from .numerals import numeral_styles
 from .universes import sort_styles
 from .mixed import ATOM, STYLES, eligible_literals
-from .macros import DISPLAY_KINDS
+from .macros import DISPLAY_KINDS, choose_template
 from .names import select_name
 import html
 
@@ -34,7 +34,7 @@ class ExpressionInteractions:
         self._render_depth = 0
 
     def add_root(self, root, mapping, registry, language, parent_mode,
-                  declaration_names=None, theorem_names=None, *, selections=None, label=None):
+                  declaration_names=None, theorem_names=None, *, selections=None):
         self._root_count += 1
         root_id = f"r{self._root_count}"
         dependencies = set()
@@ -42,8 +42,7 @@ class ExpressionInteractions:
         template_keys = set()
         initial = {target.as_key(): value for target, value in (selections or {}).items()}
         visible_root = visible_node(root)
-        root_key = self._key(visible_root, "")
-        html_literals = eligible_literals(root, registry, language, selections) if parent_mode == "text" else set()
+        html_literals = eligible_literals(root, registry) if parent_mode == "text" else set()
         mixed_root = bool(html_literals and visible_root.kind != "literal")
 
         def serialize(node):
@@ -67,16 +66,13 @@ class ExpressionInteractions:
                     theorem=category == "theorem", lean_last_component=last)
             metadata = {name: value for name, value in node.metadata.items() if name in (
                 "leanName", "headConst", "originalExprKind", "isArrow", "literalKind",
-                "fvarId", "bindId", "bindRef", "rawArgumentCount")}
+                "fvarId", "bindId", "bindRef", "rawArgumentCount", "bodyOnly")}
             if node.kind in DISPLAY_KINDS and node.metadata.get("headConst"):
                 macro = registry.get(node.macro_name)
-                requested = initial.get(key, label if node is visible_root else None)
-                selected = registry.template_for(macro, requested, node, language) if macro else None
+                selected = choose_template(macro, node, language) if macro else None
                 identity = {"label": selected.label, "lang": selected.language} if selected else None
                 metadata["templateIdentity"] = identity
                 self.occurrences[mapping[id(node)]]["details"]["templateIdentity"] = identity
-            if label is not None and node is visible_root and root_key is not None:
-                metadata["requestedTemplate"] = label
             if mixed_root and node is visible_root:
                 metadata["mixedRoot"] = True
             if node.kind == "literal" and node.metadata.get("literalKind") == "literal.str":
@@ -118,10 +114,11 @@ class ExpressionInteractions:
             if macro is None or not macro.templates:
                 continue
             catalog[key] = {
-                "default": macro.default_label, "kind": macro.kind, "arity": macro.arity,
-                "templates": [{"label": item.label, "lang": item.language,
+                "kind": macro.kind,
+                "templates": [{"ordinal": item.ordinal, "label": item.label, "lang": item.language,
                                "mode": item.mode, "content": item.content,
                                "precedence": item.precedence,
+                               "requiredArguments": item.required_arguments,
                                "autoArity": item.auto_arity,
                                "argumentIndices": list(item.argument_indices),
                                "instructions": [instruction.as_dict() for instruction in item.instructions]}

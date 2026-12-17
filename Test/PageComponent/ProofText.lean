@@ -23,8 +23,8 @@ set_option pageBuild true
 
   \"{一段带有 \i{段内格式} 的引用文字。}
 
-  \elab(expected := "Nat → Nat"){
-    fun x : Nat => x + 1
-  }
+  \elab{(fun x : Nat => x + 1 : Nat → Nat)}
 
 }
+
+#page elab { fun x : Nat => x + 1 }

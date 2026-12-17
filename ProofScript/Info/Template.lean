@@ -26,6 +26,8 @@ structure TemplateContent where
   mode : DisplayMode := .formula
   precedence : Option Nat := none
   auto_arity : Bool := true
+  /-- Number of leading raw arguments consumed by the template; `raw n` gives `n + 1`, and 0 means none. -/
+  absorbed_arguments : Nat := 0
   parts : Array TemplatePart := #[]
 deriving BEq, ToJson, Inhabited
 
@@ -55,7 +57,7 @@ syntax templateBodyPrec : templateAtom
 declare_syntax_cat templateTextPart
 syntax templateAtom : templateTextPart
 syntax (name := templateInlineMath) &"$" templateAtom+ &"$" : templateTextPart
-syntax templateRaw := &"raw"
+syntax templateRaw := &"raw" (num)?
 syntax (name := templateText) "template%" (templatePriority)? (templateRaw)? "{" templateTextPart* "}" : term
 syntax (name := templateFormula) "template%" (templatePriority)? (templateRaw)? "${" templateTextPart* "}$" : term
 
@@ -95,6 +97,9 @@ private def decodeTemplateAtom : TSyntax `templateAtom → CoreM TemplateAtom
 | stx =>
     throwErrorAt stx "expected a template fragment"
 
+private def templateRawCount? (raw : Syntax) : Option Syntax :=
+  raw.getArgs[0]? >>= fun rawNode => rawNode[1].getArgs[0]?
+
 instance : InfoCodec TemplateContent where
   decode stx := do
     unless stx.raw.isOfKind ``templateText || stx.raw.isOfKind ``templateFormula do
@@ -108,6 +113,12 @@ instance : InfoCodec TemplateContent where
         | none => throwErrorAt priority "expected a numeric template precedence"
     if precedence.any (· > Parser.maxPrec) then
       throwErrorAt stx.raw[1] "precedence exceeds Lean's parser maximum"
+    let absorbed ← match templateRawCount? stx.raw[2] with
+      | none => pure 0
+      | some count =>
+        match count.isNatLit? with
+        | some value => pure (value + 1)
+        | none => throwErrorAt count "expected a natural number argument index"
     let mut result := #[]
     for raw in stx.raw[4].getArgs do
       let part : TSyntax `templateTextPart := ⟨raw⟩
@@ -119,7 +130,8 @@ instance : InfoCodec TemplateContent where
           throwErrorAt part "expected a template fragment or mode switch"
         let atoms ← part.raw[1].getArgs.mapM fun atom => decodeTemplateAtom ⟨atom⟩
         result := result.push (.modeSwitch atoms)
-    return { mode, precedence, auto_arity := stx.raw[2].getArgs.isEmpty, parts := result }
+    let auto_arity := stx.raw[2].getArgs.isEmpty
+    return { mode, precedence, auto_arity, absorbed_arguments := absorbed, parts := result }
 
 def TemplateContent.atoms (content : TemplateContent) : Array TemplateAtom :=
   content.parts.flatMap fun part =>
@@ -219,6 +231,8 @@ instance : InfoCodec ParameterTemplateContent where
     let mode := if stx.raw.isOfKind ``templateText then DisplayMode.text else .formula
     if stx.raw[1].getArgs[0]?.isSome then
       throwErrorAt stx.raw[1] "parameter templates do not take a precedence"
+    if (templateRawCount? stx.raw[2]).isSome then
+      throwErrorAt stx.raw[2] "parameter templates do not take a raw argument count"
     let mut result := #[]
     for raw in stx.raw[4].getArgs do
       let part : TSyntax `templateTextPart := ⟨raw⟩

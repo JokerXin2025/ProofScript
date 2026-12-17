@@ -13,26 +13,15 @@ namespace ProofScript.ProofText
 
 open Lean Parser
 
-structure ElabOptions where
-  template : Option String := none
-  expected : Option String := none
-  deriving Inhabited
-
 structure ElabTerm where
-  options : ElabOptions := {}
   source : String
   expr : Option Expr := none
   ref : Option Json := none
   sourcePos? : Option (String.Pos.Raw × String.Pos.Raw) := none
   deriving Inhabited
 
-instance : ToJson ElabOptions where
-  toJson options := json% {
-    template: $(options.template), expected: $(options.expected) }
-
 instance : ToJson ElabTerm where
   toJson term := json% {
-    template: $(term.options.template), expected: $(term.options.expected),
     source: $(term.source), expr: $(term.ref) }
 
 inductive ReferenceKind where
@@ -135,28 +124,6 @@ def appendInline (out : Array Inline) (item : Inline) : Array Inline :=
 def appendInlines (out : Array Inline) (items : Array Inline) : Array Inline :=
   items.foldl appendInline out
 
-def parseElabOptions (source : String) : Except String ElabOptions := do
-  let mut result : ElabOptions := {}
-  for raw in source.splitOn "," do
-    let item := raw.trimAscii.toString
-    if item.isEmpty then continue
-    let parts := item.splitOn ":="
-    let #[key, value] := parts.toArray
-      | throw "invalid \\elab option; expected 'name := \"value\"'"
-    let value := value.trimAscii.toString
-    unless value.length >= 2 && value.startsWith "\"" && value.endsWith "\"" do
-      throw "invalid \\elab option value; expected a string literal"
-    let value := value.drop 1 |>.dropEnd 1 |>.toString
-    match key.trimAscii.toString with
-    | "template" =>
-        unless result.template.isNone do throw "duplicate \\elab option 'template'"
-        result := { result with template := some value }
-    | "expected" =>
-        unless result.expected.isNone do throw "duplicate \\elab option 'expected'"
-        result := { result with expected := some value }
-    | _ => throw s!"unknown \\elab option '{key.trimAscii}'"
-  return result
-
 /-- Scan a `{...}` block containing a Lean term, balancing braces while respecting
     Lean string literals, character literals, line comments, and block comments. -/
 partial def scanLeanBraced (c : Cursor) (openPos : String.Pos.Raw) :
@@ -199,44 +166,13 @@ partial def scanLeanBraced (c : Cursor) (openPos : String.Pos.Raw) :
         else loop next depth 0 false
   loop c 1 0 false
 
-partial def scanElabOptionsParens (c : Cursor) (openPos : String.Pos.Raw) :
-    Except ParseError (String × Cursor) :=
-  let bodyStart := c.pos
-  let rec loop (cur : Cursor) (depth : Nat) (inString : Bool) (escaped : Bool) :
-      Except ParseError (String × Cursor) :=
-    match cur.curr? with
-    | none => failAt openPos cur.pos "unclosed \\elab options"
-    | some ch =>
-        let next := cur.next
-        if inString then
-          if escaped then loop next depth true false
-          else if ch == '\\' then loop next depth true true
-          else if ch == '"' then loop next depth false false
-          else loop next depth true false
-        else if ch == '"' then loop next depth true false
-        else if ch == '(' then loop next (depth + 1) false false
-        else if ch == ')' then
-          if depth == 1 then .ok (c.extract bodyStart cur.pos, next)
-          else loop next (depth - 1) false false
-        else loop next depth false false
-  loop c 1 false false
-
 def parseElabCommand (c : Cursor) (cmdStart : String.Pos.Raw) :
     Except ParseError (ElabTerm × Cursor) := do
-  let (afterOpts, options) ←
-    if c.curr? == some '(' then
-      let optOpen := c.pos
-      let (rawOpts, rest) ← scanElabOptionsParens c.next optOpen
-      match parseElabOptions rawOpts with
-      | .ok opts => pure (rest, opts)
-      | .error msg => failAt optOpen rest.pos msg
-    else
-      pure (c, {})
-  unless afterOpts.curr? == some '{' do
-    failAt cmdStart afterOpts.pos "\\elab expects '{...}'"
-  let braceOpen := afterOpts.pos
-  let (source, range, rest) ← scanLeanBraced afterOpts.next braceOpen
-  return ({ options, source, sourcePos? := some range }, rest)
+  unless c.curr? == some '{' do
+    failAt cmdStart c.pos "\\elab expects '{...}'"
+  let braceOpen := c.pos
+  let (source, range, rest) ← scanLeanBraced c.next braceOpen
+  return ({ source, sourcePos? := some range }, rest)
 
 /-- Scan `#* {...}#*` raw content.
     When `hashCount == 0`, nested `{` and `}` are balanced.
@@ -587,14 +523,7 @@ def proofTextBodyFn : ParserFn := fun c s => Id.run do
             else
               cur := afterCode
           else if startsWithAt c next "elab" then
-            let mut ep : String.Pos.Raw := ⟨next.byteIdx + 4⟩
-            if !c.atEnd ep && c.get ep == '(' then
-              let mut pDepth := 1
-              ep := c.next ep
-              while !c.atEnd ep && pDepth > 0 do
-                if c.get ep == '(' then pDepth := pDepth + 1
-                else if c.get ep == ')' then pDepth := pDepth - 1
-                ep := c.next ep
+            let ep : String.Pos.Raw := ⟨next.byteIdx + 4⟩
             if !c.atEnd ep && c.get ep == '{' then
               cur := skipLeanBracedRaw c (c.next ep)
             else

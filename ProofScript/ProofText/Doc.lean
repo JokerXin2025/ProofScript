@@ -39,7 +39,7 @@ ProofText 是 ProofScript 内置的 TeX 风格标记语言 DSL，主要供 \code
 #page (label := «sec-full-example», lang := zh) sub title { 2. 完整示例 }
 
 #page (lang := zh) text ###{
-以下示例展示 \code{#page text} 支持的段内与段落元素，其中包括引用块与 elab 块：
+以下示例展示 \code{#page text} 支持的段内元素与段落元素，其中包括引用块与段内 elab：
 }###
 
 #page code ["lean"] r##"
@@ -60,9 +60,7 @@ ProofText 是 ProofScript 内置的 TeX 风格标记语言 DSL，主要供 \code
 
 \"{一段带有 \i{段内格式} 的引用文字。}
 
-\elab(expected := "Nat → Nat"){
-fun x : Nat => x + 1
-}
+\elab{(fun x : Nat => x + 1 : Nat → Nat)}
 }
 "##
 
@@ -78,7 +76,7 @@ theorem example : True := by
 #page (label := «sec-whitespace», lang := zh) sub title { 3. 空白字符、换行与段落规则 }
 
 #page (lang := zh) text ###{
-\+{ \b{空白合并}：段内连续的空白字符（普通空格 \code{' '}、制表符 \code{'\t'}、回车 \code{'\r'}、换行 \code{\n}）在两个段内元素之间\b{至多输出一个空格}；单次换行与普通空格同样只输出一个空格。在 \code{$...$}、\code{\code{...}}、\code{\elab(...){...}}、\code{\link[url]} 之内，空白保持原样。 }
+\+{ \b{空白合并}：段内连续的空白字符（普通空格 \code{' '}、制表符 \code{'\t'}、回车 \code{'\r'}、换行 \code{\n}）在两个段内元素之间\b{至多输出一个空格}；单次换行与普通空格同样只输出一个空格。在 \code{$...$}、\code{\code{...}}、\code{\elab{...}}、\code{\link[url]} 之内，空白保持原样。 }
 \+{ \b{显式空格 \code{\ }}：反斜杠后紧跟一个空格字符输出一个空格，该空格\b{不计入}上述合并计数；因此它与相邻的普通空白会各自输出空格，例如 \code{a\  b}（显式空格后紧跟一个普通空格）输出两个空格。 }
 \+{ \b{单次换行（换一行）}：在同一个段落内部，两行段内内容之间的单次换行 \code{\n} 与其两侧的普通空白合并为一个空格，且不切换段落。容器开闭大括号之后与之前的首尾空白/换行不产生空格。 }
 \+{ \b{连续换行（连换两行及以上）}：连续两次或更多次换行（即至少包含一个空行）将结束当前段落并开启下一段落；连续换更多行不会开启更多新段落。 }
@@ -105,7 +103,7 @@ theorem example : True := by
   \-{ 若相邻列表项类型不同（无序切换为有序，或反之），则开启新的列表块。 }
 }
 \+{ \b{递归嵌套（子段落）}：
-  \-{ \code{\-{...}}、\code{\+{...}}、\code{\<num>{...}} 的花括号内部递归解析为完整的 \code{Array Block}，因此列表项下可以包含多个子段落、嵌套的无序/有序列表、引用块及 elab 块（示例见下方）： }
+  \-{ \code{\-{...}}、\code{\+{...}}、\code{\<num>{...}} 的花括号内部递归解析为完整的 \code{Array Block}，因此列表项下可以包含多个子段落、嵌套的无序/有序列表及引用块（示例见下方）： }
 }
 }###
 
@@ -123,7 +121,7 @@ theorem example : True := by
 #page (label := «sec-quotes», lang := zh) sub sub title { 4.2 引用块 }
 
 #page (lang := zh) text ###{
-\code{\"{...}} 表示引用块（\code{Block.quote (content : Array Block)}）。花括号内部递归解析为完整的 \code{Array Block}，可包含多段落、列表、elab 块及嵌套引用块（示例见下方）：
+\code{\"{...}} 表示引用块（\code{Block.quote (content : Array Block)}）。花括号内部递归解析为完整的 \code{Array Block}，可包含多段落、列表及嵌套引用块（示例见下方）：
 }###
 
 #page code ["lean"] r##"
@@ -153,17 +151,21 @@ def singleton (x : Nat) : List Nat :=
   {x}
 "##
 
-#page (label := «sec-elab», lang := zh) sub sub title { 4.4 Elaboration 块与段内 Elab }
+#page (label := «sec-elab», lang := zh) sub sub title { 4.4 Lean 表达式：\code{#page elab} 与段内 \code{\elab} }
 
 #page (lang := zh) text ###{
-\code{\elab(...){...}} 或 \code{\elab{...}} 用于在当前 Lean 环境中 elaboration 一个 Lean 表达式，并由 PS4HTML 的表达式渲染器渲染：
+独立的 Lean 表达式使用顶层页面组件 \code{#page elab {...}}。它与 \code{#page code} 并列，在当前 Lean 环境中 elaboration 一个 Lean 项，并由 PS4HTML 渲染为独立的展示公式：
+}###
 
-\-{ 圆括号 \code{(...)} 为可选配置，支持逗号分隔的 \code{template := "..."} 和 \code{expected := "..."}。 }
-\-{ 花括号 \code{{...}} 内为 Lean 表达式（按 Lean 字符串、字符字面量、行注释 \code{--}、块注释 \code{/- ... -/} 及花括号平衡扫描）。 }
-\-{ \b{段落元素 vs 段内元素判定规则}：
-  \-{ 当通过连续换行（\code{\n\n}）开启新段落后（或处于块容器开头、或前一个块级元素结束后的新行开头）\b{立刻使用} \code{\elab(...){...}}，且其闭合 \code#{}}}# 之后到行尾/容器末尾没有其它同行段内内容时，将其视为\b{段落元素}（\code{Block.elab}，公式模式渲染）。 }
-  \-{ 否则（例如：在普通段落文字之后仅换一行 \code{\n} 使用 \code{\elab{...}}、或在段内文本中间使用、或同行后面紧跟其它段内文本），将其视为\b{段内元素}（\code{Inline.elab}，行内模式渲染）。 }
-}
+#page code ["lean"] r##"
+#page elab { fun x : Nat => x + 1 }
+"##
+
+#page (lang := zh) text ###{
+\-{ \b{语法}：\code{#page elab {...}}，花括号内为一个 Lean 项，由 Lean 解析器读取，字符串、注释与嵌套花括号均由 Lean 处理。 }
+\-{ \b{元数据}：\code{#page elab} 不接受 \code{label} 与 \code{lang}，表达式没有可翻译的文本，因此不参与 \code{i18n.lean} 的多语言支持。 }
+\-{ \b{段内 \code{\elab}}：\code{\elab{...}} 可出现在段落中的任意位置，渲染为行内公式（\code{Inline.elab}），段落开头的写法同样是段内元素，与同段的其它内容组成段落。花括号内的 Lean 项按 Lean 字符串、字符字面量、行注释 \code{--}、块注释 \code{/- ... -/} 及花括号平衡扫描。 }
+\-{ \b{类型标注}：\code{\elab} 不接受任何圆括号选项；需要指定目标类型时使用 Lean 类型标注 \code{(... : T)}，例如 \code{\elab{(fun x : Nat => x + 1 : Nat → Nat)}}。 }
 }###
 
 #page (label := «sec-inline», lang := zh) sub title { 5. 段内语法 }

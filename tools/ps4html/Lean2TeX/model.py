@@ -90,6 +90,8 @@ class DisplayTemplate:
     argument_indices: tuple[int, ...]
     instructions: tuple[TemplateInstruction, ...]
     binder_requirements: dict[int, int]
+    ordinal: int
+    required_arguments: int
 
     @property
     def identity(self) -> tuple[str, str | None]:
@@ -117,7 +119,6 @@ class Macro:
     kind: str
     arity: int
     templates: tuple[DisplayTemplate, ...]
-    default_label: str | None
 
 @dataclass(frozen=True)
 class RenderTarget:

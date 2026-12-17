@@ -1,7 +1,7 @@
 .declaration-search-dialog {
     flex-direction: column;
-    width: min(720, calc(100vw - 48px));
-    height: min(760, calc(100vh - 48px));
+    width: min(720px, calc(100vw - 48px));
+    height: min(760px, calc(100vh - 48px));
     padding: 24px;
     overflow: hidden;
 }
@@ -38,7 +38,7 @@
 .declaration-search-form input {
     width: 100%;
     box-sizing: border-box;
-    padding: 10 12px;
+    padding: 10px 12px;
     border: 1px solid var(--border-color);
     border-radius: 7px;
     color: var(--text-color);
@@ -178,7 +178,7 @@
 .declaration-search-result-tag {
     display: inline-flex;
     align-items: center;
-    min-height: 20;
+    min-height: 20px;
     box-sizing: border-box;
     padding: 1px 8px;
     border: 1px solid #cbd5e1;

@@ -6,7 +6,7 @@ import hashlib
 import re
 from dataclasses import dataclass, replace
 
-from .macros import DISPLAY_KINDS, MacroRegistry
+from .macros import DISPLAY_KINDS, MacroRegistry, choose_template
 from .builtin_styles import STYLE_BY_KEY, target_for_node
 from .numerals import numeral_styles
 from .universes import sort_styles
@@ -14,6 +14,16 @@ from .mixed import atom, eligible_literals, split_math
 from .interactions import TEXT_MARKER
 from .names import select_name
 from .model import DisplayNode, DisplayTemplate, RenderDiagnostic, RenderLimitError, RenderTarget, visible_node
+
+
+def _bare_body(node: DisplayNode) -> DisplayNode:
+    """Return the body beneath a body-only lambda chain, skipping every hidden binder."""
+    current = node
+    while True:
+        inner = visible_node(current.children[2])
+        if inner.kind != "lambda" or not inner.metadata.get("bodyOnly"):
+            return current.children[2]
+        current = inner
 
 
 _PHRASE_PLACEHOLDER = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)\}")
@@ -58,7 +68,6 @@ class LayoutRenderer:
     def render(
         self,
         node: DisplayNode,
-        label: str | None = None,
         parent_mode: str = "text",
         language: str = "zh",
         interactions=None,
@@ -74,11 +83,11 @@ class LayoutRenderer:
         self.fragments = fragments or {}
         self.selections = selections or {}
         self.root_node = visible_node(node)
-        self.html_literals = (eligible_literals(self.root_node, self.registry, language, self.selections)
+        self.html_literals = (eligible_literals(self.root_node, self.registry)
                               if parent_mode == "text" and self.interactions is not None else set())
         self.mixed_root = bool(self.html_literals and self.root_node.kind != "literal")
         self.literal_fragments = {}
-        rendered = self._render(node, label)
+        rendered = self._render(node, None)
         if "[[PS4HTML-LITERAL-" in rendered.tex:
             def wrap_math(part):
                 fragment = self.interactions.new_fragment(self.fragments[id(self.root_node)])
@@ -162,11 +171,9 @@ class LayoutRenderer:
         # A built-in display kind must not accidentally use a same-named declaration.
         macro = self.registry.get(node.macro_name) if node.metadata.get("headConst") and kind in DISPLAY_KINDS else None
         if macro is not None:
-            key = RenderTarget("constant", node.metadata.get("leanName", node.macro_name))
-            label = self.selections.get(key, requested if node is self.root_node else None)
-            template = self.registry.template_for(macro, label, node, language=self.language)
+            template = choose_template(macro, node, self.language)
             if template is not None:
-                return self._render_macro(node, template, requested)
+                return self._render_constant_call(node, template, requested)
             name = node.metadata.get("leanName", node.macro_name)
             head = _Rendered(self._constant(select_name(self.declaration_names.get(name, []),
                                                         self.language, name)))
@@ -193,6 +200,8 @@ class LayoutRenderer:
             rendered = [self._render(child, requested) for child in node.children]
             return self._render_application(rendered, style)
         if kind == "lambda":
+            if node.metadata.get("bodyOnly"):
+                return self._render(_bare_body(node), requested)
             return self._render_chain(node, requested)
         if kind == "forall":
             return self._render_chain(node, requested)
@@ -241,6 +250,14 @@ class LayoutRenderer:
                                        for item in rendered[1:]], ",", self.MAX_OUTPUT_CHARACTERS, "TeX output")
             tex = f"{head}\\left({args}\\right)"
         return _Rendered(tex, precedence=90, fixity="application", associativity="left", identity=identity)
+
+    def _render_constant_call(self, node, template: DisplayTemplate, requested) -> _Rendered:
+        head = self._render_macro(node, template, requested)
+        extra = node.children[template.required_arguments:]
+        if not extra:
+            return head
+        style = self.selections.get(RenderTarget("builtin", "application"), "call")
+        return self._render_application([head, *(self._render(child, requested) for child in extra)], style)
 
     def _render_macro(self, node, template: DisplayTemplate, requested) -> _Rendered:
         self._check_length(len(template.content), self.MAX_OUTPUT_CHARACTERS, "macro template")
@@ -334,7 +351,8 @@ class LayoutRenderer:
         terminal = node.children[2]
         while True:
             inner = visible_node(terminal)
-            if inner.kind != kind or (kind == "forall" and inner.metadata.get("isArrow") != arrow):
+            if inner.kind != kind or inner.metadata.get("bodyOnly") or \
+                    (kind == "forall" and inner.metadata.get("isArrow") != arrow):
                 break
             if inner is not terminal:
                 # Keep an independently addressable transparent wrapper's

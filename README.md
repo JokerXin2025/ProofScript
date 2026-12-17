@@ -30,7 +30,7 @@ python3 -m pip install -e ./tools/ps4html
 After configuring the Lean project's ProofScript dependency and running `lake update`, use
 `lake build MyLibrary:ps4html` (replace `MyLibrary` with your Lean library name) to generate
 `.PS4HTML/build/index.html`, then `ps4html serve` to preview it.
-See [`examples/site/`](examples/site/) and the [PS4HTML guide](tools/ps4html/README.md).
+See the [PS4HTML guide](tools/ps4html/README.md).
 Computation pages additionally need Node, Emscripten, and a matching Lean/Wasm runtime.
 Each script step has framework-owned `$ruleId` and `$branches`; recorder-owned fields such as `$target_before` and `$target_after` use tagged values. Rebuild old exports; see [Page Export](#page-export).
 
@@ -595,7 +595,7 @@ Lean.Elab.Tactic.withRollback do
 
 To supply your own expression and native `MData`, return `RecordedValue.expression expr` instead. `record_value "term" expr` uses the default `Expr` instance; `record_value "term" (RecordedValue.expression expr)` preserves the supplied expression. The default reader adds `ProofScript.userName` and `ProofScript.type`. The naming descriptor is a string on free variables and binder nodes; `decl:<name>` also freezes that declaration's `decl_info` for naming, without adding a citation. All scalar metadata, including custom keys, is always exported without an enable switch. Nested keys use the outermost value. The dedicated `let` recorder exports `name`, `type` and `value` when the definition is introduced; later variable references do not copy those fields or generate declaration tooltips.
 
-Declaration display uses one root `templates` list for concept, relation and operator kinds. Each template has its own `auto_arity`: true numbers explicit native binders; false numbers every raw argument. Lean freezes each mapping, precedence (default 60), and selector instructions. The reserved `$infixl` and `$infixr` labels specify left and right associativity; `$infix` has none. Templates require a complete native application; zero-arity constants can also use templates.
+Declaration display uses one root `templates` list for concept, relation and operator kinds. Each template has its own `auto_arity`: true numbers explicit native binders; false numbers every raw argument. In a raw template, `raw n` additionally absorbs `arg(0)` through `arg(n)`: such a template needs `n + 1` arguments, `n` must cover every referenced argument (checked when frozen), and unreferenced absorbed arguments are dropped. Without `n`, the template needs the highest referenced argument plus one. Lean freezes each mapping, precedence (default 60), and selector instructions. The reserved `$infixl` and `$infixr` labels specify left and right associativity; `$infix` has none. Templates require a complete native application; zero-arity constants can also use templates.
 
 ```lean
 decl_info infixl HAdd.hAdd "+" (mode := formula, precedence := 65)
@@ -607,7 +607,7 @@ decl_info templates LE.le + [
 ]
 ```
 
-Symbol shorthands default to formula mode and prepend a reserved template without changing an existing default_template; use `mode := text` for text mode. Ordinary labels, including formula, may have any language or none; lookup tries the current language, none, then English. Root fields replace whole values, while extra still merges by key. Independent writes to the same ordinary root field conflict even when equal. Calc connectors use the final alias target's calc_symbol, falling back to its name; their rendering follows the selected template mode: formula connectors are rendered as math, text connectors as literal text. `import ProofScript` installs no mathematical display preset. See the [Info command guide](docs/Info-Commands-zh.md) for aliases, template removal, grouping and migration. Dynamic `#*` and old nested declaration fields are unsupported.
+Symbol shorthands default to formula mode and prepend their reserved template to the list; use `mode := text` for text mode. The template list order is the default order. Templates a reader switches to are recorded in a per-constant move-to-front list, kept in the page URL and carried across internal links, so they apply throughout the site. Ordinary labels, including formula, may have any language or none; lookup tries the current language, none, then English. Root fields replace whole values, while extra still merges by key. Independent writes to the same ordinary root field conflict even when equal. Calc connectors use the final alias target's calc_symbol, falling back to its name; their rendering follows the selected template mode: formula connectors are rendered as math, text connectors as literal text. `import ProofScript` installs no mathematical display preset. See the [Info command guide](docs/Info-Commands-zh.md) for aliases, template removal, grouping and migration. Dynamic `#*` and old nested declaration fields are unsupported.
 
 Strategies also use `script_recorder foo => do ...`. The runner supplies proof branch labels and the registration supplies the named continuation, so handwritten recorders do not read or repeat this routing information:
 
@@ -635,7 +635,7 @@ Handwritten DSL code schedules captures by statement position. User parameter na
 
 Successful blocks preserve tactic execution; failed blocks roll back Lean state, recorded values and references. Nested blocks reserve stable destinations, so the outer block remains writable afterward. Pure data can be recorded after the final goal closes. External IO, such as LaTeX compilation and resource files, is outside Lean's rollback boundary. Custom `TacticM` code may run before and after `execute`, but the recorder must still reach V0 through `execute`; reusable recorder helpers take `[RecordingStep]` to use their caller's scope.
 
-See the runnable [recording API example](examples/recording/RecordingAPI.lean). Adding a category requires corresponding `RecordParameter (TSyntax \`categoryName)` and `RecordParameterType (TSyntax \`categoryName)` instances in the desired namespace; arrays and optional inputs compose them automatically.
+Adding a category requires corresponding `RecordParameter (TSyntax \`categoryName)` and `RecordParameterType (TSyntax \`categoryName)` instances in the desired namespace; arrays and optional inputs compose them automatically.
 
 Defining script tactics in the style of `macro_rules` / `elab_rules` is not currently supported.
 
@@ -691,8 +691,7 @@ You can create a sibling `i18n.lean` file in the same directory, explicitly `imp
 - Ordinary paragraphs: a run of whitespace (including single newlines) outputs at most one space, blank lines (`\n\n`+) split paragraphs, `\ ` outputs an explicit space that is not merged with adjacent whitespace, and a standalone `\ ` creates an empty paragraph
 - Unordered lists: `\-{...}` (adjacent items separated by a single newline merge, blank lines split into separate lists, supports recursive nested blocks)
 - Ordered lists: `\+{...}` (auto-numbered) or `\<num>{...}` (forced numbering, such as `\4{...}`)
-- Block quotes: `\"{...}` (recursively contains paragraphs, lists, elaboration blocks, etc.)
-- Elaboration blocks: `\elab(...){...}` alone on the first line of a new paragraph
+- Block quotes: `\"{...}` (recursively contains paragraphs, lists, etc.)
 
 ### Inline Structures
 
@@ -708,7 +707,7 @@ You can create a sibling `i18n.lean` file in the same directory, explicitly `imp
 | `\rm{text}` / `\sf{text}` / `\tt{text}` | Serif / Sans-serif (default) / Monospace |
 | `\code{code}` / `\code#{code}#` | Inline code |
 | `$x + y$` | Inline math |
-| `\elab(...){term}` | Inline Lean expression elaboration |
+| `\elab{term}` | Inline Lean expression elaboration |
 | `\link[url]{text}` | Link |
 | `\title{label}` | Heading reference |
 | `\thm{Lean.DeclarationName}` | Theorem reference (fully qualified across modules) |
@@ -791,7 +790,7 @@ set_option dependencyCollection false in
 At any point on a page, use the `#page references` command to output all reference information in the current staging area as a page component. This operation clears the reference staging area. The command does not accept a filename and does not write a separate references JSON file.
 References without configured theorem metadata are collected but omitted from this display.
 
-The [recording example](examples/recording/README.md) records a theorem used only for display and then adds an explicit citation. The [dependency page](examples/site/PS4HTMLDemo/Dependencies.lean) shows both automatic references and citations collected with automatic collection disabled. These literature references are separate from Lean's editor symbol references.
+The recording example records a theorem used only for display and then adds an explicit citation. The dependency page shows both automatic references and citations collected with automatic collection disabled. These literature references are separate from Lean's editor symbol references.
 
 ## Other Page Components
 
@@ -804,6 +803,14 @@ The [recording example](examples/recording/README.md) records a theorem used onl
 def singleton (x : Nat) : List Nat :=
   {x}
 "#
+```
+
+### Lean Expressions
+
+`#page elab { ... }` elaborates a single Lean term in the current environment and renders it as a standalone display formula. It takes no `label` or `lang`, since an expression has no translatable text:
+
+```lean
+#page elab { fun x : Nat => x + 1 }
 ```
 
 ### Arbitrary LaTeX
@@ -992,4 +999,4 @@ PS4HTML is the site generator included in this repository under [`tools/ps4html/
 - Lean2TeX expression-to-TeX rendering with configurable macros and variable names; bilingual Chinese/English proof text, KaTeX display and interactive variable highlighting.
    - Build orchestration for Lean and embedded Lean/Wasm computations, plus browser Worker renderers, local preview serving and the `lean2tex-report.json` diagnostics report. The `script_info` command configures presentation in Lean; artifact manifests select frozen configurations and invocation contracts. Cached rendering does not execute Lean. For example, `script_info «renderCalc» { renderer := «calc» }` selects the calculation renderer.
 
-Install with `python3 -m pip install -e ./tools/ps4html` (Python 3.11+), then run `lake build MyLibrary:ps4html` in a Lean project and `ps4html serve` to preview `.PS4HTML/build/`. `ps4html make --cache` renders existing exports without rebuilding Lean. For computation toolchain requirements and limitations, see the [PS4HTML guide](tools/ps4html/README.md) and the [site example](examples/site/README.md).
+Install with `python3 -m pip install -e ./tools/ps4html` (Python 3.11+), then run `lake build MyLibrary:ps4html` in a Lean project and `ps4html serve` to preview `.PS4HTML/build/`. `ps4html make --cache` renders existing exports without rebuilding Lean. For computation toolchain requirements and limitations, see the [PS4HTML guide](tools/ps4html/README.md).

@@ -19,7 +19,6 @@ inductive DeclField where
 | wrapperIndex
 | aliasTarget
 | templates
-| defaultTemplate
 | calcSymbol
 | parameterTemplate
 | extra (key : String)
@@ -33,7 +32,6 @@ abbrev DeclField.Value : DeclField → Type
 | .wrapperIndex       => OptionalInput Nat
 | .aliasTarget        => OptionalInput DeclarationRef
 | .templates          => DefinitionTemplates
-| .defaultTemplate    => OptionalInput String
 | .calcSymbol         => OptionalInput String
 | .parameterTemplate  => ParameterTemplates
 | .extra _            => Json
@@ -88,7 +86,6 @@ instance : InputField DeclField where
   | "wrapper_index" => .wrapperIndex
   | "alias_target" => .aliasTarget
   | "templates" => .templates
-  | "default_template" => .defaultTemplate
   | "calc_symbol" => .calcSymbol
   | "parameter_template" => .parameterTemplate
   | key => .extra key

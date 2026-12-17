@@ -77,6 +77,15 @@ def _declaration_initial(name: str) -> str:
     return part[0]
 
 
+def strip_macro_scopes(name: object) -> object:
+    """Return the user-facing base of a hygienic name, keeping other names unchanged."""
+    if isinstance(name, str) and "._@." in name:
+        base = name.split("._@.", 1)[0]
+        if base:
+            return base
+    return name
+
+
 def is_anonymous_name(name: object) -> bool:
     return (
         not isinstance(name, str) or not name

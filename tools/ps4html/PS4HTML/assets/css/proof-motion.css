@@ -9,7 +9,7 @@ details.reference-item[open] > .reference-theorems {
 @keyframes sweep {
     0% {
         opacity: 0;
-        transform: translateY(-10) scaleY(0.98);
+        transform: translateY(-10px) scaleY(0.98);
     }
     100% {
         opacity: 1;

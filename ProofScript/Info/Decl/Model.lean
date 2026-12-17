@@ -247,8 +247,6 @@ structure DeclInfo where
   wrapper_index : Option Nat := none
   alias_target : Option DeclarationRef := none
   templates : DefinitionTemplates := {}
-  /-- none selects the final list's first label when frozen; stale labels may fall back. -/
-  default_template : Option String := none
   /-- Plain calc text; aliases consume the final target's value/name instead. -/
   calc_symbol : Option String := none
   /-- Multilingual theorem parameter templates using `template%` with `self`, `type` and `arg(N)`. -/

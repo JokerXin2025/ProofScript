@@ -3,12 +3,11 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-import json
 
 from .expr import flatten_app, unwrap_mdata
 from .macros import MacroRegistry
 from .model import DisplayNode, RenderDiagnostic, RenderLimitError
-from .variable import VariableAllocator, is_anonymous_name, math_name
+from .variable import VariableAllocator, is_anonymous_name, math_name, strip_macro_scopes
 from .numerals import decimal_digits
 
 
@@ -22,7 +21,6 @@ class _Binding:
     binder_kind: str
     binder_occurrence_id: str
     variable_type: str | None
-    variable_value: str | None
 
 
 class SemanticConverter:
@@ -66,8 +64,7 @@ class SemanticConverter:
         node = self.convert(head)
         macro = self.registry.get(structural["name"])
         node.kind = macro.kind if macro is not None else "const"
-        whole, data = unwrap_mdata(expr)
-        node.metadata.update(_occurrence_details(data))
+        whole, _ = unwrap_mdata(expr)
         node.metadata.update(headConst=structural["name"], rawArgumentCount=len(args),
                              originalExprKind=whole.get("kind"))
         return node
@@ -78,11 +75,10 @@ class SemanticConverter:
             raise RenderLimitError(f"Expression conversion exceeds depth limit {self.MAX_DEPTH}")
         self._depth += 1
         try:
-            structural, data = unwrap_mdata(expr, visit=self._visit)
+            structural, _ = unwrap_mdata(expr, visit=self._visit)
             node = self._convert_node(structural, path, bindings, expr)
             if isinstance(structural, dict):
                 node.metadata.setdefault("originalExprKind", structural.get("kind"))
-                node.metadata.update(_occurrence_details(data))
             return node
         finally:
             self._depth -= 1
@@ -119,7 +115,7 @@ class SemanticConverter:
             if is_theorem or chain[-1] in self.registry.theorems:
                 return DisplayNode(name, "theorem", metadata=metadata)
             macro = self.registry.get(name)
-            if macro is not None and macro.templates and macro.arity == 0:
+            if macro is not None and macro.templates:
                 return DisplayNode(macro.name, macro.kind, metadata={
                     **metadata, "headConst": name, "rawArgumentCount": 0,
                 })
@@ -141,8 +137,7 @@ class SemanticConverter:
                                              "leanName": binding.lean_name, "binderInfo": binding.binder_info,
                                              "binderKind": binding.binder_kind,
                                              "binderOccurrenceId": binding.binder_occurrence_id,
-                                             "variableType": binding.variable_type,
-                                             "variableValue": binding.variable_value})
+                                             "variableType": binding.variable_type})
             self._diagnose("L2T003", f"unbound bvar index {index}", path)
             return DisplayNode(f"bvar {index}", "unknown", metadata={"originalExprKind": kind})
         if kind in ("forallE", "lam"):
@@ -181,8 +176,7 @@ class SemanticConverter:
             identity = {"leanName": name, "displayName": canonical_name, "aliasChain": chain,
                         "traits": ("alias",) if len(chain) > 1 else (),
                         "declaration": _declaration_details(head_data),
-                        "levels": levels,
-                        "headExpressionType": _string(head_data, "ProofScript.exprType")}
+                        "levels": levels}
             if len(chain) > 1:
                 identity["aliasTarget"] = {"name": canonical_name}
             unwrap = self.registry.unwraps.get(name) or self.registry.unwraps.get(canonical_name)
@@ -203,7 +197,7 @@ class SemanticConverter:
                 return self._application_fallback(head, args, path, bindings, name)
             macro = self.registry.get(canonical_name)
             if macro is not None:
-                if not macro.templates or len(args) != macro.arity:
+                if not macro.templates:
                     return self._application_fallback(head, args, path, bindings, name)
                 # Each native slot is converted exactly once. All templates,
                 # including raw/explicit variants and structural fallbacks,
@@ -232,8 +226,7 @@ class SemanticConverter:
             metadata.update(leanName=name, displayName=chain[-1], aliasChain=chain,
                             traits=("alias",) if len(chain) > 1 else (),
                             declaration=_declaration_details(head_data),
-                            levels=structural_head.get("levels"),
-                            headExpressionType=_string(head_data, "ProofScript.exprType"))
+                            levels=structural_head.get("levels"))
             if len(chain) > 1:
                 metadata["aliasTarget"] = {"name": chain[-1]}
         return DisplayNode("application", "application", children, metadata=metadata)
@@ -242,34 +235,32 @@ class SemanticConverter:
         fvar_id = expr["id"]
         _, data = unwrap_mdata(occurrence)
         raw_name = data.get("ProofScript.userName")
-        generated = is_anonymous_name(raw_name)
-        name = self.allocator.allocate(data.get("ProofScript.type"), fvar_id=fvar_id) if generated else math_name(raw_name)
+        user_name = strip_macro_scopes(raw_name)
+        generated = is_anonymous_name(user_name)
+        name = self.allocator.allocate(data.get("ProofScript.type"), fvar_id=fvar_id) if generated else math_name(user_name)
         return DisplayNode(name, "fvar", generated=generated, metadata={
             "leanName": raw_name, "fvarId": fvar_id,
-            "variableKind": _string(data, "ProofScript.variableKind"),
             "variableType": _string(data, "ProofScript.variableType"),
-            "variableValue": _string(data, "ProofScript.variableValue"),
         })
 
     def _new_binding(self, expr, occurrence) -> tuple[_Binding, DisplayNode]:
         raw_name = expr.get("declName" if expr.get("kind") == "letE" else "binderName", "")
         _, data = unwrap_mdata(occurrence)
-        generated = is_anonymous_name(raw_name)
-        name = self.allocator.allocate(data.get("ProofScript.type")) if generated else math_name(raw_name)
+        user_name = strip_macro_scopes(raw_name)
+        generated = is_anonymous_name(user_name)
+        name = self.allocator.allocate(data.get("ProofScript.type")) if generated else math_name(user_name)
         bind_id = f"{self._tree_scope}:b{self._binding_counter}"
         self._binding_counter += 1
         binder_id = self._next_occurrence_id()
         binder_kind = expr.get("kind")
         variable_type = _string(data, "ProofScript.variableType")
-        variable_value = _string(data, "ProofScript.variableValue")
         binding = _Binding(name, bind_id, generated, raw_name, expr.get("binderInfo"),
-                           binder_kind, binder_id, variable_type, variable_value)
+                           binder_kind, binder_id, variable_type)
         binder = DisplayNode(name, "binder", generated=generated, metadata={
             "bindId": bind_id, "leanName": raw_name,
             "binderInfo": expr.get("binderInfo"),
             "binderKind": binder_kind,
             "variableType": variable_type,
-            "variableValue": variable_value,
         }, occurrence_id=binder_id)
         return binding, binder
 
@@ -278,10 +269,14 @@ class SemanticConverter:
         type_display = self._convert(expr.get("binderType"), path + (0,), bindings)
         body = self._convert(expr.get("body"), path + (1,), [binding] + bindings)
         kind = "forall" if expr.get("kind") == "forallE" else "lambda"
-        return DisplayNode(kind, kind, [binder, type_display, body], metadata={
+        metadata = {
             "isArrow": kind == "forall" and not _uses_outer_bvar(expr.get("body"), visit=self._visit),
             "binderInfo": expr.get("binderInfo"),
-        })
+        }
+        _, data = unwrap_mdata(occurrence)
+        if kind == "lambda" and data.get("ProofScript.bodyOnly") is True:
+            metadata["bodyOnly"] = True
+        return DisplayNode(kind, kind, [binder, type_display, body], metadata=metadata)
 
     def _convert_let(self, expr, path, bindings, occurrence) -> DisplayNode:
         binding, binder = self._new_binding(expr, occurrence)
@@ -339,23 +334,5 @@ def _string(data: dict, key: str) -> str | None:
     return value if isinstance(value, str) else None
 
 
-def _occurrence_details(data: dict) -> dict:
-    return {"expressionType": _string(data, "ProofScript.exprType"),
-            "expressionText": _string(data, "ProofScript.exprText")}
-
-
 def _declaration_details(data: dict) -> dict:
-    levels = _string(data, "ProofScript.levelParams")
-    try:
-        parsed = json.loads(levels) if levels is not None else None
-        if not isinstance(parsed, list) or any(not isinstance(item, str) for item in parsed):
-            parsed = None
-    except (ValueError, TypeError):
-        parsed = None
-    unsafe = data.get("ProofScript.declarationUnsafe")
-    partial = data.get("ProofScript.declarationPartial")
-    return {"kind": _string(data, "ProofScript.declarationKind"),
-            "type": _string(data, "ProofScript.declarationType"),
-            "levelParams": parsed,
-            "unsafe": unsafe if type(unsafe) is bool else None,
-            "partial": partial if type(partial) is bool else None}
+    return {"type": _string(data, "ProofScript.declarationType")}

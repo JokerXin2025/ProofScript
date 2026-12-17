@@ -14,7 +14,7 @@
 }
 
 .page-title-level-2 {
-    margin: 48px 0 20;
+    margin: 48px 0 20px;
     font-size: 27px;
 }
 
@@ -29,7 +29,7 @@
 }
 
 .page-title-level-5 {
-    margin: 24px 0 10;
+    margin: 24px 0 10px;
     font-size: 15px;
 }
 
@@ -37,15 +37,4 @@
     margin-right: 0.5em;
     color: var(--paper-accent);
     letter-spacing: 0.15em;
-}
-
-@media (max-width: 767px) {
-    .page-title-level-1 {
-        margin-top: 42px;
-        font-size: 28px;
-    }
-
-    .page-title-level-2 {
-        font-size: 23px;
-    }
 }

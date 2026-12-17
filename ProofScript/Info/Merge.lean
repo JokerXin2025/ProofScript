@@ -95,7 +95,6 @@ private structure DeclMergeState where
   wrapperIndex : InfoSlot (Option Nat) := #[]
   aliasTarget : InfoSlot (Option DeclarationRef) := #[]
   templates : InfoSlot DefinitionTemplates := #[]
-  defaultTemplate : InfoSlot (Option String) := #[]
   calcSymbol : InfoSlot (Option String) := #[]
   parameterTemplate : InfoSlot ParameterTemplates := #[]
   extra : ExtraView := {}
@@ -110,7 +109,6 @@ private def DeclMergeState.reset (state : DeclMergeState) (graph : ModuleGraph)
     wrapperIndex := clearField state.wrapperIndex graph module
     aliasTarget := clearField state.aliasTarget graph module
     templates := clearField state.templates graph module
-    defaultTemplate := clearField state.defaultTemplate graph module
     calcSymbol := clearField state.calcSymbol graph module
     parameterTemplate := clearField state.parameterTemplate graph module
     extra := state.extra.reset graph module }
@@ -124,7 +122,6 @@ private def DeclMergeState.apply (state : DeclMergeState) (graph : ModuleGraph)
 | ⟨.wrapperIndex, value⟩ => { state with wrapperIndex := writeField state.wrapperIndex graph module value.value }
 | ⟨.aliasTarget, value⟩ => { state with aliasTarget := writeField state.aliasTarget graph module value.value }
 | ⟨.templates, value⟩ => { state with templates := writeField state.templates graph module value }
-| ⟨.defaultTemplate, value⟩ => { state with defaultTemplate := writeField state.defaultTemplate graph module value.value }
 | ⟨.calcSymbol, value⟩ => { state with calcSymbol := writeField state.calcSymbol graph module value.value }
 | ⟨.parameterTemplate, value⟩ => { state with parameterTemplate := writeField state.parameterTemplate graph module value }
 | ⟨.extra key, value⟩ => { state with extra := state.extra.write graph module key value }
@@ -146,7 +143,7 @@ private def DeclMergeState.conflicts (state : DeclMergeState) : Array String :=
   let builtin := #[state.names.conflict? "names", state.tags.conflict? "tags",
     state.varName.conflict? "var_name", state.kind.conflict? "kind",
     state.wrapperIndex.conflict? "wrapper_index", state.aliasTarget.conflict? "alias_target",
-    state.templates.conflict? "templates", state.defaultTemplate.conflict? "default_template",
+    state.templates.conflict? "templates",
     state.calcSymbol.conflict? "calc_symbol", state.parameterTemplate.conflict? "parameter_template"]
   (builtin.filterMap id ++ state.extra.conflicts).map (infoTargetError "decl" state.target.toString)
 
@@ -161,7 +158,6 @@ def DeclMergeState.materialize (state : DeclMergeState) : Except String DeclInfo
       wrapper_index := ← readField state.wrapperIndex "wrapper_index" none
       alias_target := ← readField state.aliasTarget "alias_target" none
       templates := ← readField state.templates "templates" {}
-      default_template := ← readField state.defaultTemplate "default_template" none
       calc_symbol := ← readField state.calcSymbol "calc_symbol" none
       parameter_template := ← readField state.parameterTemplate "parameter_template" {}
       extra := ← state.extra.read }

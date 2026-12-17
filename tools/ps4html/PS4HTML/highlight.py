@@ -73,7 +73,7 @@ def code_language_label(language: str | None) -> str:
 
 def code_label_markup(language: str | None) -> str:
     label = code_language_label(language)
-    return f'<span class="verso-source-label">{html.escape(label)}</span>' if label else ""
+    return f'<span class="code-block-label">{html.escape(label)}</span>' if label else ""
 
 
 def _token_class(token_type) -> str | None:

@@ -47,10 +47,3 @@
     color: #64748b;
     font-size: 0.85rem;
 }
-
-@media (max-width: 700) {
-    .computation-header {
-        align-items: stretch;
-        flex-direction: column;
-    }
-}

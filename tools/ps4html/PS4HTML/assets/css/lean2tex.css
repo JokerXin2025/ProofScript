@@ -60,8 +60,8 @@
 .ps-expression-tooltip {
     position: fixed;
     z-index: 100;
-    width: min(430, calc(100vw - 24px));
-    max-height: min(65vh, 520);
+    width: min(430px, calc(100vw - 24px));
+    max-height: min(65vh, 520px);
     overflow-x: hidden;
     overflow-y: auto;
     scrollbar-gutter: stable;
@@ -130,8 +130,8 @@
 }
 
 .ps-expression-raw {
-    margin-top: 10;
-    padding-top: 10;
+    margin-top: 10px;
+    padding-top: 10px;
     border-top: 1px solid #e2e8f0;
 }
 
@@ -145,7 +145,7 @@
 
 .ps-expression-tooltip pre {
     margin: 8px 0 0;
-    padding: 10;
+    padding: 10px;
     border-radius: 7px;
     background: #f8fafc;
     white-space: pre-wrap;
@@ -160,7 +160,7 @@
     left: auto;
     display: grid;
     width: max-content;
-    max-width: min(420, calc(100vw - 24px));
+    max-width: min(420px, calc(100vw - 24px));
     max-height: 65vh;
     overflow: auto;
     margin-top: 0;
@@ -198,7 +198,7 @@
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: clamp(1px, calc(10 / var(--ps-layer-count, 2)), 4px);
+    gap: clamp(1px, calc(10px / var(--ps-layer-count, 2)), 4px);
     width: 6px;
     max-height: 100%;
     pointer-events: none;
@@ -207,8 +207,8 @@
 .ps-expression-layer-dot {
     display: block;
     flex: 0 0 auto;
-    width: clamp(2px, calc(10 / var(--ps-layer-count, 2)), 6px);
-    height: clamp(2px, calc(10 / var(--ps-layer-count, 2)), 6px);
+    width: clamp(2px, calc(10px / var(--ps-layer-count, 2)), 6px);
+    height: clamp(2px, calc(10px / var(--ps-layer-count, 2)), 6px);
     border: 1px solid #94a3b8;
     border-radius: 50%;
     background: #fff;

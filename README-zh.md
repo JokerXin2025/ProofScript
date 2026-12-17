@@ -12,8 +12,7 @@ python3 -m pip install -e ./tools/ps4html
 ```
 
 在用户 Lean 项目中配置 ProofScript 依赖、执行 `lake update` 后，运行 `lake build MyLibrary:ps4html`（将 `MyLibrary` 替换为实际库名），输出为
-`.PS4HTML/build/index.html`；`ps4html serve` 提供本地预览。完整示例位于 [`examples/site/`](examples/site/)，
-其中计算页面另需 Node、Emscripten 和匹配的 Lean/Wasm runtime。
+`.PS4HTML/build/index.html`；`ps4html serve` 提供本地预览。计算页面另需 Node、Emscripten 和匹配的 Lean/Wasm runtime。
 每个 script 步骤对应一个对象：框架管理 `$ruleId` 和 `$branches`，录制器写入的 `$target_before`、`$target_after` 等字段使用带标记的单值协议。旧产物需重新运行 Lake 导出目标构建。
 详细使用说明见 [PS4HTML 文档](tools/ps4html/README.md)。
 
@@ -576,7 +575,7 @@ Lean.Elab.Tactic.withRollback do
 
 自行提供表达式和原生 `MData` 时，直接返回 `RecordedValue.expression expr`。`record_value "term" expr` 使用默认 `Expr` 实例，`record_value "term" (RecordedValue.expression expr)` 保留给定表达式。默认读取器添加 `ProofScript.userName` 和 `ProofScript.type`。命名类型描述是自由变量和绑定节点上的字符串；其中 `decl:<声明名>` 还会冻结该声明的 `decl_info` 以供命名，不增加文献引用。所有标量元数据（包括自定义键）始终导出，没有启用开关。嵌套同名键由外层优先。专用 `let` recorder 在引入定义时输出 `name`、`type`、`value`，后续变量引用不复制这些字段或生成声明悬停提示。
 
-声明展示统一使用根 templates，concept、relation、operator 共用选择和渲染机制。每条模板独立配置 auto_arity：true 按显式原生参数编号，false 按全部原始参数编号。Lean 固化每条映射、默认 60 的优先级和选择器指令；保留标签 `$infixl`、`$infixr` 分别表示左结合和右结合，`$infix` 无结合性。模板要求完整应用，也支持原生零参数常量。
+声明展示统一使用根 templates，concept、relation、operator 共用选择和渲染机制。每条模板独立配置 auto_arity：true 按显式原生参数编号，false 按全部原始参数编号。raw 模板可写 `raw n` 吸收 `arg(0)` 到 `arg(n)`：此类模板需要 `n + 1` 个参数，`n` 不能小于模板引用的最大参数（冻结时检查），未被引用的被吸收参数直接丢弃；不写 n 时所需参数数为最大引用参数加一。Lean 固化每条映射、默认 60 的优先级和选择器指令；保留标签 `$infixl`、`$infixr` 分别表示左结合和右结合，`$infix` 无结合性。模板要求完整应用，也支持原生零参数常量。
 
 ```lean
 decl_info infixl HAdd.hAdd "+" (mode := formula, precedence := 65)
@@ -588,7 +587,7 @@ decl_info templates LE.le + [
 ]
 ```
 
-符号简写默认 formula 模式；需要文本模式时填写 `mode := text`。简写将保留模板放到列表首位，不更改已有 default_template。普通 label（包括 formula）均可无语言或带语言，查找顺序是当前语言、无语言、英语。普通根字段整体替换，extra 按键合并；独立模块对同一普通根字段写入相同值也算冲突。calc 的连接符取自 alias 最终目标的 calc_symbol，缺省取该目标 name；其渲染模式跟随该目标被选中的模板：formula 模式下按公式交给 KaTeX，text 模式下按字面文本显示。`import ProofScript` 不安装数学展示预设。别名、模板删除、括号和迁移见 [Info 命令说明](docs/Info-Commands-zh.md)。动态 `#*` 及旧嵌套字段不受支持。
+符号简写默认 formula 模式；需要文本模式时填写 `mode := text`。简写将对应模板放到列表首位。普通 label（包括 formula）均可无语言或带语言，查找顺序是当前语言、无语言、英语。模板列表顺序即默认顺序；读者切换过的模板记入每个常量的前移列表，保存在页面 URL 中并随站内链接携带，因此在整个站点的渲染中生效。普通根字段整体替换，extra 按键合并；独立模块对同一普通根字段写入相同值也算冲突。calc 的连接符取自 alias 最终目标的 calc_symbol，缺省取该目标 name；其渲染模式跟随该目标被选中的模板：formula 模式下按公式交给 KaTeX，text 模式下按字面文本显示。`import ProofScript` 不安装数学展示预设。别名、模板删除、括号和迁移见 [Info 命令说明](docs/Info-Commands-zh.md)。动态 `#*` 及旧嵌套字段不受支持。
 
 策略也使用 `script_recorder foo => do ...`。证明分支标签由执行器提供，命名 continuation 来自注册信息，手写 recorder 无需读取或重复传入这些路由信息：
 
@@ -616,7 +615,7 @@ script_recorder rememberTrue => do
 
 块成功时保留 tactic 执行结果，失败时回滚 Lean 状态、录制值和文献引用。嵌套块预留固定录制位置，内层结束后外层仍可继续写入；最后一个目标关闭后也可记录纯数据。LaTeX 编译、资源文件写入等外部 IO 不随 Lean 状态回滚。自定义 `TacticM` 代码可在 `execute` 前后运行，但录制器仍须通过 `execute` 到达 V0；可复用的录制辅助函数声明 `[RecordingStep]`，使用调用方的录制作用域。
 
-参见可运行的[录制 API 示例](examples/recording/RecordingAPI.lean)。新增类别可在需要的命名空间中定义对应的 `RecordParameter (TSyntax \`categoryName)` 和 `RecordParameterType (TSyntax \`categoryName)` 实例，数组和 optional 输入会自动组合它们。
+新增类别可在需要的命名空间中定义对应的 `RecordParameter (TSyntax \`categoryName)` 和 `RecordParameterType (TSyntax \`categoryName)` 实例，数组和 optional 输入会自动组合它们。
 
 暂不支持使用像 `macro_rules` / `elab_rules` 一样的方式定义脚本策略.
 
@@ -673,8 +672,7 @@ $x + y$,\ and\ \link[https://example.com]{a\ link}.
 - 普通段落: 段内连续空白（含单次换行）至多输出一个空格，连续两次及以上换行（空行）分段，`\ ` 输出不与相邻空白合并的显式空格，单独 `\ ` 占据空段落
 - 无序列表: `\-{...}`（相邻单次换行自动合并，空行拆分为独立列表，支持递归嵌套子段落与子列表）
 - 有序列表: `\+{...}`（自动编号）或 `\<num>{...}`（强制序号，如 `\4{...}`）
-- 引用块: `\"{...}`（内部可递归包含多段落、列表、elab 块等）
-- Elaboration 块: 新段落起始处独占一行的 `\elab(...){...}`
+- 引用块: `\"{...}`（内部可递归包含多段落、列表等）
 
 ### 行内结构
 
@@ -690,7 +688,7 @@ $x + y$,\ and\ \link[https://example.com]{a\ link}.
 | `\rm{text}` / `\sf{text}` / `\tt{text}` | 衬线体 / 非衬线体（默认） / 等宽体 |
 | `\code{code}` / `\code#{code}#` | 行内代码 |
 | `$x + y$` | 行内数学公式 |
-| `\elab(...){term}` | 行内 Lean 表达式 elaboration |
+| `\elab{term}` | 行内 Lean 表达式 elaboration |
 | `\link[url]{text}` | 链接 |
 | `\title{label}` | 标题引用 |
 | `\thm{Lean.DeclarationName}` | 定理引用（跨模块使用完整限定名） |
@@ -777,7 +775,7 @@ set_option dependencyCollection false in
 输出, 此操作将清空文献暂存区. 该命令不接受文件名, 也不会单独写出 references JSON.
 没有配置定理元数据的引用仍会被收集，但不会出现在该展示组件中。
 
-[录制示例](examples/recording/README.md) 展示仅用于展示的定理参数和显式引用，[站点依赖页](examples/site/PS4HTMLDemo/Dependencies.lean) 展示自动引用与关闭自动收集后的手动文献。这里的文献引用与 Lean 编辑器的符号引用分别处理。
+录制示例展示仅用于展示的定理参数和显式引用；依赖页面展示自动引用与关闭自动收集后的手动文献。这里的文献引用与 Lean 编辑器的符号引用分别处理。
 
 ## 其它页面组件
 
@@ -790,6 +788,14 @@ set_option dependencyCollection false in
 def singleton (x : Nat) : List Nat :=
   {x}
 "#
+```
+
+### Lean 表达式
+
+`#page elab { ... }` 在当前环境中 elaboration 一个 Lean 项，并将其渲染为独立的展示公式。它不接受 `label` 与 `lang`，因为表达式没有可翻译的文本：
+
+```lean
+#page elab { fun x : Nat => x + 1 }
 ```
 
 ### 任意 LaTeX
@@ -988,4 +994,4 @@ PS4HTML 已作为站点生成工具集成在本仓库的 [`tools/ps4html/`](tool
 - 通过 Lean2TeX 将表达式转换为 TeX，并配置声明宏和变量命名；支持中英文证明文本、KaTeX 公式显示及变量联动高亮。
   - 编排 Lean 和嵌入式 Lean/Wasm 计算构建，提供浏览器 Worker 组件、本地预览服务器与 `lean2tex-report.json` 诊断报告。策略用 `script_info` 设置展示，产物清单为 proof 选择冻结配置和实际调用契约；PS4HTML 据此排版，缓存渲染不执行 Lean。例如 `script_info «renderCalc» { renderer := «calc» }` 选择计算链渲染器。
 
-在仓库根目录执行 `python3 -m pip install -e ./tools/ps4html`（Python 3.11+），然后到 Lean 项目中运行 `lake build MyLibrary:ps4html`，使用 `ps4html serve` 预览 `.PS4HTML/build/`。`ps4html make --cache` 可直接渲染已有导出，不重新编译 Lean。计算工具链要求与现有限制详见 [PS4HTML 使用说明](tools/ps4html/README.md)和[完整示例](examples/site/README.md)。
+在仓库根目录执行 `python3 -m pip install -e ./tools/ps4html`（Python 3.11+），然后到 Lean 项目中运行 `lake build MyLibrary:ps4html`，使用 `ps4html serve` 预览 `.PS4HTML/build/`。`ps4html make --cache` 可直接渲染已有导出，不重新编译 Lean。计算工具链要求与现有限制详见 [PS4HTML 使用说明](tools/ps4html/README.md)。

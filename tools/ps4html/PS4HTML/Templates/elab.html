@@ -1,0 +1,16 @@
+<section class="proof-text-card proof-elab-card">
+  <button class="flip-btn proof-text-flip-button" type="button" title="查看 Lean 源码" data-front-title="查看 Lean 源码" data-back-title="返回渲染结果">
+    <i class="codicon codicon-file-code"></i>
+  </button>
+  <div class="proof-flip-inner">
+    <div class="proof-flip-front">
+      ${formula}
+    </div>
+    <div class="proof-flip-back proof-source-card">
+      <div class="code-block">${source_label}
+        <pre><code>${source}</code></pre>
+        <button class="code-copy" type="button" data-code-block="${copy_source}" aria-label="${copy_label}" title="${copy_label}"><i class="codicon codicon-copy" aria-hidden="true"></i></button>
+      </div>
+    </div>
+  </div>
+</section>

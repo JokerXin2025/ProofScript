@@ -1,7 +1,7 @@
 :root {
-    --proof-indent: 20;
+    --proof-indent: 20px;
     --proof-inset: 12px;
-    --strategy-content-indent: 20;
+    --strategy-content-indent: 20px;
     --strategy-content-inset: 12px;
     --text-color: #334155;
     --text-muted: #94a3b8;
@@ -38,7 +38,7 @@ a {
 }
 
 .page-layout {
-    --sidebar-width: min(clamp(280, 25vw, 360), calc(100vw - 492px));
+    --sidebar-width: min(clamp(280px, 25vw, 360px), calc(100vw - 492px));
     display: grid;
     grid-template-columns: minmax(0, var(--sidebar-width)) 12px minmax(0, 1fr);
     align-items: start;
@@ -92,7 +92,7 @@ a {
     height: 100%;
     overflow: hidden;
     box-sizing: border-box;
-    padding: 20 clamp(20, 2vw, 32px) 56px clamp(40, 4vw, 72px);
+    padding: 20px clamp(20px, 2vw, 32px) 56px clamp(40px, 4vw, 72px);
 }
 
 .module-sidebar-inner::after {
@@ -109,7 +109,7 @@ a {
 .module-sidebar-heading {
     display: flex;
     align-items: center;
-    gap: 10;
+    gap: 10px;
     margin: 6px 0 18px 8px;
     color: var(--text-color);
     font-size: 15px;
@@ -161,7 +161,7 @@ a {
     --module-tree-indent: 22px;
     --module-tree-line-top: 0;
     --module-tree-line-bottom: 18px;
-    --module-tree-item-top: 20;
+    --module-tree-item-top: 20px;
     --module-tree-item-left: -22px;
     --module-tree-item-width: 22px;
     margin: 28px 0;
@@ -170,7 +170,7 @@ a {
 .module-context-tree ul,
 .module-index-tree ul {
     position: relative;
-    margin-left: 10;
+    margin-left: 10px;
     padding-left: var(--module-tree-indent);
 }
 
@@ -275,7 +275,7 @@ a {
     flex: 0 0 auto;
     align-items: center;
     gap: 8px;
-    min-height: 30;
+    min-height: 30px;
     margin: 0 8px 8px;
 }
 
@@ -285,7 +285,7 @@ a {
     overflow-x: auto;
     color: var(--text-muted);
     font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-    font-size: 10;
+    font-size: 10px;
     line-height: 1.4;
     white-space: nowrap;
     scrollbar-width: none;
@@ -337,7 +337,7 @@ a {
 .theorem-dependency-navigation h3 {
     margin: 0 0 12px;
     color: var(--text-muted);
-    font-size: 10;
+    font-size: 10px;
     letter-spacing: 0.1em;
     text-transform: uppercase;
 }
@@ -411,7 +411,7 @@ a.theorem-dependency-node:hover {
     position: absolute;
     top: 0;
     bottom: 0;
-    left: 10;
+    left: 10px;
     border-left: 1px solid #94a3b8;
 }
 
@@ -458,7 +458,7 @@ a.theorem-dependency-node:hover {
 
 .project-header h1 {
     margin: 0;
-    font-size: 40;
+    font-size: 40px;
 }
 
 .project-metadata {
@@ -468,8 +468,8 @@ a.theorem-dependency-node:hover {
 }
 
 .project-abstract {
-    max-width: 720;
-    margin: 20 0 0;
+    max-width: 720px;
+    margin: 20px 0 0;
     font-size: 16px;
     line-height: 1.75;
 }
@@ -515,7 +515,7 @@ a.theorem-dependency-node:hover {
 }
 
 .sidebar-display-controls .codicon[class*="codicon-"] {
-    font-size: 20;
+    font-size: 20px;
 }
 
 .sidebar-display-controls .language-button:hover,
@@ -552,7 +552,7 @@ a.theorem-dependency-node:hover {
 .display-options-dialog {
     box-sizing: border-box;
     border: 0;
-    border-radius: 10;
+    border-radius: 10px;
     color: var(--text-color);
     background: rgba(255, 255, 255, 0.75);
     backdrop-filter: blur(2px);
@@ -567,7 +567,7 @@ a.theorem-dependency-node:hover {
 }
 
 .share-dialog {
-    width: min(400, calc(100vw - 48px));
+    width: min(400px, calc(100vw - 48px));
     padding: 24px;
 }
 
@@ -607,9 +607,9 @@ a.theorem-dependency-node:hover {
 
 .share-dialog-close,
 .display-options-dialog-close {
-    flex: 0 0 30;
-    width: 30;
-    height: 30;
+    flex: 0 0 30px;
+    width: 30px;
+    height: 30px;
 }
 
 .share-dialog-close:hover,
@@ -623,7 +623,7 @@ a.theorem-dependency-node:hover {
 }
 
 .share-dialog-description {
-    margin: 12px 0 20;
+    margin: 12px 0 20px;
     color: #64748b;
     font-size: 13px;
     line-height: 1.6;
@@ -638,7 +638,7 @@ a.theorem-dependency-node:hover {
     display: flex;
     width: 100%;
     align-items: center;
-    gap: 10;
+    gap: 10px;
     min-height: 42px;
     padding: 0 13px;
     border: 1px solid var(--border-color);
@@ -670,14 +670,14 @@ a.theorem-dependency-node:hover {
 }
 
 .share-dialog-status {
-    min-height: 20;
+    min-height: 20px;
     margin: 12px 0 0;
     color: var(--ref-color);
     font-size: 12px;
 }
 
 .display-options-dialog {
-    width: min(420, calc(100vw - 48px));
+    width: min(420px, calc(100vw - 48px));
     max-height: calc(100vh - 48px);
     padding: 0;
     overflow: auto;
@@ -688,7 +688,7 @@ a.theorem-dependency-node:hover {
 }
 
 .display-options-group-title {
-    margin: 20 0 8px;
+    margin: 20px 0 8px;
     color: #64748b;
     font-size: 11px;
     font-weight: 700;
@@ -745,7 +745,7 @@ a.theorem-dependency-node:hover {
     position: relative;
     flex: 0 0 34px;
     width: 34px;
-    height: 20;
+    height: 20px;
     margin-left: auto;
     border-radius: 999px;
     background: #cbd5e1;
@@ -777,7 +777,7 @@ a.theorem-dependency-node:hover {
     border-radius: 4px;
     color: #92400e;
     background: #fef3c7;
-    font-size: 10;
+    font-size: 10px;
     font-weight: 700;
 }
 
@@ -788,7 +788,7 @@ a.theorem-dependency-node:hover {
 }
 
 .display-option-range {
-    width: 140;
+    width: 140px;
     height: 4px;
     margin: 0;
     -webkit-appearance: none;
@@ -984,7 +984,7 @@ dd {
     flex-direction: column;
     gap: 4px;
     margin: 24px 0;
-    padding: 18px 20;
+    padding: 18px 20px;
     border: 2px dashed #d97706;
     border-radius: 8px;
     background: #fffbeb;
@@ -1007,14 +1007,14 @@ dd {
 .statement-parameters::before,
 .statement-conditions::before,
 .statement-conclusion::after,
-.verso-source-label {
+.code-block-label {
     position: absolute;
-    top: -10;
+    top: -10px;
     left: 18px;
     padding: 0 8px;
     color: var(--statement-muted, #64748b);
     background: #fff;
-    font: 10/20 system-ui, -apple-system, sans-serif;
+    font: 10px/20px system-ui, -apple-system, sans-serif;
     letter-spacing: 0.12em;
     text-transform: uppercase;
     opacity: 0;
@@ -1028,8 +1028,8 @@ dd {
 .statement-conditions:focus-within::before,
 .statement-conclusion:hover::after,
 .statement-conclusion:focus-within::after,
-.verso-source:hover > .verso-source-label,
-.verso-source:focus-within > .verso-source-label {
+.code-block:hover > .code-block-label,
+.code-block:focus-within > .code-block-label {
     opacity: 1;
     visibility: visible;
     transition-delay: 0s;
@@ -1039,8 +1039,8 @@ dd {
     .statement-parameters::before,
     .statement-conditions::before,
     .statement-conclusion::after,
-    .verso-source,
-    .verso-source-label {
+    .code-block,
+    .code-block-label {
         transition: none;
     }
 }
@@ -1099,7 +1099,7 @@ dd {
     align-items: center;
     justify-content: space-between;
     position: relative;
-    font-size: 20;
+    font-size: 20px;
     border-bottom: 1px solid var(--border-color-light);
     padding-bottom: 8px;
 }
@@ -1114,8 +1114,8 @@ dd {
     grid-column: 3;
     box-sizing: border-box;
     min-width: 0;
-    margin-top: 10;
-    padding: 0 clamp(40, 5vw, 96px) 48px clamp(28px, 4vw, 72px);
+    margin-top: 10px;
+    padding: 0 clamp(40px, 5vw, 96px) 48px clamp(28px, 4vw, 72px);
     display: flex;
     flex-direction: column;
     gap: 12px;

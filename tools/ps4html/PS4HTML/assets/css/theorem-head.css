@@ -185,12 +185,6 @@
     letter-spacing: 0.12em;
 }
 
-@media (max-width: 700) {
-    .statement-parameters {
-        padding-top: 18px;
-    }
-}
-
 @media (prefers-reduced-motion: reduce) {
     .theorem-head > h2 .flip-btn,
     .statement-parameters,

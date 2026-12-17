@@ -29,7 +29,7 @@
     }
 
     .warning-content {
-        max-width: 320;
+        max-width: 320px;
     }
 
     .warning-icon .codicon {
@@ -39,8 +39,8 @@
     }
 
     .warning-title {
-        margin: 22px 0 10;
-        font-size: 20;
+        margin: 22px 0 10px;
+        font-size: 20px;
         font-weight: 700;
         animation: warning-slide-up 0.6s ease-out both;
     }
@@ -67,7 +67,7 @@
 @keyframes warning-slide-up {
     from {
         opacity: 0;
-        transform: translateY(30);
+        transform: translateY(30px);
     }
     to {
         opacity: 1;

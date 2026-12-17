@@ -5,7 +5,10 @@
     let data;
     try { data = JSON.parse(dataNode.textContent); } catch (_) { return; }
     const roots = data.renderRoots || {};
+    // Builtin style choices, keyed by builtin entity key.
     const selections = Object.create(null);
+    // Move-to-front ordinal lists, keyed by constant entity key.
+    const orders = Object.create(null);
     const navigation = window.PS4HTMLNavigationState;
     let menu = null;
     let press = null;
@@ -45,30 +48,32 @@
         }
     }
     const choicesByLanguage = new Map();
-    const eligible = (catalog, node, lang) => window.PS4HTMLRenderTree.availableLabels(catalog, node, lang);
+    const isBuiltin = catalog => catalog.kind === "builtin";
     const currentSelections = (root, choices = selections) => ({...root.initialSelections, ...choices});
     const visible = node => {
         while (["wrapper", "expression"].includes(node.kind)) node = node.children[0];
         return node;
     };
-    const requested = (root, node, choices, key) =>
-        (node === visible(root.tree) ? node.metadata.requestedTemplate : null)
-        ?? choices[key];
     const tr = (key, fallback) => data.ui?.[language()]?.[key] || data.ui?.en?.[key] || fallback;
     const builtinLabels = {"$relation": "relation", "$prefix": "prefix", "$infix": "infix",
         "$infixl": "infixl", "$infixr": "infixr", "$postfix": "postfix"};
     const labelName = label => Object.hasOwn(builtinLabels, label)
         ? tr(`template.${builtinLabels[label]}`, builtinLabels[label]) : label;
-    function replaceSelections(next) {
+    function replaceState(next) {
         for (const key of Object.keys(selections)) delete selections[key];
-        Object.assign(selections, next);
+        Object.assign(selections, next.choices || {});
+        for (const key of Object.keys(orders)) delete orders[key];
+        Object.assign(orders, next.order || {});
+    }
+    function currentState() {
+        return {choices: selections, order: orders};
     }
     function supported(key, label, lang) {
         const catalogs = catalogsFor(key);
         // Keep selections used by another page; only reject labels that this
         // page's catalog actually knows to be unavailable.
         if (!catalogs.length) return true;
-        return catalogs.some(catalog => eligible(catalog, null, lang).includes(label));
+        return catalogs.some(catalog => window.PS4HTMLRenderTree.availableLabels(catalog, lang).includes(label));
     }
     function prune(lang) {
         const removed = [];
@@ -80,18 +85,33 @@
         }
         return removed;
     }
+    function moveFront(catalog, list, ordinal, label) {
+        const rest = window.PS4HTMLRenderTree.validMoves(catalog, list)
+            .filter(item => item !== ordinal && catalog.templates[item].label !== label);
+        return [ordinal, ...rest];
+    }
     function close() { menu?.remove(); menu = null; }
+    function choiceCount(key, catalog, node, lang) {
+        return isBuiltin(catalog)
+            ? window.PS4HTMLRenderTree.availableLabels(catalog, lang).length
+            : window.PS4HTMLRenderTree.usableTemplates(catalog, orders[key], node, lang).length;
+    }
     function hasChoices(key, occurrence, id = occurrenceIds.get(occurrence)) {
         if (["const", "theorem", "wrapper", "expression"].includes(occurrence?.kind)) return false;
+        if (occurrence?.kind === "lambda" && occurrence.details?.bodyOnly) return false;
         if (key === literalKey && !occurrence?.details?.htmlEligible) return false;
         const location = locations.get(id);
         const catalog = location?.root.catalog[key];
         if (!catalog) return false;
         const lang = language();
         if (!choicesByLanguage.has(lang)) choicesByLanguage.set(lang, new WeakMap());
-        const choices = choicesByLanguage.get(lang);
-        if (!choices.has(location.node)) choices.set(location.node, eligible(catalog, location.node, lang).length > 1);
-        return choices.get(location.node);
+        const cache = choicesByLanguage.get(lang);
+        if (!cache.has(location.node)) {
+            // A builtin style needs a real alternative; a constant with one usable template still opens its menu.
+            const minimum = isBuiltin(catalog) ? 2 : 1;
+            cache.set(location.node, choiceCount(key, catalog, location.node, lang) >= minimum);
+        }
+        return cache.get(location.node);
     }
     function chainHead(root, target) {
         const path = [];
@@ -104,7 +124,7 @@
         }
         trace(root);
         for (const {node: parent, index} of path.reverse()) {
-            if (index !== 2 || parent.kind !== target.kind ||
+            if (index !== 2 || parent.kind !== target.kind || parent.metadata.bodyOnly ||
                     (parent.kind === "forall" && !!parent.metadata.isArrow !== !!target.metadata.isArrow)) break;
             target = parent;
         }
@@ -119,12 +139,12 @@
         return {rootElement, root, node,
             previewNode: node && ["lambda", "let", "forall"].includes(node.kind) ? chainHead(root.tree, node) : node};
     }
-    function render(root, choices, preview = false, subtree = root.tree) {
+    function render(root, choices, order, preview = false, subtree = root.tree) {
         const fragments = Object.create(null);
         const parentMode = preview && subtree !== root.tree ? "text" : root.parentMode;
         const tree = document.documentElement.dataset.displayBetaReduce === "on"
             ? window.PS4HTMLBetaReduce.reduce(subtree) : subtree;
-        const tex = window.PS4HTMLRenderTree.render(tree, root.catalog, currentSelections(root, choices), root.language,
+        const tex = window.PS4HTMLRenderTree.render(tree, root.catalog, currentSelections(root, choices), order, root.language,
             parentMode, preview ? null : owner => {
                 const id = `p${++counter}`;
                 fragments[id] = owner;
@@ -191,7 +211,6 @@
         return container;
     }
     function updateIdentities(root) {
-        const choices = currentSelections(root);
         const identities = Object.create(null);
         const pending = [root.tree];
         while (pending.length) {
@@ -199,9 +218,9 @@
             const occurrence = data.occurrences[node.occurrence];
             const key = occurrence?.entityKey;
             const catalog = root.catalog[key];
-            if (catalog && catalog.kind !== "builtin" && node.metadata.headConst &&
+            if (catalog && !isBuiltin(catalog) && node.metadata.headConst &&
                     ["concept", "relation", "operator"].includes(node.kind)) {
-                const template = window.PS4HTMLRenderTree.selectTemplate(catalog, requested(root, node, choices, key), node, root.language);
+                const template = window.PS4HTMLRenderTree.selectTemplate(catalog, orders[key], node, root.language);
                 occurrence.details.templateIdentity = template ? {label: template.label, lang: template.lang} : null;
                 identities[node.occurrence] = occurrence.details.templateIdentity;
             }
@@ -217,7 +236,7 @@
             const element = document.querySelector(`[data-ps-render-root="${rootId}"]`);
             if (!element) continue;
             try {
-                const output = render(root, selections);
+                const output = render(root, selections, orders);
                 const replacement = materialize(output.tex, output.fragments, root.parentMode);
                 window.PS4HTMLExpressionInteractions?.replaceFragments(element, output.fragments, updateIdentities(root));
                 element.replaceChildren(...replacement.childNodes);
@@ -232,7 +251,7 @@
             const element = document.querySelector(`[data-ps-render-root="${rootId}"]`);
             if (!element) continue;
             try {
-                const output = render(root, selections);
+                const output = render(root, selections, orders);
                 const replacement = materialize(output.tex, output.fragments, root.parentMode);
                 window.PS4HTMLExpressionInteractions?.replaceFragments(element, output.fragments, updateIdentities(root));
                 element.replaceChildren(...replacement.childNodes);
@@ -243,10 +262,12 @@
         document.dispatchEvent(new Event("ps4html:layoutchange"));
     }
     function restore(write = false, initial = false) {
-        const previous = {...selections};
-        replaceSelections(navigation?.read() || {});
+        const previousSelections = {...selections};
+        const previousOrders = {...orders};
+        replaceState(navigation?.read() || {});
         const removed = prune(language());
-        const changed = new Set([...Object.keys(previous), ...Object.keys(selections)]);
+        const changed = new Set([...Object.keys(previousSelections), ...Object.keys(selections),
+            ...Object.keys(previousOrders), ...Object.keys(orders)]);
         // Formula roots are emitted as bare TeX by the server.  On the first
         // page load there may be no saved template selection, so `changed` is
         // empty and the normal refresh path would leave the raw TeX in the
@@ -254,8 +275,8 @@
         // refresh(), which materializes the root through katex.render.
         if (initial || !changed.size) refreshAll();
         else refresh(changed);
-        if (write && removed.length) navigation?.save(selections);
-        else navigation?.carryToLinks(selections);
+        if (write && removed.length) navigation?.save(currentState());
+        else navigation?.carryToLinks(currentState());
     }
     function open(target, x, y) {
         const key = target.occurrence?.entityKey;
@@ -264,20 +285,27 @@
         const catalog = root?.catalog[key];
         if (!catalog) return false;
         if (["const", "theorem", "wrapper", "expression"].includes(target.occurrence.kind)) return false;
+        if (target.occurrence.kind === "lambda" && target.occurrence.details?.bodyOnly) return false;
         if (!literalEligible(key, root, node)) return false;
-        const choices = eligible(catalog, node, language());
-        if (choices.length < 2) return false;
         if (!previewNode) return false;
+        const lang = language();
+        const builtin = isBuiltin(catalog);
+        const entries = builtin
+            ? window.PS4HTMLRenderTree.availableLabels(catalog, lang).map(label => ({label, ordinal: null}))
+            : window.PS4HTMLRenderTree.usableTemplates(catalog, orders[key], node, lang)
+                .map(template => ({label: template.label, ordinal: template.ordinal}));
+        if (entries.length < (builtin ? 2 : 1)) return false;
         close();
         menu = document.createElement("aside");
         menu.className = "display-options-menu ps-template-menu";
         menu.setAttribute("role", "menu");
         menu.setAttribute("aria-label", tr("template.menu", "Choose template"));
-        const state = currentSelections(root);
-        const chosen = requested(root, node, state, key);
-        const selected = catalog.kind === "builtin" ? (choices.includes(chosen) ? chosen : catalog.default)
-            : window.PS4HTMLRenderTree.selectTemplate(catalog, chosen, node, root.language)?.label;
-        for (const label of choices) {
+        const current = currentSelections(root)[key];
+        const selected = builtin
+            ? (entries.some(entry => entry.label === current) ? current : catalog.default)
+            : entries[0].label;
+        for (const entry of entries) {
+            const label = entry.label;
             const button = document.createElement("button");
             button.type = "button";
             button.className = "display-option-menu-item";
@@ -297,8 +325,10 @@
             name.textContent = labelName(label);
             content.append(name);
             try {
-                const state = {...selections, [key]: label};
-                const output = render(root, state, true, previewNode);
+                const output = builtin
+                    ? render(root, {...selections, [key]: label}, orders, true, previewNode)
+                    : render(root, selections, {...orders, [key]: moveFront(catalog, orders[key], entry.ordinal, label)},
+                        true, previewNode);
                 content.append(materialize(output.tex, null, output.parentMode));
             } catch (error) {
                 button.disabled = true;
@@ -307,15 +337,17 @@
             button.append(content);
             button.addEventListener("click", event => {
                 event.stopPropagation();
-                if (label === catalog.default && !Object.values(roots).some(root =>
-                    (root.initialSelections?.[key] && root.initialSelections[key] !== label) ||
-                    (data.occurrences[visible(root.tree).occurrence]?.entityKey === key &&
-                        visible(root.tree).metadata.requestedTemplate && visible(root.tree).metadata.requestedTemplate !== label)))
-                    delete selections[key];
-                else selections[key] = label;
+                if (builtin) {
+                    if (label === catalog.default && !Object.values(roots).some(other =>
+                            other.initialSelections?.[key] && other.initialSelections[key] !== label))
+                        delete selections[key];
+                    else selections[key] = label;
+                } else {
+                    orders[key] = moveFront(catalog, orders[key], entry.ordinal, label);
+                }
                 close();
                 refresh([key]);
-                navigation?.save(selections);
+                navigation?.save(currentState());
             });
             menu.append(button);
         }
@@ -395,7 +427,7 @@
         cancelPress();
         const removed = prune(language());
         refresh(removed);
-        if (removed.length) navigation?.save(selections);
+        if (removed.length) navigation?.save(currentState());
         close();
     });
     let betaEnabled = false;

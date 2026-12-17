@@ -1,18 +1,12 @@
 
-.verso-source {
+.code-block {
     position: relative;
     border: 1px solid transparent;
     border-radius: 8px;
     transition: all 0.25s ease;
 }
 
-.verso-source:hover {
-    border-color: #cbd5e1;
-    box-shadow: 0 0 2px rgba(0, 0, 0, 0.12);
-    .verso-copy { opacity: 1 }
-}
-
-.verso-source > pre {
+.code-block > pre {
     margin: 0;
     padding: 24px 28px;
     overflow-x: auto;
@@ -21,10 +15,9 @@
     font: 13px/1.65 "SF Mono", "Cascadia Code", "Fira Code", Consolas, monospace;
     tab-size: 2;
     white-space: pre;
-    counter-reset: line;
 }
 
-.verso-copy {
+.code-copy {
     position: absolute;
     top: 0;
     right: 0;
@@ -37,6 +30,16 @@
     transition: all 0.2s ease;
 }
 
-.verso-copy .codicon { font-size: 20 }
-.verso-source:hover .verso-copy { opacity: 1 }
-.verso-copy:hover { color: #2563eb }
+.code-copy .codicon { font-size: 20px }
+
+.code-block:hover {
+    border-color: #cbd5e1;
+    box-shadow: 0 0 2px rgba(0, 0, 0, 0.12);
+}
+
+.code-block:hover .code-copy,
+.code-block:focus-within .code-copy {
+    opacity: 1;
+}
+
+.code-copy:hover { color: #2563eb }

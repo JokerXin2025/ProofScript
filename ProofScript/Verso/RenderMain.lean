@@ -183,9 +183,9 @@ private def writeAssets (root : FilePath) : IO Json := do
   IO.FS.createDirAll root
   let upstream := highlightingJs "Promise.resolve(window.ProofScriptVersoHoverData)"
   let scopedJs := (upstream.replace "window.onload = async () => {"
-    "window.ProofScriptVersoInit = async () => {").replace ".hl.lean" ".verso-source .hl.lean"
+    "window.ProofScriptVersoInit = async () => {").replace ".hl.lean" ".code-block .hl.lean"
       |>.replace "document.querySelectorAll(\"code.docstring, pre.docstring\")"
-        "document.querySelectorAll(\".verso-source code.docstring, .verso-source pre.docstring\")"
+        "document.querySelectorAll(\".code-block code.docstring, .code-block pre.docstring\")"
   unless scopedJs != upstream && !scopedJs.contains "window.onload = async () => {" &&
       !scopedJs.contains "document.querySelectorAll(\"code.docstring, pre.docstring\")" do
     fail "Verso frontend initialization contract changed"
