@@ -52,7 +52,7 @@ class Expr2TeX:
         renderer.parameter_templates = config.parameter_templates
         return renderer
 
-    def render_parameter(self, variable, type_expr, *, language="zh"):
+    def render_parameter(self, variable, type_expr, *, language="en"):
         """Render a declaration without changing ordinary expression styles.
 
         Substitution is single-pass: generated TeX is never parsed as a template.
@@ -81,13 +81,13 @@ class Expr2TeX:
             template = select_parameter_template(templates, language) if templates else None
             if template is not None:
                 indices = template.argument_indices
-                values: dict[tuple[str, int | None, str], str] = {("self", None, "formula"): name}
+                values: dict[tuple[str, int | None, str], str] = {("var", None, "formula"): name}
 
                 def render_slot(kind: str, index: int | None, mode: str) -> str:
                     key = (kind, index, mode)
                     if key not in values:
                         parent = "Formula" if mode == "formula" else "Text"
-                        if kind == "self":
+                        if kind == "var":
                             values[key] = render(variable, parent)
                         elif kind == "type":
                             values[key] = render(type_expr, parent)
@@ -109,7 +109,7 @@ class Expr2TeX:
                                 parts.append(f"${inner}$")
                             else:
                                 parts.append(self.layout._switch_mode(inner, "text", "formula"))
-                        elif instruction.kind in ("self", "type"):
+                        elif instruction.kind in ("var", "type"):
                             parts.append(render_slot(instruction.kind, None, instruction.mode))
                         elif instruction.kind == "argument":
                             parts.append(render_slot("argument", instruction.index, instruction.mode))
@@ -164,8 +164,9 @@ class Expr2TeX:
         node: DisplayNode,
         *,
         parent: str = "Text",
-        language: str = "zh",
+        language: str = "en",
         selections: dict[RenderTarget, str] | None = None,
+        display: str | None = None,
     ) -> str:
         parent_mode = "text" if parent == "Text" else "formula"
         fragments = self.interactions.register(node, self.theorem_id, self.language_panel) if self.interactions else None
@@ -182,7 +183,7 @@ class Expr2TeX:
             if self.interactions.enable_render_roots and not self.interactions._render_depth:
                 root = self.interactions.add_root(node, fragments, self.registry, language, parent_mode,
                                                    self.layout.declaration_names, self.layout.theorem_names,
-                                                  selections=selections)
+                                                  selections=selections, display=display)
                 tex = f"[[PS4HTML-ROOT-{root}]]{tex}[[PS4HTML-ENDROOT-{root}]]"
         self.diagnostics.extend(self.layout.diagnostics)
         return tex
@@ -192,14 +193,20 @@ class Expr2TeX:
         node: dict,
         *,
         parent: str = "Text",
-        language: str = "zh",
+        language: str = "en",
         selections: dict[RenderTarget, str] | None = None,
+        display: str | None = None,
     ) -> str:
-        """Render an expression occurrence using the requested style and language."""
+        """Render an expression occurrence using the requested style and language.
+
+        `display` names the reader-visible size scope of a root: "always" keeps
+        display style, "option" follows the display-style option, and None leaves
+        the formula in its ordinary style.
+        """
         with self.allocator.transaction():
-            display = self.convert(node)
-            return self.render_display(display, parent=parent, language=language,
-                                       selections=selections)
+            converted = self.convert(node)
+            return self.render_display(converted, parent=parent, language=language,
+                                       selections=selections, display=display)
 
     def render_relation(self, relation: dict) -> RenderedRelation | None:
         """Return a calc connector, or None for the ordinary-expression fallback.
@@ -217,7 +224,7 @@ class Expr2TeX:
         fields = self.declaration_info.get(name)
         symbol = name if fields is None else (
             fields["calc_symbol"] if fields["calc_symbol"] is not None else
-            select_name(fields["names"], self.language_panel or "zh", name))
+            select_name(fields["names"], self.language_panel or "en", name))
         mode = self._relation_mode(name)
         self.layout._check_length(len(symbol), self.layout.MAX_OUTPUT_CHARACTERS, "calc symbol")
         if self.interactions:
@@ -240,7 +247,7 @@ class Expr2TeX:
         macro = self.registry.get(name)
         if macro is None:
             return "text"
-        template = choose_template(macro, None, self.language_panel or "zh")
+        template = choose_template(macro, None, self.language_panel or "en")
         return template.mode if template is not None else "text"
 
 

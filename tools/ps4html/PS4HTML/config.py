@@ -60,8 +60,12 @@ def _base_url(path, value):
 @dataclass(frozen=True)
 class PS4HTMLConfig:
     site: dict
-    default_language: str
+    languages: tuple[str, ...]
     present: bool
+
+    @property
+    def default_language(self) -> str:
+        return self.languages[0]
 
     def metadata(self, package: str) -> dict:
         return {**self.site, "title": self.site["title"] or package}
@@ -106,7 +110,7 @@ def load_config(root: Path | None = None) -> PS4HTMLConfig:
     _table(path, "", data, {"site", "render"})
     site = _table(path, "site", data.get("site", {}),
                   {"title", "authors", "keywords", "description", "year", "license", "base_url", "extra"})
-    render = _table(path, "render", data.get("render", {}), {"default_language"})
+    render = _table(path, "render", data.get("render", {}), {"languages"})
     values = {}
     for name in ("title", "description", "year", "license", "base_url"):
         value = site.get(name, "")
@@ -121,7 +125,11 @@ def load_config(root: Path | None = None) -> PS4HTMLConfig:
     values["base_url"] = _base_url(path, values["base_url"])
     values["extra"] = _table(path, "site.extra", site.get("extra", {}))
     _extra(path, "site.extra", values["extra"])
-    language = render.get("default_language", "en")
-    if type(language) is not str or not language:
-        _fail(path, "render.default_language", 'expected a ProofScript language code')
-    return PS4HTMLConfig(values, language, present)
+    languages = render.get("languages", [])
+    if not isinstance(languages, list) or any(type(item) is not str or not item for item in languages):
+        _fail(path, "render.languages", "expected an array of non-empty language codes")
+    if len(set(languages)) != len(languages):
+        _fail(path, "render.languages", "duplicate language code")
+    if "en" not in languages:
+        languages = ["en", *languages]
+    return PS4HTMLConfig(values, tuple(languages), present)

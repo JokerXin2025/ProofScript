@@ -9,34 +9,33 @@ import ProofScript.Core.BuildMode
 import ProofScript.Info.Script.Commands
 import Mathlib.Tactic
 
-import ProofScript.Page.Component.Title
-import ProofScript.Page.Component.ProofText
+import ProofScript.Page.Component.Basic
 
-import ProofScript.Builtin.Scripts.Admit
-import ProofScript.Builtin.Scripts.Assumption
-import ProofScript.Builtin.Scripts.BetaReduce
-import ProofScript.Builtin.Scripts.By
-import ProofScript.Builtin.Scripts.Change
-import ProofScript.Builtin.Scripts.Congr
-import ProofScript.Builtin.Scripts.Contradiction
-import ProofScript.Builtin.Scripts.Decide
-import ProofScript.Builtin.Scripts.Exfalso
-import ProofScript.Builtin.Scripts.Exists
-import ProofScript.Builtin.Scripts.LeftRight
-import ProofScript.Builtin.Scripts.Omega
-import ProofScript.Builtin.Scripts.Pointwise
-import ProofScript.Builtin.Scripts.QuotInduction
-import ProofScript.Builtin.Scripts.Rewrite
-import ProofScript.Builtin.Scripts.Rfl
-import ProofScript.Builtin.Scripts.Symm
-import ProofScript.Builtin.Scripts.Trivial
-import ProofScript.Builtin.Scripts.Unfold
+import ProofScript.Script.Builtin.Admit
+import ProofScript.Script.Builtin.Assumption
+import ProofScript.Script.Builtin.BetaReduce
+import ProofScript.Script.Builtin.By
+import ProofScript.Script.Builtin.Change
+import ProofScript.Script.Builtin.Congr
+import ProofScript.Script.Builtin.Contradiction
+import ProofScript.Script.Builtin.Decide
+import ProofScript.Script.Builtin.Exfalso
+import ProofScript.Script.Builtin.Exists
+import ProofScript.Script.Builtin.LeftRight
+import ProofScript.Script.Builtin.Omega
+import ProofScript.Script.Builtin.Pointwise
+import ProofScript.Script.Builtin.QuotInduction
+import ProofScript.Script.Builtin.Rewrite
+import ProofScript.Script.Builtin.Rfl
+import ProofScript.Script.Builtin.Symm
+import ProofScript.Script.Builtin.Trivial
+import ProofScript.Script.Builtin.Unfold
 
-import ProofScript.Builtin.Scripts.SplitAnd
+import ProofScript.Script.Builtin.SplitAnd
 
-import ProofScript.Builtin.Scripts.Cite
-import ProofScript.Builtin.Scripts.Remark
-import ProofScript.Builtin.Scripts.Stage
+import ProofScript.Script.Builtin.Cite
+import ProofScript.Script.Builtin.Remark
+import ProofScript.Script.Builtin.Stage
 
 
 #page (label := BuiltinScriptsTitle) title { Scripts in \b{ProofScript} }

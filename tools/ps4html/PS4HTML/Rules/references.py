@@ -28,12 +28,6 @@ PROJECT_FIELDS = (
     ("license", "license"),
 )
 
-FIELD_LABELS = {
-    "zh": {"title": "标题", "authors": "作者", "description": "简介", "keywords": "关键词", "year": "年份", "base_url": "项目网址", "license": "许可"},
-    "en": {"title": "Title", "authors": "Authors", "description": "Description", "keywords": "Keywords", "year": "Year", "base_url": "Project URL", "license": "License"},
-}
-
-
 def render_references(references, labels, build_root, current_output, language="en", project_metadata=None):
     language = normalize_language(language)
     if not isinstance(references, list):
@@ -71,7 +65,7 @@ def _render_project(index, group, labels, build_root, current_output, language):
         except (ValueError, KeyError, TypeError):
             fallback = project_id
     else:
-        fallback = f"Project {index}" if language == "en" else f"项目 {index}"
+        fallback = tr("reference.project_index", language, index=index)
     title = project.get("title") or fallback
     authors = _list_value(project.get("authors"))
     subtitle = " · ".join(
@@ -99,7 +93,7 @@ def _project_rows(project, language="en"):
         if isinstance(value, list):
             value = _list_value(value)
         if value:
-            rows.append(_row(FIELD_LABELS.get(language, FIELD_LABELS["zh"]).get(label_key, label_key), value, key == "base_url"))
+            rows.append(_row(tr(f"reference.field.{label_key}", language), value, key == "base_url"))
     for key, value in project.get("extra", {}).items():
         if value is not None:
             rendered = json.dumps(value, ensure_ascii=False, allow_nan=False) if isinstance(value, (list, dict)) else str(value)

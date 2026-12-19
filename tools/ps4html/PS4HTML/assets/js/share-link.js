@@ -8,9 +8,7 @@
     const closeButton = dialog.querySelector("[data-share-close]");
     const status = dialog.querySelector(".share-dialog-status");
     const projectUrl = document.documentElement.dataset.projectUrl;
-    const language = () => document.documentElement.dataset.language || document.documentElement.dataset.defaultLanguage || "en";
-    const text = element => language() === "zh" ? element.dataset.shareZh : element.dataset.shareEn;
-    const message = key => dialog.dataset[`${key}${language() === "zh" ? "Zh" : "En"}`];
+    const message = key => window.PS4HTMLI18n.message(dialog, key);
 
     function currentUrl() {
         const url = new URL(window.location.href);
@@ -47,8 +45,7 @@
     }
 
     function updateLanguage() {
-        dialog.querySelectorAll("[data-share-zh]").forEach(element => { element.textContent = text(element); });
-        trigger.setAttribute("aria-label", text(dialog.querySelector("#share-dialog-title")));
+        trigger.setAttribute("aria-label", window.PS4HTMLI18n.text(window.PS4HTMLI18n.values(dialog.querySelector("#share-dialog-title"))));
         trigger.title = trigger.getAttribute("aria-label");
         closeButton.setAttribute("aria-label", message("close"));
         closeButton.title = closeButton.getAttribute("aria-label");
@@ -73,7 +70,7 @@
     }
 
     trigger.addEventListener("click", () => {
-        status.dataset.shareZh = status.dataset.shareEn = "";
+        status.removeAttribute("data-i18n");
         status.textContent = "";
         refresh();
         dialog.showModal();
@@ -85,9 +82,7 @@
         const value = button === local ? (current.protocol === "file:" ? current.href : null) : publicUrl(current);
         if (!value) return;
         const success = await copy(value);
-        status.dataset.shareZh = dialog.dataset[success ? "copiedZh" : "failedZh"];
-        status.dataset.shareEn = dialog.dataset[success ? "copiedEn" : "failedEn"];
-        status.textContent = text(status);
+        window.PS4HTMLI18n.set(status, window.PS4HTMLI18n.messageValues(dialog, success ? "copied" : "failed"));
     }));
     document.addEventListener("ps4html:languagechange", updateLanguage);
     document.addEventListener("DOMContentLoaded", updateLanguage);

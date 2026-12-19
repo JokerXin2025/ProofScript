@@ -5,7 +5,7 @@ from PS4HTML.Rules.inline_text import InlineTextRenderer
 
 
 class TitleRenderer(InlineTextRenderer):
-    def render(self, value, *, label, lang, translations=None, languages=None, default_language="en") -> str:
+    def render(self, value, *, label, translations=None, languages=None, default_language="en") -> str:
         if not isinstance(value, dict):
             return self._unsupported("title")
         level = value.get("level")
@@ -21,10 +21,9 @@ class TitleRenderer(InlineTextRenderer):
         )
         if translations and languages:
             default_inlines = value.get("content", [])
-            comp_lang = lang or "en"
             spans = []
             for language in languages:
-                translation = select_translation(language, translations, comp_lang)
+                translation = select_translation(language, translations)
                 inlines = translation["value"].get("content", []) if translation else default_inlines
                 hidden = "" if language == default_language else " hidden"
                 spans.append(

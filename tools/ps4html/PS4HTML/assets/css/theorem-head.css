@@ -48,11 +48,7 @@
 }
 
 .statement-parameters::before {
-    content: "Parameters";
-}
-
-.theorem-head[data-language="zh"] .statement-parameters::before {
-    content: "参数";
+    content: attr(data-label);
 }
 
 .statement-parameters:hover,
@@ -93,11 +89,7 @@
 }
 
 .statement-conditions::before {
-    content: "Conditions";
-}
-
-.theorem-head[data-language="zh"] .statement-conditions::before {
-    content: "已知条件";
+    content: attr(data-label);
 }
 
 .statement-conditions li {
@@ -146,11 +138,7 @@
 }
 
 .statement-conclusion::after {
-    content: "TARGET";
-}
-
-.theorem-head[data-language="zh"] .statement-conclusion::after {
-    content: "待证目标";
+    content: attr(data-label);
 }
 
 .statement-conclusion:hover {

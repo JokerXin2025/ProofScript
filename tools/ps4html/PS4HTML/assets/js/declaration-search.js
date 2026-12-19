@@ -14,9 +14,8 @@
     const results = dialog?.querySelector("[data-declaration-search-results]");
     const close = dialog?.querySelector("[data-declaration-search-close]");
     let scrollTimer = null;
-    const language = () => document.documentElement.dataset.language ||
-        document.documentElement.dataset.defaultLanguage || "en";
-    const message = (key) => dialog?.dataset[`${key}${language() === "zh" ? "Zh" : "En"}`] || key;
+    const language = () => window.PS4HTMLI18n.language();
+    const message = (key) => window.PS4HTMLI18n.message(dialog, key);
     const cache = {records: null, promise: null};
     const view = {status: null, count: 0};
 
@@ -95,7 +94,7 @@
         const kind = typeof facts.declarationKind === "string" ? facts.declarationKind : null;
         const arity = entry.record?.value?.arity;
         return {
-            category: "concept",
+            category: "basic",
             entity: {
                 leanName: entry.leanName,
                 declaration: kind || type ? {kind, type} : null,
@@ -247,10 +246,6 @@
     }
 
     function updateLanguage() {
-        dialog.querySelectorAll("[data-search-zh]").forEach(element => {
-            element.textContent = language() === "zh" ? element.dataset.searchZh : element.dataset.searchEn;
-        });
-        input.placeholder = language() === "zh" ? input.dataset.searchPlaceholderZh : input.dataset.searchPlaceholderEn;
         input.setAttribute("aria-label", input.placeholder);
         trigger.setAttribute("aria-label", message("searchTitle"));
         trigger.title = trigger.getAttribute("aria-label");

@@ -575,19 +575,18 @@ Lean.Elab.Tactic.withRollback do
 
 自行提供表达式和原生 `MData` 时，直接返回 `RecordedValue.expression expr`。`record_value "term" expr` 使用默认 `Expr` 实例，`record_value "term" (RecordedValue.expression expr)` 保留给定表达式。默认读取器添加 `ProofScript.userName` 和 `ProofScript.type`。命名类型描述是自由变量和绑定节点上的字符串；其中 `decl:<声明名>` 还会冻结该声明的 `decl_info` 以供命名，不增加文献引用。所有标量元数据（包括自定义键）始终导出，没有启用开关。嵌套同名键由外层优先。专用 `let` recorder 在引入定义时输出 `name`、`type`、`value`，后续变量引用不复制这些字段或生成声明悬停提示。
 
-声明展示统一使用根 templates，concept、relation、operator 共用选择和渲染机制。每条模板独立配置 auto_arity：true 按显式原生参数编号，false 按全部原始参数编号。raw 模板可写 `raw n` 吸收 `arg(0)` 到 `arg(n)`：此类模板需要 `n + 1` 个参数，`n` 不能小于模板引用的最大参数（冻结时检查），未被引用的被吸收参数直接丢弃；不写 n 时所需参数数为最大引用参数加一。Lean 固化每条映射、默认 60 的优先级和选择器指令；保留标签 `$infixl`、`$infixr` 分别表示左结合和右结合，`$infix` 无结合性。模板要求完整应用，也支持原生零参数常量。
+声明展示统一使用根 templates，基础声明（包括运算符与关系符）共用选择和渲染机制。每条模板独立配置 auto_arity：true 按显式原生参数编号，false 按全部原始参数编号。`raw` 与吸收数字是两个独立的标记。吸收数字 `n` 按模板自身的编号方式（显式或原始）吸收 `arg(0)` 到 `arg(n)`：此类模板需要 `n + 1` 个参数，`n` 不能小于模板引用的最大参数（冻结时检查），未被引用的被吸收参数直接丢弃；不写吸收数字时所需参数数为最大引用参数加一。非 raw 模板的多出参数只显示显式参数。Lean 固化每条映射、节点优先级（1–125，公式模板必须写出）、每个槽位的整数值和选择器指令；结合性由槽位数值表达，详见 `docs/Precedence-System-zh.md`。模板要求完整应用，也支持原生零参数常量。alias 只转发目标声明的非 raw 模板：模板的 `arg(k)` 指 alias 的第 k 个显式参数，因此两端的隐式参数布局不必一致；引用的显式参数数超过 alias 时该模板不可用。吸收数字同样按 alias 的显式参数计数。raw 模板从不通过 alias 转发；alias 没有可用模板时按普通应用显示。
 
 ```lean
-decl_info infixl HAdd.hAdd "+" (mode := formula, precedence := 65)
-decl_info relation LE.le "\\le" (mode := formula)
-decl_info LE.le { calc_symbol := "≤" }
+decl_info LE.le { calc_symbol := "≤", templates := [
+  { label := "\\le", content := template%:45 ${ arg:46(0) " \\le " arg:46(1) }$ } ] }
 decl_info wrapper OfNat.ofNat 1
 decl_info templates LE.le + [
   { label := "call", content := template%:90 ${ "\\operatorname{le}(" arg(0) "," arg(1) ")" }$ }
 ]
 ```
 
-符号简写默认 formula 模式；需要文本模式时填写 `mode := text`。简写将对应模板放到列表首位。普通 label（包括 formula）均可无语言或带语言，查找顺序是当前语言、无语言、英语。模板列表顺序即默认顺序；读者切换过的模板记入每个常量的前移列表，保存在页面 URL 中并随站内链接携带，因此在整个站点的渲染中生效。普通根字段整体替换，extra 按键合并；独立模块对同一普通根字段写入相同值也算冲突。calc 的连接符取自 alias 最终目标的 calc_symbol，缺省取该目标 name；其渲染模式跟随该目标被选中的模板：formula 模式下按公式交给 KaTeX，text 模式下按字面文本显示。`import ProofScript` 不安装数学展示预设。别名、模板删除、括号和迁移见 [Info 命令说明](docs/Info-Commands-zh.md)。动态 `#*` 及旧嵌套字段不受支持。
+普通 label（包括 formula）均可无语言或带语言，查找顺序是当前语言、无语言、英语。模板列表顺序即默认顺序；读者切换过的模板记入每个常量的前移列表，保存在页面 URL 中并随站内链接携带，因此在整个站点的渲染中生效。普通根字段整体替换，extra 按键合并；独立模块对同一普通根字段写入相同值也算冲突。calc 的连接符取自 alias 最终目标的 calc_symbol，缺省取该目标 name；其渲染模式跟随该目标被选中的模板：formula 模式下按公式交给 KaTeX，text 模式下按字面文本显示。`import ProofScript` 不安装数学展示预设。别名、模板删除、括号和迁移见 [Info 命令说明](docs/Info-Commands-zh.md)。动态 `#*` 及旧嵌套字段不受支持。
 
 策略也使用 `script_recorder foo => do ...`。证明分支标签由执行器提供，命名 continuation 来自注册信息，手写 recorder 无需读取或重复传入这些路由信息：
 
@@ -718,7 +717,7 @@ base_url = "https://example.com/notes/"
 license = "CC-BY-4.0"
 
 [render]
-default_language = "en"
+languages = ["zh", "en"]
 ```
 
 
@@ -792,10 +791,20 @@ def singleton (x : Nat) : List Nat :=
 
 ### Lean 表达式
 
-`#page elab { ... }` 在当前环境中 elaboration 一个 Lean 项，并将其渲染为独立的展示公式。它不接受 `label` 与 `lang`，因为表达式没有可翻译的文本：
+`#page expr { ... }` 在当前环境中 elaboration 一个 Lean 项，并将其渲染为独立的展示公式。它不接受 `label` 与 `lang`，因为表达式没有可翻译的文本：
 
 ```lean
-#page elab { fun x : Nat => x + 1 }
+#page expr { fun x : Nat => x + 1 }
+```
+
+### Lean 命令块
+
+`#page elab { ... }` 将花括号内的 Lean 命令像直接写在模块中一样进行 elaboration，并像 `#page code` 一样渲染这些命令的源码。源码不包含 `#page elab` 行本身与花括号。块内不允许出现 `#page` 与 `#stage` 命令；若其中任一命令报错，则不生成该组件。与 `#page expr` 相同，它不接受 `label` 与 `lang`：
+
+```lean
+#page elab {
+  def double (n : Nat) : Nat := 2 * n
+}
 ```
 
 ### 任意 LaTeX
@@ -901,7 +910,7 @@ def chooseOffset (large : Bool) : Nat := if large then 128 else 112
 
 各命令的全部保留字段、默认值、模板语法和完整示例见 [Info 命令使用手册](docs/Info-Commands-zh.md)。
 
-Info 命令在普通构建和 IDE 中仍校验字段、声明目标及简写参数数量；只有持久化更新、页面请求和组件登记受 pageBuild 控制。字段补全、跳转和悬浮在两种模式均可用。页面模式下，各命令共用强类型模型、字段解析、增量更新和导出协议：
+Info 命令在普通构建和 IDE 中仍校验字段与声明目标；只有持久化更新、页面请求和组件登记受 pageBuild 控制。字段补全、跳转和悬浮在两种模式均可用。页面模式下，各命令共用强类型模型、字段解析、增量更新和导出协议：
 
 | 命令 | 模型（`ProofScript`） | 目标 |
 | --- | --- | --- |
@@ -918,7 +927,7 @@ decl_info Nat { var_name := "n" }
 
 定理导出的项目身份仍由 Lake package 与 `lean_lib` 共同确定；命名空间和 `open` 不改变其归属。站点展示信息由 PS4HTML 的 TOML 文件提供。
 
-`decl_info` 没有必填字段：`{}` 保留已有设置。所有声明共用一条配置记录，包含 kind（默认 `concept`）、多语言 `names` 和有序的多语言 `tags`。`theorem_info` 必须带字段块（可以是 `{}`），展开为附加 `kind := «theorem»` 的 `decl_info`，接受相同的字段，仅适用于原生 Lean 定理。名称按当前语言、无语言、英语、Lean 声明名回退；原生定理回退显示末尾分量，普通声明回退显示完整名称。`names` 和 `tags` 整字段替换，也支持 `decl_info names/tags <声明> +/- [...]` 增删列表；标签暂不展示。原生定理不使用声明模板。普通常量未配置时使用完整 Lean 名称，原生零参数常量可使用零参数模板。`var_name` 控制该声明类型下匿名变量的前缀。前缀为空时取声明名最后一个分量的首字母。`Nat/Int → n`、`Rat → q`、`Real → x` 等前缀由页面或用户配置模块明确设置。证明变量固定使用 `h`。可用名称始终保留；自动名称按前缀共享计数、从 1 开始，显示为 `\textcolor{gray}{n_{1}}`；未赋值元变量显示为 `\textcolor{gray}{?}`。类型描述、绑定身份和模板消费方式详见[变量系统说明](tools/ps4html/Variable-System.md)。
+`decl_info` 没有必填字段：`{}` 保留已有设置。所有声明共用一条配置记录，包含 kind（默认 `basic`）、多语言 `names` 和有序的多语言 `tags`。`theorem_info` 必须带字段块（可以是 `{}`），展开为附加 `kind := «theorem»` 的 `decl_info`，接受相同的字段，仅适用于原生 Lean 定理。名称按当前语言、无语言、英语、Lean 声明名回退；原生定理回退显示末尾分量，普通声明回退显示完整名称。`names` 和 `tags` 整字段替换，也支持 `decl_info names/tags <声明> +/- [...]` 增删列表；标签暂不展示。原生定理不使用声明模板。普通常量未配置时使用完整 Lean 名称，原生零参数常量可使用零参数模板。`var_name` 控制该声明类型下匿名变量的前缀。前缀为空时取声明名最后一个分量的首字母。`Nat/Int → n`、`Rat → q`、`Real → x` 等前缀由页面或用户配置模块明确设置。证明变量固定使用 `h`。可用名称始终保留；自动名称按前缀共享计数、从 1 开始，显示为 `\textcolor{gray}{n_{1}}`；未赋值元变量显示为 `\textcolor{gray}{?}`。类型描述、绑定身份和模板消费方式详见[变量系统说明](tools/ps4html/Variable-System.md)。
 
 省略字段保留已有值；`none` 是 Option 字段的空值。`reset script_info <ID>`、`reset decl_info <名称>` 将目标的所有字段恢复默认值，并清除附加键；无默认值的必填字段恢复为未提供。decl_info 和 script_info 的 `templates` 根字段均整体替换。`extra` 按键更新。多语言 `forall` 短语由 PS4HTML 内置。
 
@@ -926,7 +935,7 @@ Lean 按实际导入图合并：同模块后写覆盖前写，后代覆盖祖先
 
 ### 模块与查询接口
 
-`import ProofScript` 提供脚本和页面接口，不安装数学表达式展示预设；内置脚本的 Info 只在页面构建时登记。按需导入可以使用 `ProofScript.Info.Decl.Commands`（声明与定理 Info 命令）、`ProofScript.Info.Script.Commands`（脚本 Info 命令）、`ProofScript.Script.Registry`（纯注册）、`ProofScript.Script.Command`（脚本声明）、`ProofScript.Builtin.Scripts`（基础与 Mathlib 策略的执行、注册、记录器与展示）、`ProofScript.Page.Component.Declaration`（页面定理与引理）、`ProofScript.Page.Core`（组件声明）。
+`import ProofScript` 提供脚本和页面接口，不安装数学表达式展示预设；内置脚本的 Info 只在页面构建时登记。按需导入可以使用 `ProofScript.Info.Decl.Commands`（声明与定理 Info 命令）、`ProofScript.Info.Script.Commands`（脚本 Info 命令）、`ProofScript.Script.Registry`（纯注册）、`ProofScript.Script.Command`（脚本声明）、`ProofScript.Builtin.Scripts`（基础与 Mathlib 策略的执行、注册、记录器与展示）、`ProofScript.Page.Component.Theorem`（页面定理与引理）、`ProofScript.Page.Core`（组件声明）。
 
 模型使用 `ProofScript.DeclInfo`、`ProofScript.ScriptInfo` 等完整名称。查询不能恢复普通模式跳过的配置。使用 `#preview theorem_info <声明>`、`#preview decl_info <声明>` 或 `#preview script_info <ID>` 可查看命令位置的有效配置，且不修改记录或请求清单。站点配置使用 `ps4html config check` 校验。以下显式 API 展示当前模块的 `Nat` 配置：
 

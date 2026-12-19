@@ -23,3 +23,20 @@ partial def Nat.toRoman (n : Nat) : String :=
   else if n >= 4 then "IV" ++ toRoman (n - 4)
   else if n >= 1 then "I" ++ toRoman (n - 1)
   else ""
+
+/-- Removes all leading and trailing blank lines from the string, then strips the
+minimum common leading indentation from all remaining lines.
+
+Only spaces (`' '`) are counted for indentation; blank lines contain only ASCII
+whitespace. -/
+def String.stripIndent (s : String) : String :=
+  let isBlank (line : String) : Bool := line.trimAscii.isEmpty
+  let lines := s.splitOn "\n"
+  let lines := lines.dropWhile isBlank
+  let lines := (lines.reverse.dropWhile isBlank).reverse
+  let indents := lines.filterMap fun line =>
+    if isBlank line then none
+    else some <| line.toList.takeWhile (· == ' ') |>.length
+  let indent := indents.foldl Nat.min (indents.head?.getD 0)
+  String.intercalate "\n" <|
+    lines.map fun line => String.ofList (line.toList.drop indent)

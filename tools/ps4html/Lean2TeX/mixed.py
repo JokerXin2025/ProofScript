@@ -51,7 +51,7 @@ def eligible_literals(root, registry) -> set[int]:
         return {id(root)}
     if root.kind not in DISPLAY_KINDS:
         return set()
-    macro = registry.get(root.macro_name)
+    macro = registry.get(root.metadata.get("leanName", root.macro_name))
     if macro is None:
         return set()
     applicable = [template for template in macro.templates if accepts(template, root)]

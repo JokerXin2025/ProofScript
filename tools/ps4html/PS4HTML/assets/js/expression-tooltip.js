@@ -11,6 +11,7 @@
         universe: ["display", "level"],
         localDefinition: [],
         constant: ["leanName", "declarationType", "argumentCount"],
+        concept: ["leanName", "declarationType", "argumentCount"],
         theorem: ["leanName", "declarationType"],
         lambda: ["binderInfo"],
         implication: [],
@@ -20,8 +21,6 @@
         string: ["literal"],
         projection: ["ownerType", "fieldIndex"],
         application: ["leanName"],
-        operator: ["leanName"],
-        relation: ["leanName"],
         wrapper: ["leanName"],
         expression: [],
     };
@@ -38,9 +37,7 @@
         return ({ fvar: "freeVariable", bvar: "boundVariable", binder: "binder",
             metavariable: "unknownVariable", sort: "universe", let: "localDefinition",
             lambda: "lambda", projection: "projection", wrapper: "wrapper",
-            const: "constant", theorem: "theorem", concept: "constant", application: "application",
-            operator: "operator",
-            relation: "relation" })[kind] || (detail.headConst && kind !== "unknown" ? "constant" : "expression");
+            const: "constant", theorem: "theorem", basic: "concept", application: "application" })[kind] || (detail.headConst && kind !== "unknown" ? "constant" : "expression");
     }
 
     function universe(level, depth = 0) {
@@ -91,8 +88,8 @@
             "title.unknownVariable": "未知变量", "title.universe": "类型宇宙", "title.localDefinition": "局部定义",
             "title.lambda": "λ函数", "title.implication": "蕴涵式", "title.forall": "全称量词",
             "title.exists": "存在量词", "title.number": "数字", "title.string": "字符串",
-            "title.projection": "投影", "title.application": "应用", "title.operator": "运算符",
-            "title.relation": "关系", "title.wrapper": "包装器",
+            "title.projection": "投影", "title.application": "应用", "title.concept": "概念",
+            "title.wrapper": "包装器",
             "field.display": "显示名称", "field.literal": "内容",
             "field.type": "类型",
             "field.index": "de Bruijn 索引", "field.binderInfo": "绑定方式", "field.binderKind": "绑定所属表达式",
@@ -107,8 +104,8 @@
             "title.unknownVariable": "Unknown variable", "title.universe": "Type universe", "title.localDefinition": "Local definition",
             "title.lambda": "Lambda", "title.implication": "Implication", "title.forall": "Forall",
             "title.exists": "Exists", "title.number": "Number", "title.string": "String",
-            "title.projection": "Projection", "title.application": "Application", "title.operator": "Operator",
-            "title.relation": "Relation", "title.wrapper": "Wrapper",
+            "title.projection": "Projection", "title.application": "Application", "title.concept": "Concept",
+            "title.wrapper": "Wrapper",
             "field.display": "Display name", "field.literal": "Content",
             "field.type": "Type",
             "field.index": "de Bruijn index", "field.binderInfo": "Binder info", "field.binderKind": "Binder expression",
@@ -138,8 +135,8 @@
     function render(data, translations, technical, options = {}) {
         translations = translations && Object.keys(translations).length
             ? translations : pageTranslations();
-        const language = document.documentElement.dataset.language || document.documentElement.dataset.defaultLanguage || "en";
-        const rawMessages = translations[language] || translations.zh || translations;
+        const language = window.PS4HTMLI18n.language();
+        const rawMessages = translations[language] || translations[window.PS4HTMLI18n.defaultLanguage()] || translations;
         // Page data normally uses the short keys (for example
         // `title.constant`), while older generated pages may still carry the
         // full i18n keys (`expression.title.constant`) or a nested expression

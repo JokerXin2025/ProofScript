@@ -27,4 +27,10 @@ set_option pageBuild true
 
 }
 
-#page elab { fun x : Nat => x + 1 }
+#page expr { fun x : Nat => x + 1 }
+
+#page elab {
+  def double (n : Nat) : Nat := 2 * n
+
+  #check double
+}

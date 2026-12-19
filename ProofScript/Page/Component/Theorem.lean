@@ -5,11 +5,14 @@ import ProofScript.Page.Core
 import ProofScript.Output.DeclarationFacts
 import ProofScript.Core.BuildMode
 import ProofScript.Verso.Capture
+import ProofScript.Page.Component.Basic
 
 open Lean Parser Elab Command Tactic
 
-namespace ProofScript
 
+-- #page elab {
+
+namespace ProofScript
 
 /-! The theorem body may elaborate inside the declaration's namespace prefix.
     Reattach the helper's relative name to the part of the current namespace
@@ -361,3 +364,5 @@ macro modifiers:declModifiers "#page" kind:("theorem" <|> "lemma")
   return ⟨mkNullNode #[implementation, declaration]⟩
 
 end ProofScript
+
+-- }

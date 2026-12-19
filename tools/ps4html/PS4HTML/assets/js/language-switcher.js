@@ -1,15 +1,12 @@
 (function () {
-    const getSupported = () => {
-        const menuButtons = Array.from(document.querySelectorAll(".language-menu [data-language]"))
-            .map(item => item.dataset.language)
-            .filter(Boolean);
-        return menuButtons.length ? menuButtons : ["zh", "en"];
-    };
+    const getSupported = () => Array.from(document.querySelectorAll(".language-menu [data-language]"))
+        .map(item => item.dataset.language)
+        .filter(Boolean);
     const parameter = "ps4html-language";
     const pageDefault = document.documentElement.dataset.defaultLanguage;
     const getFallback = () => {
         const supported = getSupported();
-        return supported.includes(pageDefault) ? pageDefault : (supported.includes("en") ? "en" : supported[0]);
+        return supported.includes(pageDefault) ? pageDefault : supported[0];
     };
     const currentLanguage = () => {
         const supported = getSupported();
@@ -32,13 +29,7 @@
             if (panel.classList.contains("theorem-dependency-navigation")) return;
             panel.hidden = panel.dataset.languagePanel !== language;
         });
-        document.documentElement.lang = language === "zh" ? "zh-CN" : language;
-        document.querySelectorAll(".language-current").forEach(current => {
-            current.textContent = language === "zh" ? "中文" : language.toUpperCase();
-        });
-        document.querySelectorAll("[data-display-option-text]").forEach(label => {
-            label.textContent = language === "zh" ? label.dataset.labelZh : label.dataset.labelEn;
-        });
+        document.documentElement.lang = language;
         document.querySelectorAll(".language-menu [data-language]").forEach(item => {
             item.setAttribute("aria-checked", item.dataset.language === language ? "true" : "false");
         });
@@ -48,12 +39,12 @@
         if (hash.startsWith("theorem-")) {
             let base = hash;
             for (const lang of supported) {
-                if (lang !== "zh" && hash.endsWith(`-${lang}`)) {
+                if (lang !== pageDefault && hash.endsWith(`-${lang}`)) {
                     base = hash.slice(0, -(lang.length + 1));
                     break;
                 }
             }
-            const candidate = language === "zh" ? base : `${base}-${language}`;
+            const candidate = language === pageDefault ? base : `${base}-${language}`;
             const anchor = document.getElementById(candidate) ? candidate : base;
             if (anchor !== hash && document.getElementById(anchor)) {
                 const url = new URL(window.location.href);

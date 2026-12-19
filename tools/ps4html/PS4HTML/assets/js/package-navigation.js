@@ -4,7 +4,7 @@
         const current = new URL(window.location.href);
         document.querySelectorAll("[data-ps-library-link], [data-ps-package-home]").forEach(link => {
             const url = new URL(link.href);
-            for (const key of ["ps4html-language", "ps-display-wrappers", "ps4html-sidebar-width"]) {
+            for (const key of ["ps4html-language", "ps-display-wrappers", "ps-display-display-style", "ps4html-sidebar-width"]) {
                 if (current.searchParams.has(key)) url.searchParams.set(key, current.searchParams.get(key));
                 else url.searchParams.delete(key);
             }

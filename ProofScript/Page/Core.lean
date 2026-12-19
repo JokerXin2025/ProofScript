@@ -204,14 +204,15 @@ macro "when_page_build" sequence:doSeq : doElem =>
   `(doElem| runPageBuild (fun () => do $sequence:doSeq))
 
 /-- Commits the component described by the enclosing `PageComponentScope`, carrying its kind, label
-    and language. `#stage` components go to `stageComponentExt`, outside the page flow. Requests are
+    and language. `source?` overrides the source text taken from the reference syntax.
+    `#stage` components go to `stageComponentExt`, outside the page flow. Requests are
     committed together with the component so failed elaboration cannot leave orphan requests. Label
     uniqueness is checked for the whole library by `ProofScript.labelWarnings`. -/
 def commitPageComponent [scope : PageComponentScope] (value : Json)
-    (requests : InfoRequests := {}) (keepSource : Bool := true) :
+    (requests : InfoRequests := {}) (keepSource : Bool := true) (source? : Option String := none) :
     CommandElabM Unit := whenPageBuild do
   let ref ← getRef
-  let source := if keepSource then (ref.getSubstring? (withLeading := false) (withTrailing := false)).map toString else none
+  let source := source? <|> (if keepSource then (ref.getSubstring? (withLeading := false) (withTrailing := false)).map toString else none)
   let component : Component := {
     kind := scope.kind,
     label := scope.label,

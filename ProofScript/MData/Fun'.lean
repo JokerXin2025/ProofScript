@@ -1,5 +1,5 @@
 /-
-    ProofScript.Script.Fun
+    ProofScript.MData.Fun'
     Released under Apache 2.0 license as described in the file LICENSE.
     Authors: JokerXin
 -/
@@ -27,5 +27,11 @@ def elabFunBodyOnly : TermElab := fun stx expectedType? => do
   let `(fun' $binders:basicFun) := stx | throwUnsupportedSyntax
   let expr ← elabTermAndSynthesize (← `(term| fun $binders:basicFun)) expectedType?
   return markBodyOnly (← instantiateMVars expr)
+
+/-- Reuse the precheck of `fun` so that `notation` and `macro` can quote `fun'`. -/
+@[quot_precheck ProofScript.funBodyOnly]
+def precheckFunBodyOnly : Quotation.Precheck
+  | `(fun' $binders:basicFun) => do Quotation.precheck (← `(term| fun $binders:basicFun))
+  | _ => throwUnsupportedSyntax
 
 end ProofScript

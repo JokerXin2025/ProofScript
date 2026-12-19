@@ -14,7 +14,6 @@ from urllib.parse import quote as quote_url_path
 
 from Lean2TeX.configuration import interpret
 from PS4HTML.config import load_config
-from PS4HTML.i18n import BUILTIN_LANGUAGES
 from PS4HTML.info import RefInfo, TheoremRecord, name_key, name_text, printed_name_key, project_id
 from PS4HTML.large_json import loads as load_json
 from PS4HTML.project import PS4HTMLError, find_project_root
@@ -254,17 +253,15 @@ def snapshot_target(manifest, destination):
 class ModuleBundle:
     """The renderer-facing view of frozen module Info and proof facts."""
 
-    def __init__(self, root, target, modules):
+    def __init__(self, root, target, modules, languages):
         self.root = root
         self.project_id = project_id(target["package"], target["library"])
         self.infos = {}
         self.pages = {}
         self.theorems = {}
         self._proof_rules = {}
-        self.languages = ("zh", "en")
+        self.languages = tuple(languages)
         self.i18n = {}
-        self._languages = []
-        self._labelled = set()
         self.stages = {}
         selected_proofs = set()
         for module, completion in modules.items():
@@ -349,10 +346,6 @@ class ModuleBundle:
                 if component["label"] in self.stages:
                     raise PS4HTMLError(f"Duplicate stage label: {component['label']}")
                 self.stages[component["label"]] = component
-            for component in [*page["components"], *page["stages"]]:
-                if isinstance(component, dict) and isinstance(component.get("label"), str) and component["label"]:
-                    self._labelled.add(component["label"])
-                    self._note_language(component.get("lang", "en"))
             for relative in paths:
                 if relative not in selected_proofs:
                     continue
@@ -423,21 +416,12 @@ class ModuleBundle:
         self.library_info_path = library_path
         if selected_proofs != set(self._proof_rules):
             raise PS4HTMLError(f"Theorem proof missing from target: {selected_proofs - set(self._proof_rules)}")
-        for label, translations in self.i18n.items():
-            if label in self._labelled:
-                for language in translations:
-                    self._note_language(language)
-        self.languages = tuple(self._languages) or ("zh", "en")
 
     def stage(self, label):
         component = self.stages.get(label)
         if component is None:
             raise PS4HTMLError(f"Unknown stage label: {label}")
         return component
-
-    def _note_language(self, language):
-        if isinstance(language, str) and language and language not in self._languages:
-            self._languages.append(language)
 
     def _load_translations(self, relative):
         """Each translation replaces the whole value of its labelled component for one language."""
@@ -575,14 +559,8 @@ def render_target(manifest, config=None):
         stage = Path(temporary)
         exported = stage / ".ProofScript"
         target, modules = snapshot_target(manifest, exported)
-        bundle = ModuleBundle(exported, target, modules)
-        if config.default_language not in bundle.languages:
-            if config.default_language not in BUILTIN_LANGUAGES:
-                raise PS4HTMLError(f"render.default_language '{config.default_language}' is neither built in nor "
-                                   f"used by a labelled component or translation of {target['library']}")
-        bundle.languages = (config.default_language, *(language for language in bundle.languages
-                                                        if language != config.default_language))
-        lang_token = set_active_languages(bundle.languages)
+        bundle = ModuleBundle(exported, target, modules, config.languages)
+        lang_token = set_active_languages(config.languages)
         try:
             project_info = config.library_metadata(target["package"], target["library"])
             pages = []

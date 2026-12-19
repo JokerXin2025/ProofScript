@@ -2,6 +2,9 @@
 
 import html
 
+from PS4HTML.display_style import delimited_html
+from PS4HTML.i18n import tr
+
 
 def render_statement(statement, engine):
     """Render a statement body; page templates provide the theorem-head wrapper."""
@@ -9,13 +12,15 @@ def render_statement(statement, engine):
         raise ValueError("Missing reserved theorem statement; rebuild the proof")
     statement = engine.resolve(statement)
     parameters, conditions = render_context_parts(statement, engine)
-    conclusion = html.escape(engine.tex(statement["conclusion"]))
-    zh = engine.language == "zh"
-    parameter_html = ('<div class="statement-parameters">'
+    conclusion = html.escape(engine.tex(statement["conclusion"], display="always"))
+    language = engine.language
+    parameter_html = (f'<div class="statement-parameters" data-label="{html.escape(tr("statement.parameters", language), quote=True)}">'
                       + "".join(parameters) + '</div>') if parameters else ""
-    condition_html = (f'<ul class="statement-conditions" aria-label="{"条件" if zh else "Conditions"}">'
+    condition_html = (f'<ul class="statement-conditions" data-label="{html.escape(tr("statement.conditions", language), quote=True)}" '
+                      f'aria-label="{html.escape(tr("statement.condition_list", language), quote=True)}">'
                       + "".join(conditions) + '</ul>') if conditions else ""
-    conclusion_html = (f'<div class="statement-conclusion"><span class="ps-fit-viewport">'
+    conclusion_html = (f'<div class="statement-conclusion" data-label="{html.escape(tr("statement.target", language), quote=True)}">'
+                       f'<span class="ps-fit-viewport">'
                        f'<span class="ps-fit-content">{conclusion}</span></span></div>')
     return parameter_html + condition_html + conclusion_html
 
@@ -40,11 +45,11 @@ def render_parameter_item(parameter, engine):
         parameter["variable"], parameter["type"], language=engine.language)
     engine.diagnostics.extend(engine.renderer.diagnostics_dict())
     return (f'<span class="statement-parameter-item"><span class="ps-fit-viewport"><span class="ps-fit-content">'
-            f'{html.escape(text)}</span></span></span>')
+            f'{delimited_html(text)}</span></span></span>')
 
 
 def render_condition_item(condition, engine):
     """Render one condition using the declaration expression pipeline."""
-    text = engine.tex(condition)
+    text = engine.tex(condition, display="always")
     return (f'<li class="statement-condition-item"><span class="ps-fit-viewport"><span class="ps-fit-content">'
             f'{html.escape(text)}</span></span></li>')

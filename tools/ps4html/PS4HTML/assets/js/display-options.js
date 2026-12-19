@@ -8,6 +8,10 @@
             parameter: "ps-display-beta-reduce",
             defaultValue: false,
         },
+        displayStyle: {
+            parameter: "ps-display-display-style",
+            defaultValue: true,
+        },
     };
 
     const trigger = document.querySelector(".display-options-button");
@@ -16,6 +20,7 @@
     function readValue(option) {
         const url = new URL(window.location.href);
         const raw = url.searchParams.get(option.parameter);
+        if (raw === null) return option.defaultValue;
         return raw === "1";
     }
 
@@ -39,6 +44,7 @@
         if (writeUrl) updateUrl(state);
         document.documentElement.dataset.displayWrappers = state.wrappers ? "on" : "off";
         document.documentElement.dataset.displayBetaReduce = state.betaReduce ? "on" : "off";
+        document.documentElement.dataset.displayStyle = state.displayStyle ? "on" : "off";
         Object.keys(options).forEach(option => document.querySelectorAll(`[data-display-option="${option}"]`).forEach(item => {
             item.setAttribute("aria-checked", state[option] ? "true" : "false");
             item.classList.toggle("is-enabled", state[option]);
@@ -140,6 +146,10 @@
         const state = currentState();
         Object.keys(options).forEach(key => setOption(key, state[key], false, false));
     });
+
+    // Scripts that read these datasets at DOMContentLoaded run after this file
+    // has executed, so the initial state must be applied before that event.
+    Object.keys(options).forEach(key => setOption(key, currentState()[key], false, false));
 
     window.addEventListener("DOMContentLoaded", () => {
         const state = currentState();

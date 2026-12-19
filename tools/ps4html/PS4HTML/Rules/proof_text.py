@@ -20,14 +20,14 @@ TEMPLATE_ELAB = Template(
 
 class ProofTextRenderer(InlineTextRenderer):
     def __init__(self, labels, build_root, current_output, *, expression_resolver=None,
-                 lean2tex_config=None, interactions=None, language="zh"):
+                 lean2tex_config=None, interactions=None, language="en"):
         super().__init__(labels, build_root, current_output)
         self.expression_resolver = expression_resolver
         self.lean2tex_config = lean2tex_config
         self.interactions = interactions
         self.language = language
 
-    def _elab(self, value, *, parent="Text"):
+    def _elab(self, value, *, parent="Text", display=None):
         if self.expression_resolver is None:
             return self._unsupported("elab")
         reference = value.get("expr") if isinstance(value, dict) else None
@@ -36,9 +36,9 @@ class ProofTextRenderer(InlineTextRenderer):
             from Lean2TeX.core import Expr2TeX
             renderer = Expr2TeX.from_config(self.lean2tex_config) if self.lean2tex_config else Expr2TeX()
             renderer.interactions = self.interactions
-            language = getattr(self, "language", "zh")
+            language = getattr(self, "language", "en")
             renderer.language_panel = language
-            return renderer.render(expression, parent=parent, language=language)
+            return renderer.render(expression, parent=parent, language=language, display=display)
         except Exception as error:
             return f'<span class="unsupported-inline" title="{html.escape(str(error), quote=True)}">Unsupported elab</span>'
 
@@ -46,11 +46,11 @@ class ProofTextRenderer(InlineTextRenderer):
         if isinstance(inline, dict) and len(inline) == 1:
             tag, value = next(iter(inline.items()))
             if tag == "elab" and isinstance(value, dict) and isinstance(value.get("term"), dict):
-                return self._elab(value["term"], parent="Text")
+                return self._elab(value["term"], parent="Text", display="option")
         return super()._inline(inline)
 
     def render_elab(self, value, source=None) -> str:
-        formula = f'<div class="proof-elab">{self._elab(value, parent="Formula")}</div>'
+        formula = f'<div class="proof-elab">{self._elab(value, parent="Formula", display="always")}</div>'
         if source is None:
             return formula
         highlighted, _applied = highlight_code(source, "lean", theme="light")

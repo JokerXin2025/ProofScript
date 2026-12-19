@@ -34,7 +34,7 @@ class ExpressionInteractions:
         self._render_depth = 0
 
     def add_root(self, root, mapping, registry, language, parent_mode,
-                  declaration_names=None, theorem_names=None, *, selections=None):
+                  declaration_names=None, theorem_names=None, *, selections=None, display=None):
         self._root_count += 1
         root_id = f"r{self._root_count}"
         dependencies = set()
@@ -68,7 +68,7 @@ class ExpressionInteractions:
                 "leanName", "headConst", "originalExprKind", "isArrow", "literalKind",
                 "fvarId", "bindId", "bindRef", "rawArgumentCount", "bodyOnly")}
             if node.kind in DISPLAY_KINDS and node.metadata.get("headConst"):
-                macro = registry.get(node.macro_name)
+                macro = registry.get(node.metadata.get("leanName", node.macro_name))
                 selected = choose_template(macro, node, language) if macro else None
                 identity = {"label": selected.label, "lang": selected.language} if selected else None
                 metadata["templateIdentity"] = identity
@@ -119,6 +119,7 @@ class ExpressionInteractions:
                                "mode": item.mode, "content": item.content,
                                "precedence": item.precedence,
                                "requiredArguments": item.required_arguments,
+                               "hiddenArguments": list(item.hidden_arguments),
                                "autoArity": item.auto_arity,
                                "argumentIndices": list(item.argument_indices),
                                "instructions": [instruction.as_dict() for instruction in item.instructions]}
@@ -128,6 +129,7 @@ class ExpressionInteractions:
             "tree": tree, "dependencies": sorted(dependencies), "catalog": catalog,
             "names": names,
             "language": language, "parentMode": parent_mode, "initialSelections": initial,
+            "displayScope": display,
         }
         return root_id
 

@@ -595,19 +595,18 @@ Lean.Elab.Tactic.withRollback do
 
 To supply your own expression and native `MData`, return `RecordedValue.expression expr` instead. `record_value "term" expr` uses the default `Expr` instance; `record_value "term" (RecordedValue.expression expr)` preserves the supplied expression. The default reader adds `ProofScript.userName` and `ProofScript.type`. The naming descriptor is a string on free variables and binder nodes; `decl:<name>` also freezes that declaration's `decl_info` for naming, without adding a citation. All scalar metadata, including custom keys, is always exported without an enable switch. Nested keys use the outermost value. The dedicated `let` recorder exports `name`, `type` and `value` when the definition is introduced; later variable references do not copy those fields or generate declaration tooltips.
 
-Declaration display uses one root `templates` list for concept, relation and operator kinds. Each template has its own `auto_arity`: true numbers explicit native binders; false numbers every raw argument. In a raw template, `raw n` additionally absorbs `arg(0)` through `arg(n)`: such a template needs `n + 1` arguments, `n` must cover every referenced argument (checked when frozen), and unreferenced absorbed arguments are dropped. Without `n`, the template needs the highest referenced argument plus one. Lean freezes each mapping, precedence (default 60), and selector instructions. The reserved `$infixl` and `$infixr` labels specify left and right associativity; `$infix` has none. Templates require a complete native application; zero-arity constants can also use templates.
+Declaration display uses one root `templates` list for basic declarations, including operators and relations. Each template has its own `auto_arity`: true numbers explicit native binders; false numbers every raw argument. `raw` and an absorb count are independent markers. An absorb count `n` consumes `arg(0)` through `arg(n)` in the template's own numbering, explicit or raw: such a template needs `n + 1` arguments, `n` must cover every referenced argument (checked when frozen), and unreferenced absorbed arguments are dropped. Without a count, the template needs the highest referenced argument plus one. Extra arguments of a non-raw template show only explicit arguments. Lean freezes each mapping, node precedence (1–125, required for formula templates), every slot as an integer, and selector instructions. Text templates have precedence 100 and slots 0; a formula slot defaults to the node precedence plus one. Associativity is expressed by slot values; see `docs/Precedence-System-zh.md`. Templates require a complete native application; zero-arity constants can also use templates. An alias forwards only its target's non-raw templates: slot `k` refers to the alias's `k`-th explicit argument, so native implicit layouts need not match, and a template reading more explicit arguments than the alias has is unavailable on it. Absorb counts are likewise counted over explicit arguments. Raw templates are never forwarded, and an alias without usable templates displays as an ordinary application.
 
 ```lean
-decl_info infixl HAdd.hAdd "+" (mode := formula, precedence := 65)
-decl_info relation LE.le "\\le" (mode := formula)
-decl_info LE.le { calc_symbol := "≤" }
+decl_info LE.le { calc_symbol := "≤", templates := [
+  { label := "\\le", content := template%:45 ${ arg:46(0) " \\le " arg:46(1) }$ } ] }
 decl_info wrapper OfNat.ofNat 1
 decl_info templates LE.le + [
   { label := "call", content := template%:90 ${ "\\operatorname{le}(" arg(0) "," arg(1) ")" }$ }
 ]
 ```
 
-Symbol shorthands default to formula mode and prepend their reserved template to the list; use `mode := text` for text mode. The template list order is the default order. Templates a reader switches to are recorded in a per-constant move-to-front list, kept in the page URL and carried across internal links, so they apply throughout the site. Ordinary labels, including formula, may have any language or none; lookup tries the current language, none, then English. Root fields replace whole values, while extra still merges by key. Independent writes to the same ordinary root field conflict even when equal. Calc connectors use the final alias target's calc_symbol, falling back to its name; their rendering follows the selected template mode: formula connectors are rendered as math, text connectors as literal text. `import ProofScript` installs no mathematical display preset. See the [Info command guide](docs/Info-Commands-zh.md) for aliases, template removal, grouping and migration. Dynamic `#*` and old nested declaration fields are unsupported.
+The template list order is the default order. Templates a reader switches to are recorded in a per-constant move-to-front list, kept in the page URL and carried across internal links, so they apply throughout the site. Ordinary labels, including formula, may have any language or none; lookup tries the current language, none, then English. Root fields replace whole values, while extra still merges by key. Independent writes to the same ordinary root field conflict even when equal. Calc connectors use the final alias target's calc_symbol, falling back to its name; their rendering follows the selected template mode: formula connectors are rendered as math, text connectors as literal text. `import ProofScript` installs no mathematical display preset. See the [Info command guide](docs/Info-Commands-zh.md) for aliases, template removal, grouping and migration. Dynamic `#*` and old nested declaration fields are unsupported.
 
 Strategies also use `script_recorder foo => do ...`. The runner supplies proof branch labels and the registration supplies the named continuation, so handwritten recorders do not read or repeat this routing information:
 
@@ -736,7 +735,7 @@ base_url = "https://example.com/notes/"
 license = "CC-BY-4.0"
 
 [render]
-default_language = "en"
+languages = ["zh", "en"]
 ```
 
 ### Registering Theorem Information
@@ -807,10 +806,20 @@ def singleton (x : Nat) : List Nat :=
 
 ### Lean Expressions
 
-`#page elab { ... }` elaborates a single Lean term in the current environment and renders it as a standalone display formula. It takes no `label` or `lang`, since an expression has no translatable text:
+`#page expr { ... }` elaborates a single Lean term in the current environment and renders it as a standalone display formula. It takes no `label` or `lang`, since an expression has no translatable text:
 
 ```lean
-#page elab { fun x : Nat => x + 1 }
+#page expr { fun x : Nat => x + 1 }
+```
+
+### Lean Command Blocks
+
+`#page elab { ... }` elaborates the Lean commands inside its braces as if they were written directly in the module, and renders their source as a code block in the same way as `#page code`. The source excludes the `#page elab` line and the braces themselves. `#page` and `#stage` commands are not allowed inside the block, and the component is not generated if any command in it reports an error. Like `#page expr`, it takes no `label` or `lang`:
+
+```lean
+#page elab {
+  def double (n : Nat) : Nat := 2 * n
+}
 ```
 
 ### Arbitrary LaTeX
@@ -928,7 +937,7 @@ decl_info Nat { var_name := "n" }
 
 The project identity used for exported theorem ownership remains the Lake package/library pair; namespace and `open` do not change it. The site's presentation metadata comes from PS4HTML's TOML file.
 
-`decl_info` has no required fields: `{}` preserves existing settings. One declaration record contains the display kind (default `concept`), localized `names`, and ordered localized `tags`. `theorem_info` requires a field block (which may be `{}`) and expands to `decl_info` with `kind := «theorem»`; it accepts the same fields and applies only to native Lean theorems. Names fall back from the current language to a language-neutral entry, English, then the Lean name. Native theorem fallbacks show the last component; ordinary declaration fallbacks show the full name. `names` and `tags` replace their entire fields; `decl_info names/tags <declaration> +/- [...]` can edit the visible list. Tags are not displayed yet. Native theorem expressions use names, not declaration templates. Ordinary bare constants and application fallbacks use the full name when unconfigured; native zero-arity constants may use templates. `var_name` controls the prefix for unnamed variables of that declaration's type. An empty prefix uses the first character of the declaration name's last component. Prefixes such as `Nat/Int → n`, `Rat → q`, and `Real → x` are explicitly configured by the page or a user configuration module. Proof variables always use `h`. Usable names are preserved; generated names share a counter per prefix, start at 1 and render as `\textcolor{gray}{n_{1}}`. Unassigned metavariables render as `\textcolor{gray}{?}`. See the [variable system guide](tools/ps4html/Variable-System.md) for type descriptors, binder identities and template usage.
+`decl_info` has no required fields: `{}` preserves existing settings. One declaration record contains the display kind (default `basic`), localized `names`, and ordered localized `tags`. `theorem_info` requires a field block (which may be `{}`) and expands to `decl_info` with `kind := «theorem»`; it accepts the same fields and applies only to native Lean theorems. Names fall back from the current language to a language-neutral entry, English, then the Lean name. Native theorem fallbacks show the last component; ordinary declaration fallbacks show the full name. `names` and `tags` replace their entire fields; `decl_info names/tags <declaration> +/- [...]` can edit the visible list. Tags are not displayed yet. Native theorem expressions use names, not declaration templates. Ordinary bare constants and application fallbacks use the full name when unconfigured; native zero-arity constants may use templates. `var_name` controls the prefix for unnamed variables of that declaration's type. An empty prefix uses the first character of the declaration name's last component. Prefixes such as `Nat/Int → n`, `Rat → q`, and `Real → x` are explicitly configured by the page or a user configuration module. Proof variables always use `h`. Usable names are preserved; generated names share a counter per prefix, start at 1 and render as `\textcolor{gray}{n_{1}}`. Unassigned metavariables render as `\textcolor{gray}{?}`. See the [variable system guide](tools/ps4html/Variable-System.md) for type descriptors, binder identities and template usage.
 
 Omitted fields retain their values; `none` is an Option value. `reset script_info <ID>` and `reset decl_info <name>` restore all fields of the target to their model defaults and remove extension keys. Both `decl_info.templates` and `script_info.templates` replace as a whole. Extension fields update by key. The multilingual `forall` text is built into PS4HTML.
 

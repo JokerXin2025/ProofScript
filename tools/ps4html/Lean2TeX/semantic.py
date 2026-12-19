@@ -62,7 +62,7 @@ class SemanticConverter:
         if not isinstance(structural, dict) or structural.get("kind") != "const":
             return None
         node = self.convert(head)
-        macro = self.registry.get(structural["name"])
+        macro = self.registry.target(structural["name"])
         node.kind = macro.kind if macro is not None else "const"
         whole, _ = unwrap_mdata(expr)
         node.metadata.update(headConst=structural["name"], rawArgumentCount=len(args),
@@ -195,7 +195,7 @@ class SemanticConverter:
                         "originalExprKind": "app",
                     })
                 return self._application_fallback(head, args, path, bindings, name)
-            macro = self.registry.get(canonical_name)
+            macro = self.registry.get(name)
             if macro is not None:
                 if not macro.templates:
                     return self._application_fallback(head, args, path, bindings, name)

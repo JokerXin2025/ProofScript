@@ -9,9 +9,11 @@ PS4HTML 消费录制的原生表达式及模块冻结配置，将表达式转换
 `import ProofScript` 提供配置命令，不安装数学展示预设。目标必须是已有声明；普通根字段只更新显式写出的项，templates 整体替换，extra 按键合并。独立模块对同一普通根字段写入相同值也算冲突。完整语法见 [Info 命令说明](../../../docs/Info-Commands-zh.md)。
 
 ```lean
-decl_info relation Eq "=" (mode := formula)
+decl_info Eq { calc_symbol := "=", templates := [
+  { label := "=", content := template%:45 ${ arg:46(0) " = " arg:46(1) }$ } ] }
 decl_info wrapper OfNat.ofNat 1
-decl_info infixl HAdd.hAdd "+" (mode := formula, precedence := 65)
+decl_info HAdd.hAdd { templates := [
+  { label := "+", content := template%:65 ${ arg:65(0) " + " arg:66(1) }$ } ] }
 decl_info Real { var_name := "x", templates := [
   { label := "formula", content := template%:100 ${ "\\mathbb{R}" }$ }
 ] }
@@ -19,29 +21,29 @@ decl_info Exists { templates := [
   { label := "function",
     content := template%:90 raw ${ "\\operatorname{Exists}(" arg(0) "," arg(1) ")" }$ },
   { label := "text", lang := zh,
-    content := template%:20 raw { "存在 " $ binder(1, 1) "\\in " arg(0) $ " 使得" body(1, 1) } },
+    content := template% raw { "存在 " $ binder(1, 1) "\\in " arg(0) $ " 使得" body(1, 1) } },
   { label := "text", lang := en,
-    content := template%:20 raw { "there exists " $ binder(1, 1) "\\in " arg(0) $ " such that " body(1, 1) } }
+    content := template% raw { "there exists " $ binder(1, 1) "\\in " arg(0) $ " such that " body(1, 1) } }
 ] }
 ```
 
-例子中的 Real 需导入 Mathlib。Exists 的类型参数属于原始槽 0，谓词属于槽 1；auto_arity 为 false 的模板可读取两者。每条模板独立选择显式或原始参数编号，允许稀疏、重复和重排选择器。`binder(1, 1)` 取第一层变量，`body(1, 1)` 取去除第一层 lambda 后的正文，`body(1, 0)` 保留整个参数。每个参数所需的最少连续 lambda 层数由选择器的最大深度决定。模板所需参数数由它实际引用的最大原生槽位加一决定；`raw n` 模板则取 n 加一与之中的较大者（吸收参数不必被引用，未引用者直接丢弃）。应用参数数不少于该值即可匹配，多出的参数按全局应用样式（`call` 或 `juxtaposed`）拼接在模板结果之后；参数不足时不匹配。不引用参数的模板可匹配任何应用，包括零参数常量。定理仍走 theorem_info 通路。
+例子中的 Real 需导入 Mathlib。Exists 的类型参数属于原始槽 0，谓词属于槽 1；auto_arity 为 false 的模板可读取两者。每条模板独立选择显式或原始参数编号，允许稀疏、重复和重排选择器。`binder(1, 1)` 取第一层变量，`body(1, 1)` 取去除第一层 lambda 后的正文，`body(1, 0)` 保留整个参数。每个参数所需的最少连续 lambda 层数由选择器的最大深度决定。模板所需参数数由它实际引用的最大原生槽位加一，以及吸收数字 n 所覆盖的末尾位置加一（吸收数字按模板自身的编号方式计数，超出声明参数的部分对应多出的参数）之中的较大者决定；吸收参数不必被引用，未引用者直接丢弃。应用参数数不少于该值即可匹配，多出的参数按全局应用样式（`call` 或 `juxtaposed`）拼接在模板结果之后，非 raw 模板中的隐式参数不拼接；参数不足时不匹配。不引用参数的模板可匹配任何应用，包括零参数常量。定理仍走 theorem_info 通路。
 
-concept、relation、prefix、infix、postfix 共用同一模板模型。wrapper_index 使用包含隐式参数的原始索引，只有 wrapper 透明；alias_target 转发到已经配置且原生 binder 布局兼容的目标链。两类声明自身模板忽略。
+基础声明的运算符、关系符与普通声明共用同一模板模型。wrapper_index 使用包含隐式参数的原始索引，只有 wrapper 透明；alias_target 转发到目标链：alias 只获得目标的非 raw 模板，模板的 `arg(k)` 对应 alias 的第 k 个显式参数，引用的显式参数数超过 alias 时该模板不可用；raw 模板不转发。两类声明自身模板忽略。
 
 模板身份为 `(label, lang)`。普通 label 可无语言，formula 无特殊规则；label 查找按当前语言、none、英语回退。
 
 模板顺序即默认顺序，不再有 `default_template` 字段。渲染时每个常量维护一个前移列表（序数基准为全部语言的模板数组下标），按列表顺序排出 label，列表之外的 label 按声明顺序跟随，同一 label 只出现一次。浏览器切换模板时把对应序数移到列表首位，并通过页面 URL 在站内链接间携带。列表中的序数越界或重复时被忽略。没有任何可用模板时退回普通函数应用。
 
-整个 `$` label 名称空间保留；四种符号简写置顶 `$relation/$prefix/$infix/$postfix`，语言始终 none。简写默认 formula，可用 `mode := text` 修改；手写模板使用 `template% { ... }` 表示文本、`template% ${ ... }$` 表示公式。优先级用 `template%:70`，原始参数编号用 `template% raw`，组合时优先级在 raw 前面。不再接受独立的 mode、precedence、auto_arity、isolated_args 字段。
+手写模板使用 `template% { ... }` 表示文本、`template% ${ ... }$` 表示公式。公式模板必须写优先级，如 `template%:70 ${ ... }$`；文本模板不能写优先级，写错会报错。原始参数编号用 `template% raw`，吸收数字是独立标记，书写顺序为优先级、`raw`、吸收数字。不再接受独立的 mode、precedence、auto_arity、isolated_args 字段。
 
-所有模板都有 precedence（冻结默认 60），数值范围与 Lean parser 一致（0 到 `Lean.Parser.maxPrec`，当前为 1024）。`arg:70(0)` 和 `body:70(0, 1)` 可为单个插入位置指定父环境优先级，省略时继承模板优先级；`arg!`、`body!` 无条件跳过当前插入的自动括号，且不能与数值标注组合。`binder` 始终不加括号，且没有 `binder!` 语法。`$infixl` 和 `$infixr` 分别表示左结合与右结合，`$infix` 不省略同级括号；同优先级仅同一原始常量和同一实际模板可按标签省括号，其它组合保留。跨 text/formula 仍比较优先级，括号位于公式侧。它们不改变子表达式的真实优先级。内部 `$ ... $` 是非嵌套的双向模式切换，按片段整体转换。
+所有公式模板的节点优先级必须显式写出，取值为 1 到 125；文本模板没有优先级，节点优先级恒为 100，槽位恒为 0。每个 `arg`、`body` 位置的槽位为 0 到 125 的整数：`arg:N(i)` 与 `body:N(i, d)` 显式指定，省略时取节点优先级加一（不超过 125）。括号规则只有一条：子节点优先级严格小于槽位时加括号。结合性由槽位数值表达：左结合为左槽位 +0、右槽位 +1，右结合为左槽位 +1、右槽位 +0，非结合两侧均为 +1。`arg!`、`body!` 已删除，需要永不加括号时使用 `arg:0(i)`。`binder` 始终不加括号。内部 `$ ... $` 是非嵌套的双向模式切换，按片段整体转换。详见 `docs/Precedence-System-zh.md`。
 
 ## 冻结数据与浏览器重绘
 
-Lean 为根记录导出 arity、binder_infos、parameter_argument_indices，为每条表达式模板和参数模板（`parameter_template`）导出 argument_indices 和 instructions。表达式模板指令为 literal（content）、argument（index/mode/max_precedence/precedence）、binder（index/depth/mode）、body（index/depth/mode/max_precedence/precedence）和 mode_switch（mode/instructions）；参数模板指令为 literal（content）、self（mode）、type（mode）、argument（index/mode）和 mode_switch（mode/instructions）。`precedence` 为 null 时继承模板优先级。模式切换的子指令不可再含 mode_switch；选择器的 mode 必须匹配所在片段。index 是模板参数编号，经该模板映射读取 native 槽。输入配置不能填写这些派生字段。
+Lean 为根记录导出 arity、binder_infos、parameter_argument_indices，为每条表达式模板和参数模板（`parameter_template`）导出 argument_indices 和 instructions。表达式模板指令为 literal（content）、argument（index/mode/precedence）、binder（index/depth/mode）、body（index/depth/mode/precedence）和 mode_switch（mode/instructions）；参数模板指令为 literal（content）、var（mode）、type（mode）、argument（index/mode）和 mode_switch（mode/instructions）。`precedence` 为 0 到 125 的整数槽位；文本模板的槽位恒为 0。模式切换的子指令不可再含 mode_switch；选择器的 mode 必须匹配所在片段。index 是模板参数编号，经该模板映射读取 native 槽。输入配置不能填写这些派生字段。
 
-DisplayTree 保留稳定的原始参数槽，所有候选模板复用同一批节点和变量身份。Python 和浏览器执行相同指令、语言/结构回退与括号规则，切换 auto_arity 不重分配变量。每个 render root 保存原始常量身份、候选模板、初始选择、冻结名称和实际模板身份；alias 与目标独立选择。内置 label 的菜单标题本地化，kind 分类细分 prefix/infix/postfix。
+DisplayTree 保留稳定的原始参数槽，所有候选模板复用同一批节点和变量身份。Python 和浏览器执行相同指令、语言/结构回退与括号规则，切换 auto_arity 不重分配变量。每个 render root 保存原始常量身份、候选模板、初始选择、冻结名称和实际模板身份；alias 与目标独立选择。
 
 calc 从 alias 最终目标读取 calc_symbol，缺省为该目标 name。连接符的渲染模式跟随该目标被选中的模板：formula 模式下输出 `$...$` 公式并交给 KaTeX，text 模式下按字面 HTML 文本转义。删除模板或用户选择不改变 calc_symbol；没有可用模板时回退为 text。保留原始常量的交互身份但不加入模板重绘；局部关系走普通表达式回退，infer 保持公式箭头。
 

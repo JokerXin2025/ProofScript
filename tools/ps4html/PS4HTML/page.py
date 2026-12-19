@@ -63,11 +63,6 @@ def _component_label(component):
     return label if isinstance(label, str) and label else None
 
 
-def _component_lang(component):
-    lang = component.get("lang") if isinstance(component, dict) else None
-    return lang if isinstance(lang, str) and lang else "en"
-
-
 def build_label_index(pages: list[Page]) -> dict[tuple[str, str], LabelTarget]:
     labels = {}
     claimed = {}
@@ -113,8 +108,8 @@ class PageRenderer:
         if bundle is None or theorem_graph is None:
             raise PS4HTMLError("A completed ProofScript target is required for rendering")
         self.bundle = bundle
-        self.languages = tuple(getattr(bundle, "languages", None) or ("zh", "en"))
-        self.default_language = default_language if default_language in self.languages else ("en" if "en" in self.languages else self.languages[0])
+        self.languages = tuple(bundle.languages)
+        self.default_language = default_language
         if verso is None:
             raise PS4HTMLError("Verso source renderer is required")
         self.verso = verso
@@ -163,9 +158,9 @@ class PageRenderer:
             declaration_names = self.bundle.configuration(record.owner).declaration_names
             identity = theorem_id(key)
             levels = []
-            for css_class, title_zh, title_en, keys in (
-                ("incoming", "当前定理依赖的定理", "Theorems used by the current theorem", graph.uses[key]),
-                ("outgoing", "依赖当前定理的定理", "Theorems using the current theorem", graph.used_by[key]),
+            for css_class, title_key, keys in (
+                ("incoming", "dependency.incoming", graph.uses[key]),
+                ("outgoing", "dependency.outgoing", graph.used_by[key]),
             ):
                 links = []
                 for other_key in graph.ordered(keys):
@@ -191,7 +186,7 @@ class PageRenderer:
                     )
                 if links:
                     levels.append(
-                        f'<ul class="theorem-dependency-level {css_class}" aria-label="{html.escape(title_zh, quote=True)}" data-label-en="{html.escape(title_en, quote=True)}">{"".join(links)}</ul>'
+                        f'<ul class="theorem-dependency-level {css_class}" aria-label="{html.escape(tr(title_key, language), quote=True)}">{"".join(links)}</ul>'
                     )
                 else:
                     levels.append("")
@@ -202,8 +197,8 @@ class PageRenderer:
         if not templates:
             return ""
         return (
-            f'<section class="theorem-dependency-navigation" data-language-panel="{language}" hidden>'
-            f'<h3>{"依赖" if language == "zh" else "Dependencies"}</h3>'
+            f'<section class="theorem-dependency-navigation" data-language-panel="{html.escape(language, quote=True)}" hidden>'
+            f'<h3>{html.escape(tr("page.dependencies", language))}</h3>'
             '<div class="theorem-dependency-panel" data-theorem-navigation-content></div>'
             + "".join(templates) + '</section>'
         )
@@ -253,7 +248,6 @@ class PageRenderer:
         value = component["value"]
         source = component["source"]
         label = _component_label(component)
-        comp_lang = _component_lang(component)
         translations = getattr(self.bundle, "i18n", {}).get(label, {}) if label else {}
         if tag == "text":
             from PS4HTML.schema import ExpressionResolver
@@ -261,7 +255,7 @@ class PageRenderer:
             if translations:
                 panels = []
                 for language in self.languages:
-                    translation = select_translation(language, translations, comp_lang)
+                    translation = select_translation(language, translations)
                     lang_value, lang_source = ((translation["value"], translation["source"]) if translation
                                                else (value, source))
                     resolver = None
@@ -286,6 +280,8 @@ class PageRenderer:
                                      interactions=self._expression_interactions,
                                      language=self.default_language).render(value, source=source)
         if tag == "elab":
+            return render_code({"language": "lean", "content": source}, self.default_language)
+        if tag == "expr":
             from PS4HTML.schema import ExpressionResolver
             resolver = ExpressionResolver(value["expressions"], value)
             return ProofTextRenderer(self.labels, self.build_root, current_output,
@@ -295,7 +291,7 @@ class PageRenderer:
                                      language=self.default_language).render_elab(value, source=source)
         if tag == "title":
             return TitleRenderer(self.labels, self.build_root, current_output).render(
-                value, label=label, lang=comp_lang, translations=translations, languages=self.languages,
+                value, label=label, translations=translations, languages=self.languages,
                 default_language=self.default_language
             )
         if tag in {"theorem", "lemma"}:
@@ -307,7 +303,7 @@ class PageRenderer:
                 return rendered
             panels = []
             for language in self.languages:
-                translation = select_translation(language, translations, comp_lang)
+                translation = select_translation(language, translations)
                 variant = translation["value"] if translation else value
                 rendered, diagnostics = self._media(tag, variant, source, language, label)
                 self.diagnostics.extend(diagnostics)
@@ -320,17 +316,17 @@ class PageRenderer:
                 panel = render_references(value, self.labels, self.build_root, current_output, language,
                                           project_metadata=self.reference_metadata)
                 hidden = "" if language == self.default_language else " hidden"
-                panels.append(f'<div data-language-panel="{language}"{hidden}>{panel}</div>')
+                panels.append(f'<div data-language-panel="{html.escape(language, quote=True)}"{hidden}>{panel}</div>')
             return "\n".join(panels)
         return self._placeholder(tag, value)
 
     def _media(self, kind, value, source, language, label):
         if kind == "figure":
-            return render_figure(value, self.export_root, label)
+            return render_figure(value, self.export_root, label, language)
         if kind == "latex":
-            return render_latex(value, label, self.project_root, self.resources)
+            return render_latex(value, label, self.project_root, self.resources, language)
         if kind == "svg":
-            return render_page_svg(value, label, self.project_root, self.resources)
+            return render_page_svg(value, label, self.project_root, self.resources, language)
         if kind == "code":
             return render_code(value, language), []
         return render_computation(value, source, language), []
@@ -342,7 +338,7 @@ class PageRenderer:
         if kind not in MEDIA_KINDS:
             raise PS4HTMLError(f"Stage '{label}' has kind '{kind}' and cannot be embedded in a proof")
         translations = getattr(self.bundle, "i18n", {}).get(label, {})
-        translation = select_translation(language, translations, _component_lang(component))
+        translation = select_translation(language, translations)
         variant = translation["value"] if translation else component["value"]
         anchor_label = None if (label, language) in self._embedded_stages else label
         self._embedded_stages.add((label, language))
@@ -383,7 +379,7 @@ class PageRenderer:
                 engine.renderer.theorem_id = identity
                 statement = render_statement(proof_document["statement"], engine)
                 panels.append(_render_code_only_declaration(
-                    name, anchor if language == "zh" else f"{anchor}-{language}",
+                    name, anchor if language == self.default_language else f"{anchor}-{language}",
                     self.verso.fragment(page.module, index, language), lines, identity, statement, language, self.default_language,
                     code))
                 self.diagnostics.extend({"theorem": name, "proof": record.path, "language": language,
@@ -412,7 +408,7 @@ class PageRenderer:
                 name,
                 lines,
                 self.verso.fragment(page.module, index, language),
-                anchor if language == "zh" else f"{anchor}-{language}",
+                anchor if language == self.default_language else f"{anchor}-{language}",
                 state = state,
                 language = language,
                 default_language = self.default_language,
@@ -444,8 +440,8 @@ def _render_code_only_declaration(name, anchor, code, lines, theorem_id, stateme
     back_title = html.escape(tr("proof.back_title", language), quote=True)
     statement_label = html.escape(tr("statement.label", language), quote=True)
     source_label = code_label_markup("lean")
-    return f'''<section class="theorem-proof theorem-code-only" id="{html.escape(anchor, quote=True)}" data-theorem-id="{html.escape(theorem_id, quote=True)}" data-language-panel="{language}"{hidden}>
-  <div class="theorem-head" data-language="{language}" aria-label="{statement_label}">
+    return f'''<section class="theorem-proof theorem-code-only" id="{html.escape(anchor, quote=True)}" data-theorem-id="{html.escape(theorem_id, quote=True)}" data-language-panel="{html.escape(language, quote=True)}"{hidden}>
+  <div class="theorem-head" data-language="{html.escape(language, quote=True)}" aria-label="{statement_label}">
     <h2><span>{html.escape(name)}</span>
       <button class="flip-btn" type="button" title="{source_title}" data-front-title="{source_title}" data-back-title="{back_title}"><i class="codicon codicon-file-code"></i></button>
     </h2>

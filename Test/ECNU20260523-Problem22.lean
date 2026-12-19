@@ -18,13 +18,12 @@ axiom taylor_lagrange {f f' f'' : ℝ → ℝ} {x₀ x : ℝ} (h_neq : x₀ ≠ 
 
 -- 本模块的分析概念以文字呈现；算式沿用 SharedDeclInfo 中的数学记号。
 decl_info IsDeriv {
-  kind := relation,
   names := [{ lang := zh, value := "导函数关系" }, { lang := en, value := "Derivative relation" }],
   templates := [
     { label := "prose", lang := zh,
-      content := template%:50 { "函数 " $ arg(0) $ " 的导函数为 " $ arg(1) $ } },
+      content := template% { "函数 " $ arg(0) $ " 的导函数为 " $ arg(1) $ } },
     { label := "prose", lang := en,
-      content := template%:50 { "the derivative of " $ arg(0) $ " is " $ arg(1) $ } }
+      content := template% { "the derivative of " $ arg(0) $ " is " $ arg(1) $ } }
   ]
 }
 
@@ -32,9 +31,9 @@ decl_info IsContinuous {
   names := [{ lang := zh, value := "连续性" }, { lang := en, value := "Continuity" }],
   templates := [
     { label := "prose", lang := zh,
-      content := template%:50 { "函数 " $ arg(0) $ " 连续" } },
+      content := template% { "函数 " $ arg(0) $ " 连续" } },
     { label := "prose", lang := en,
-      content := template%:50 { "the function " $ arg(0) $ " is continuous" } }
+      content := template% { "the function " $ arg(0) $ " is continuous" } }
   ]
 }
 
@@ -42,9 +41,9 @@ decl_info IsLocalExtremum {
   names := [{ lang := zh, value := "局部极值" }, { lang := en, value := "Local extremum" }],
   templates := [
     { label := "prose", lang := zh,
-      content := template%:50 { "函数 " $ arg(0) $ " 在 " $ arg(1) $ " 处取得局部极值" } },
+      content := template% { "函数 " $ arg(0) $ " 在 " $ arg(1) $ " 处取得局部极值" } },
     { label := "prose", lang := en,
-      content := template%:50 { "the function " $ arg(0) $ " has a local extremum at " $ arg(1) $ } }
+      content := template% { "the function " $ arg(0) $ " has a local extremum at " $ arg(1) $ } }
   ]
 }
 
@@ -54,10 +53,10 @@ decl_info ivt_average {
     { lang := en, value := "Intermediate value theorem (arithmetic mean)" }],
   templates := [
     { label := "prose", lang := zh,
-      content := template%:90 raw { "对函数 " $ arg(0) $ " 在 " $ arg(2) $ " 与 " $ arg(3) $
+      content := template% raw { "对函数 " $ arg(0) $ " 在 " $ arg(2) $ " 与 " $ arg(3) $
         " 之间应用介值定理（平均值形式）" } },
     { label := "prose", lang := en,
-      content := template%:90 raw { "the intermediate value theorem for " $ arg(0) $
+      content := template% raw { "the intermediate value theorem for " $ arg(0) $
         " between " $ arg(2) $ " and " $ arg(3) $ " (arithmetic mean)" } }
   ]
 }
@@ -67,9 +66,9 @@ decl_info fermat_lemma {
     { lang := en, value := "Fermat's lemma (zero derivative at an extremum)" }],
   templates := [
     { label := "prose", lang := zh,
-      content := template%:90 raw { "对函数 " $ arg(0) $ " 在极值点 " $ arg(2) $ " 处应用费马引理" } },
+      content := template% raw { "对函数 " $ arg(0) $ " 在极值点 " $ arg(2) $ " 处应用费马引理" } },
     { label := "prose", lang := en,
-      content := template%:90 raw { "Fermat's lemma for " $ arg(0) $ " at the extremum " $ arg(2) $ } }
+      content := template% raw { "Fermat's lemma for " $ arg(0) $ " at the extremum " $ arg(2) $ } }
   ]
 }
 
@@ -78,16 +77,18 @@ decl_info taylor_lagrange {
     { lang := en, value := "Second-order Taylor formula with Lagrange remainder" }],
   templates := [
     { label := "prose", lang := zh,
-      content := template%:90 raw { "将函数 " $ arg(0) $ " 在 " $ arg(3) $ " 处作二阶泰勒展开并代入 "
+      content := template% raw { "将函数 " $ arg(0) $ " 在 " $ arg(3) $ " 处作二阶泰勒展开并代入 "
         $ arg(4) $ "（拉格朗日余项）" } },
     { label := "prose", lang := en,
-      content := template%:90 raw { "the second-order Taylor formula for " $ arg(0) $ " about "
+      content := template% raw { "the second-order Taylor formula for " $ arg(0) $ " about "
         $ arg(3) $ " evaluated at " $ arg(4) $ " (Lagrange remainder)" } }
   ]
 }
 
-decl_info relation GT.gt ">"
-decl_info relation GE.ge "≥"
+decl_info GT.gt { calc_symbol := ">", templates := [
+  { label := ">", content := template%:45 ${ arg:46(0) " > " arg:46(1) }$ } ] }
+decl_info GE.ge { calc_symbol := "≥", templates := [
+  { label := "ge", content := template%:45 ${ arg:46(0) " ≥ " arg:46(1) }$ } ] }
 decl_info LT.lt { names := [{ lang := zh, value := "小于" }, { lang := en, value := "Less than" }] }
 decl_info LE.le { names := [{ lang := zh, value := "小于或等于" }, { lang := en, value := "Less than or equal to" }] }
 decl_info GT.gt { names := [{ lang := zh, value := "大于" }, { lang := en, value := "Greater than" }] }
@@ -106,21 +107,21 @@ decl_info Set.Icc { names := [{ lang := zh, value := "闭区间" }, { lang := en
 decl_info Min.min {
   names := [{ lang := zh, value := "最小值" }, { lang := en, value := "Minimum" }],
   templates := [{ label := "formula",
-    content := template%:100 ${ "\\min\\{" arg!(0) ", " arg!(1) "\\}" }$ }]
+    content := template%:120 ${ "\\min\\{" arg:0(0) ", " arg:0(1) "\\}" }$ }]
 }
 decl_info Max.max {
   names := [{ lang := zh, value := "最大值" }, { lang := en, value := "Maximum" }],
   templates := [{ label := "formula",
-    content := template%:100 ${ "\\max\\{" arg!(0) ", " arg!(1) "\\}" }$ }]
+    content := template%:120 ${ "\\max\\{" arg:0(0) ", " arg:0(1) "\\}" }$ }]
 }
 decl_info Set.Ioo {
   names := [{ lang := zh, value := "开区间" }, { lang := en, value := "Open interval" }],
   templates := [
-    { label := "formula", content := template%:100 ${ "(" arg!(0) ", " arg!(1) ")" }$ },
+    { label := "formula", content := template%:120 ${ "(" arg:0(0) ", " arg:0(1) ")" }$ },
     { label := "prose", lang := zh,
-      content := template%:100 { "从 " $ arg(0) $ " 到 " $ arg(1) $ " 的开区间" } },
+      content := template% { "从 " $ arg(0) $ " 到 " $ arg(1) $ " 的开区间" } },
     { label := "prose", lang := en,
-      content := template%:100 { "the open interval from " $ arg(0) $ " to " $ arg(1) $ } }
+      content := template% { "the open interval from " $ arg(0) $ " to " $ arg(1) $ } }
   ]
 }
 
@@ -129,20 +130,20 @@ decl_info Exists {
   names := [{ lang := zh, value := "存在" }, { lang := en, value := "Existence" }],
   templates := [
     { label := "prose", lang := zh,
-      content := template%:20 raw { "存在 " $ binder(1, 1) "\\in " arg(0) $ "，使得 " body!(1, 1) } },
+      content := template% raw { "存在 " $ binder(1, 1) "\\in " arg(0) $ "，使得 " body(1, 1) } },
     { label := "prose", lang := en,
-      content := template%:20 raw { "there exists " $ binder(1, 1) "\\in " arg(0) $ " such that " body!(1, 1) } },
-    { label := "formula", content := template%:20 raw ${ "\\exists " binder(1, 1) "\\in " arg(0) ",\\ " body(1, 1) }$ }
+      content := template% raw { "there exists " $ binder(1, 1) "\\in " arg(0) $ " such that " body(1, 1) } },
+    { label := "formula", content := template%:15 raw ${ "\\exists " binder(1, 1) "\\in " arg:0(0) ",\\ " body:15(1, 1) }$ }
   ]
 }
 decl_info And {
   names := [{ lang := zh, value := "并且" }, { lang := en, value := "Conjunction" }],
   templates := [
-    { label := "prose", lang := zh, content := template%:35 { arg(0) "，且 " arg(1) } },
-    { label := "prose", lang := en, content := template%:35 { arg(0) " and " arg(1) } },
-    { label := "formula", content := template%:35 ${ arg(0) "\\land " arg(1) }$ },
-    { label := "call", lang := en, content := template%:90 ${ "\\operatorname{both}(" arg(0) "," arg(1) ")" }$ },
-    { label := "call", lang := zh, content := template%:90 ${ "\\operatorname{同时}(" arg(0) "," arg(1) ")" }$ }
+    { label := "prose", lang := zh, content := template% { arg(0) "，且 " arg(1) } },
+    { label := "prose", lang := en, content := template% { arg(0) " and " arg(1) } },
+    { label := "formula", content := template%:35 ${ arg:35(0) "\\land " arg:35(1) }$ },
+    { label := "call", lang := en, content := template%:95 ${ "\\operatorname{both}(" arg:0(0) "," arg:0(1) ")" }$ },
+    { label := "call", lang := zh, content := template%:95 ${ "\\operatorname{同时}(" arg:0(0) "," arg:0(1) ")" }$ }
   ]
 }
 

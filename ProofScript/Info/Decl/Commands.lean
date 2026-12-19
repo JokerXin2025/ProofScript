@@ -66,16 +66,14 @@ private def parseNameLanguages (stx : TSyntax `term) : CommandElabM (List String
     let lang ← liftCoreM <| InfoCodec.decode (α := Language) item
     return lang.code
 
-private def requireOrdinaryLabel (ref : Syntax) (label : String) : CommandElabM Unit := do
-  if label.startsWith "$" then
-    throwErrorAt ref "decl_info templates cannot operate on reserved labels"
+private def requireLabel (ref : Syntax) (label : String) : CommandElabM Unit := do
   unless isNonemptyBasicAscii label do
     throwErrorAt ref "label must be a nonempty printable ASCII string"
 
 private def parseTemplateAdditions (stx : TSyntax `term) : CommandElabM DefinitionTemplates := do
   liftCoreM <| InfoCodec.annotate (α := DefinitionTemplates) stx
   let templates ← liftCoreM <| InfoCodec.decode (α := DefinitionTemplates) stx
-  for template in templates.entries do requireOrdinaryLabel stx template.label
+  for template in templates.entries do requireLabel stx template.label
   return templates
 
 private def parseTemplateRemovals (stx : TSyntax `term) :
@@ -89,7 +87,7 @@ private def parseTemplateRemovals (stx : TSyntax `term) :
       let args := item.raw.getArgs
       let some label := args[0]? | throwErrorAt item "expected a template label"
       let label : TSyntax `str := ⟨label⟩
-      requireOrdinaryLabel label label.getString
+      requireLabel label label.getString
       let lang ← if args.size == 1 then
         pure none
       else if args.size == 3 then
@@ -111,7 +109,7 @@ private def parseTemplateRemovals (stx : TSyntax `term) :
     let `(term| ($label:term, $lang:term)) := pair
     | throwErrorAt pair "expected a (label, lang) pair"
     let labelValue ← liftCoreM <| InfoCodec.decode (α := String) label
-    requireOrdinaryLabel label labelValue
+    requireLabel label labelValue
     let language := (← liftCoreM <| InfoCodec.decode (α := OptionalInput Language) lang).value
     if language.any (·.code.isEmpty) then
       throwErrorAt lang "lang must not be empty"
@@ -216,19 +214,6 @@ elab "decl_info" &"tags" target:ident "-" entries:term : command => do
       remaining := (remaining.take index) ++ (remaining.drop (index + 1))
     TypedInfoChange.commit (.decl declaration #[⟨.tags, { entries := remaining }⟩]) entries
 
-elab "decl_info" &"wrapper" target:ident index:num : command => do
-  let declaration ← liftCoreM <| resolveDeclaration target
-  whenPageBuild do
-    TypedInfoChange.commit (.decl declaration #[⟨.kind, .wrapper⟩,
-      ⟨.wrapperIndex, ⟨some index.getNat⟩⟩]) index
-
-elab "decl_info" &"alias" target:ident ("→" <|> "->") aliasTarget:ident : command => do
-  let declaration ← liftCoreM <| resolveDeclaration target
-  let destination ← liftCoreM <| resolveDeclaration aliasTarget
-  whenPageBuild do
-    TypedInfoChange.commit (.decl declaration #[⟨.kind, .alias⟩,
-       ⟨.aliasTarget, ⟨some ⟨destination⟩⟩⟩]) aliasTarget
-
 -- Non-reserved keywords keep `templates` available as an ordinary field name.
 elab "decl_info" &"templates" target:ident "+" entries:term : command => do
   let declaration ← liftCoreM <| resolveDeclaration target
@@ -278,116 +263,18 @@ elab "decl_info" &"parameter_template" target:ident "-" entries:term : command =
     let templates := previous.entries.filter fun template => !removals.contains template.key
     TypedInfoChange.commit (.decl declaration #[⟨.parameterTemplate, { entries := templates }⟩]) entries
 
-private syntax options := "(" sepBy(infoField, ", ") ")"
-
-/-- A supplied option is decoded as α; omission is represented by the field default. -/
-private structure SymbolOption (α : Type) where
-  value : Option α := none
-
-private instance [InfoCodec α] : InfoCodec (SymbolOption α) where
-  decode stx := return ⟨some (← InfoCodec.decode stx)⟩
-  annotate := InfoCodec.annotate (α := α)
-
-private structure SymbolOptions where
-  mode : SymbolOption DisplayMode := {}
-  precedence : SymbolOption (OptionalInput Nat) := {}
-deriving InfoCodec
-
-private def applySymbolOptions (template : DefinitionTemplate)
-    (options : Option (TSyntax ``options)) (relation : Bool) :
-    CommandElabM DefinitionTemplate := do
-  let some options := options | return template
-  let `(options| ($[$entries:infoField],*)) := options
-    | throwErrorAt options "expected symbol options"
-  let fields := entries.map (·.raw)
-  let input ← `(term| { $[$entries:infoField],* })
-  liftCoreM <| InfoCodec.annotate (α := SymbolOptions) input
-  for field in fields do
-    let name := objectFieldName field
-    unless name == "mode" || (!relation && name == "precedence") do
-      throwErrorAt (objectFieldRef field) m!"unknown symbol option `{name}`"
-  let decoded ← liftCoreM <| InfoCodec.decode (α := SymbolOptions) input
-  return { template with
-    content := { template.content with
-      mode := decoded.mode.value.getD template.mode
-      precedence := (decoded.precedence.value.map (·.value)).getD template.content.precedence } }
-
-private def checkSymbolArity (target : TSyntax `ident) (declaration : Name) (expected : Nat) :
-    CommandElabM Unit := do
-  let facts ← commandValue target <| definitionArgumentFacts (← getEnv) declaration
-  let actual := facts.explicit_indices.size
-  unless actual == expected do
-    throwErrorAt target m!"symbol shorthand requires exactly {expected} explicit parameters; `{declaration}` has {actual}"
-
-private inductive SymbolLayout where
-| «prefix»
-| «postfix»
-| «infix»
-| «infixl»
-| «infixr»
-| «relation»
-
-private def elabDefinitionSymbol (layout : SymbolLayout) (target : TSyntax `ident)
-    (symbol : TSyntax `str) (options : Option (TSyntax ``options)) :
-    CommandElabM Unit := do
-  let declaration ← liftCoreM <| resolveDeclaration target
-  let text := symbol.getString
-  if text.isEmpty && (match layout with
-      | .infix | .infixl | .infixr => false
-      | _ => true) then
-    throwErrorAt symbol "symbol must not be empty"
-  let (label, parts, arity) ←
-    match layout with
-    | .prefix => pure ("$prefix", #[TemplateAtom.literal (text ++ " "), .argument 0], 1)
-    | .postfix => pure ("$postfix", #[TemplateAtom.argument 0, .literal (" " ++ text)], 1)
-    | .infix => pure ("$infix", #[TemplateAtom.argument 0, .literal (" " ++ text ++ " "), .argument 1], 2)
-    | .infixl => pure ("$infixl", #[TemplateAtom.argument 0, .literal (" " ++ text ++ " "), .argument 1], 2)
-    | .infixr => pure ("$infixr", #[TemplateAtom.argument 0, .literal (" " ++ text ++ " "), .argument 1], 2)
-    | .relation => pure ("$relation", #[TemplateAtom.argument 0, .literal (" " ++ text ++ " "), .argument 1], 2)
-  let relation := match layout with | .relation => true | _ => false
-  let kind := if relation then DeclKind.relation else DeclKind.operator
-  let content : TemplateContent := {
-    mode := .formula
-    parts := parts.map TemplatePart.atom
-    precedence := if relation then some 50 else none }
-  let template : DefinitionTemplate := { label, content }
-  let template ← applySymbolOptions template options relation
-  checkSymbolArity target declaration arity
-  let ref := options.map (·.raw) |>.getD symbol.raw
-  if ← pageBuild? then
-    let previous ← currentDefinitionTemplates declaration target
-    let templates := previous.entries.filter (·.key != template.key)
-    let mut edits : Array DeclEdit := #[⟨.kind, kind⟩,
-      ⟨.templates, { entries := #[template] ++ templates }⟩]
-    if relation then
-        edits := edits.push ⟨.calcSymbol, ⟨some text⟩⟩
-    TypedInfoChange.commit (.decl declaration edits) ref
-  else
-    TypedInfoChange.check (.decl declaration #[⟨.kind, kind⟩,
-      ⟨.templates, { entries := #[template] }⟩]) ref
-
-elab "decl_info" &"prefix" target:ident symbol:str options:(options)? : command =>
-  elabDefinitionSymbol .prefix target symbol options
-
-elab "decl_info" &"postfix" target:ident symbol:str options:(options)? : command =>
-  elabDefinitionSymbol .postfix target symbol options
-
-elab "decl_info" &"infix" target:ident symbol:str options:(options)? : command =>
-  elabDefinitionSymbol .infix target symbol options
-
-elab "decl_info" &"infixl" target:ident symbol:str options:(options)? : command =>
-  elabDefinitionSymbol .infixl target symbol options
-
-elab "decl_info" &"infixr" target:ident symbol:str options:(options)? : command =>
-  elabDefinitionSymbol .infixr target symbol options
-
-elab "decl_info" &"relation" target:ident symbol:str options:(options)? : command =>
-  elabDefinitionSymbol .relation target symbol options
-
-elab "reset" "decl_info" target:ident : command => do
+elab "decl_info" &"wrapper" target:ident index:num : command => do
   let declaration ← liftCoreM <| resolveDeclaration target
   whenPageBuild do
-    (TypedInfoChange.resetDecl declaration).commit target
+    TypedInfoChange.commit (.decl declaration #[⟨.kind, .wrapper⟩,
+      ⟨.wrapperIndex, ⟨some index.getNat⟩⟩]) index
+
+elab "decl_info" &"alias" target:ident ("→" <|> "->") aliasTarget:ident : command => do
+  let declaration ← liftCoreM <| resolveDeclaration target
+  let destination ← liftCoreM <| resolveDeclaration aliasTarget
+  whenPageBuild do
+    TypedInfoChange.commit (.decl declaration #[⟨.kind, .alias⟩,
+       ⟨.aliasTarget, ⟨some ⟨destination⟩⟩⟩]) aliasTarget
 
 macro "theorem_info" id:ident fields:infoFields : command => do
   let `(infoFields| { $[$entries:infoField],* }) := fields
@@ -396,6 +283,11 @@ macro "theorem_info" id:ident fields:infoFields : command => do
   let fields := #[kind] ++ entries
   let fields ← `(infoFields| { $[$fields:infoField],* })
   `(command| decl_info $id $fields:infoFields)
+
+elab "reset" "decl_info" target:ident : command => do
+  let declaration ← liftCoreM <| resolveDeclaration target
+  whenPageBuild do
+    (TypedInfoChange.resetDecl declaration).commit target
 
 elab "#preview" "decl_info" target:ident : command => allowHashCommandLint do
   let declaration ← liftCoreM <| resolveDeclaration target

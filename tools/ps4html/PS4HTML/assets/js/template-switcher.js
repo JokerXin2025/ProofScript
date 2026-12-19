@@ -55,10 +55,6 @@
         return node;
     };
     const tr = (key, fallback) => data.ui?.[language()]?.[key] || data.ui?.en?.[key] || fallback;
-    const builtinLabels = {"$relation": "relation", "$prefix": "prefix", "$infix": "infix",
-        "$infixl": "infixl", "$infixr": "infixr", "$postfix": "postfix"};
-    const labelName = label => Object.hasOwn(builtinLabels, label)
-        ? tr(`template.${builtinLabels[label]}`, builtinLabels[label]) : label;
     function replaceState(next) {
         for (const key of Object.keys(selections)) delete selections[key];
         Object.assign(selections, next.choices || {});
@@ -152,9 +148,10 @@
             }, root.names);
         return {tex, fragments, parentMode};
     }
-    function materialize(tex, fragments, parentMode) {
+    function materialize(tex, fragments, parentMode, scope) {
         const container = document.createElement("span");
         const used = new Set();
+        const mathPrefix = window.PS4HTMLDisplayStyle?.prefix(scope) || "";
         const appendText = (chunk, parent) => {
             const marker = /\[\[PS4HTML-(START|END)-(p\d+)\]\]|\[\[PS4HTML-LITERAL-(plain|strong|code)-([0-9a-f]*)-(p\d+)\]\]/g;
             const stack = [parent];
@@ -192,7 +189,7 @@
         for (const [index, chunk] of parts.entries()) {
             if (index % 2) {
                 const math = document.createElement("span");
-                katex.render(chunk, math, {throwOnError: false, trust: context => context.command === "\\htmlData"});
+                katex.render(mathPrefix + chunk, math, {throwOnError: false, trust: context => context.command === "\\htmlData"});
                 container.append(math);
             } else if (chunk) {
                 const text = document.createElement("span");
@@ -219,7 +216,7 @@
             const key = occurrence?.entityKey;
             const catalog = root.catalog[key];
             if (catalog && !isBuiltin(catalog) && node.metadata.headConst &&
-                    ["concept", "relation", "operator"].includes(node.kind)) {
+                    ["basic"].includes(node.kind)) {
                 const template = window.PS4HTMLRenderTree.selectTemplate(catalog, orders[key], node, root.language);
                 occurrence.details.templateIdentity = template ? {label: template.label, lang: template.lang} : null;
                 identities[node.occurrence] = occurrence.details.templateIdentity;
@@ -237,7 +234,7 @@
             if (!element) continue;
             try {
                 const output = render(root, selections, orders);
-                const replacement = materialize(output.tex, output.fragments, root.parentMode);
+                const replacement = materialize(output.tex, output.fragments, root.parentMode, root.displayScope);
                 window.PS4HTMLExpressionInteractions?.replaceFragments(element, output.fragments, updateIdentities(root));
                 element.replaceChildren(...replacement.childNodes);
             } catch (error) {
@@ -252,7 +249,7 @@
             if (!element) continue;
             try {
                 const output = render(root, selections, orders);
-                const replacement = materialize(output.tex, output.fragments, root.parentMode);
+                const replacement = materialize(output.tex, output.fragments, root.parentMode, root.displayScope);
                 window.PS4HTMLExpressionInteractions?.replaceFragments(element, output.fragments, updateIdentities(root));
                 element.replaceChildren(...replacement.childNodes);
             } catch (error) {
@@ -311,7 +308,7 @@
             button.className = "display-option-menu-item";
             button.setAttribute("role", "menuitemradio");
             button.setAttribute("aria-checked", label === selected ? "true" : "false");
-            button.setAttribute("aria-label", labelName(label));
+            button.setAttribute("aria-label", label);
             button.dataset.templateLabel = label;
             button.classList.toggle("is-enabled", button.getAttribute("aria-checked") === "true");
             const mark = document.createElement("span");
@@ -322,14 +319,14 @@
             content.className = "ps-template-choice";
             const name = document.createElement("span");
             name.className = "ps-template-label";
-            name.textContent = labelName(label);
+            name.textContent = label;
             content.append(name);
             try {
                 const output = builtin
                     ? render(root, {...selections, [key]: label}, orders, true, previewNode)
                     : render(root, selections, {...orders, [key]: moveFront(catalog, orders[key], entry.ordinal, label)},
                         true, previewNode);
-                content.append(materialize(output.tex, null, output.parentMode));
+                content.append(materialize(output.tex, null, output.parentMode, root.displayScope));
             } catch (error) {
                 button.disabled = true;
                 button.title = tr("template.unavailable", "This template cannot be displayed here");
@@ -430,16 +427,20 @@
         if (removed.length) navigation?.save(currentState());
         close();
     });
-    let betaEnabled = false;
-    function syncBeta() {
-        const enabled = document.documentElement.dataset.displayBetaReduce === "on";
-        if (enabled === betaEnabled) return;
-        betaEnabled = enabled;
+    let displayState = null;
+    function displayKey() {
+        const dataset = document.documentElement.dataset;
+        return `${dataset.displayBetaReduce}|${dataset.displayStyle}`;
+    }
+    function syncDisplay() {
+        const state = displayKey();
+        if (state === displayState) return;
+        displayState = state;
         close();
         refreshAll();
     }
-    document.addEventListener("ps4html:displaychange", syncBeta);
-    document.addEventListener("DOMContentLoaded", () => { restore(true, true); setTimeout(syncBeta, 0); });
-    window.addEventListener("popstate", () => { cancelPress(); restore(); close(); setTimeout(syncBeta, 0); });
+    document.addEventListener("ps4html:displaychange", syncDisplay);
+    document.addEventListener("DOMContentLoaded", () => { restore(true, true); displayState = displayKey(); });
+    window.addEventListener("popstate", () => { cancelPress(); restore(); close(); setTimeout(syncDisplay, 0); });
     window.PS4HTMLTemplateSwitcher = {hasChoices};
 })();

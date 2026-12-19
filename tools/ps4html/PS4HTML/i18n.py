@@ -2,10 +2,9 @@
 
 from __future__ import annotations
 
+import html
+import json
 from contextvars import ContextVar
-
-SUPPORTED_LANGUAGES = ("zh", "en")
-DEFAULT_LANGUAGE = "en"
 
 BUILTIN_LANGUAGES: dict[str, tuple[str, str]] = {
     "en": ("English", "English"),
@@ -111,7 +110,7 @@ BUILTIN_LANGUAGES: dict[str, tuple[str, str]] = {
 }
 
 _ACTIVE_LANGUAGES: ContextVar[tuple[str, ...]] = ContextVar(
-    "ps4html_active_languages", default=SUPPORTED_LANGUAGES
+    "ps4html_active_languages", default=("en",)
 )
 
 TRANSLATIONS = {
@@ -119,8 +118,32 @@ TRANSLATIONS = {
         "proof.source_title": "查看 Lean 源代码",
         "proof.back_title": "返回证明",
         "proof.copy_source": "复制源码",
+        "proof.step_label": "证明步骤：{step}",
+        "media.zoom": "调整图像缩放",
+        "media.back_result": "返回渲染结果",
+        "media.view_latex_source": "查看 LaTeX 源代码",
+        "computation.pending": "计算资源尚未完成构建",
+        "computation.ready": "计算资源已就绪",
+        "computation.error": "计算组件错误",
+        "expression.unknown": "未知",
         "statement.label": "定理表述",
         "statement.proof": "证明",
+        "statement.parameters": "参数",
+        "statement.conditions": "已知条件",
+        "statement.condition_list": "条件",
+        "statement.target": "待证目标",
+        "page.dependencies": "依赖",
+        "dependency.incoming": "当前定理依赖的定理",
+        "dependency.outgoing": "依赖当前定理的定理",
+        "reference.field.title": "标题",
+        "reference.field.authors": "作者",
+        "reference.field.description": "简介",
+        "reference.field.keywords": "关键词",
+        "reference.field.year": "年份",
+        "reference.field.base_url": "项目网址",
+        "reference.field.license": "许可",
+        "reference.project_index": "项目 {index}",
+        "expression.where": "其中",
         "proof.lines": "行",
         "strategy.induction": "数学归纳法",
         "strategy.complete_induction": "强数学归纳法",
@@ -155,11 +178,10 @@ TRANSLATIONS = {
         "page.project_index": "查看完整项目索引",
         "page.project_home": "包首页",
         "language.switch": "切换语言",
-        "language.zh": "中文",
-        "language.en": "English",
         "display_options.label": "显示选项",
         "display_options.wrappers": "展示工程细节",
         "display_options.beta_reduce": "自动beta规约",
+        "display_options.display_style": "行间式公式",
         "display_options.close": "关闭",
         "display_options.group_switches": "开关",
         "display_options.group_layout": "排版",
@@ -203,17 +225,10 @@ TRANSLATIONS = {
         "expression.title.string": "字符串",
         "expression.title.projection": "投影",
         "expression.title.application": "应用",
-        "expression.title.operator": "运算符",
-        "expression.title.relation": "关系",
+        "expression.title.concept": "概念",
         "expression.title.wrapper": "包装器",
         "expression.title.expression": "表达式",
         "expression.template.menu": "切换模版",
-        "expression.template.relation": "关系模版",
-        "expression.template.prefix": "前缀模版",
-        "expression.template.infix": "中缀模版",
-        "expression.template.infixl": "左结合中缀模版",
-        "expression.template.infixr": "右结合中缀模版",
-        "expression.template.postfix": "后缀模版",
         "expression.template.unavailable": "此处无法展示该模版",
         "expression.field.display": "显示名称",
         "expression.field.literal": "内容",
@@ -245,8 +260,32 @@ TRANSLATIONS = {
         "proof.source_title": "View Lean source code",
         "proof.back_title": "Return to proof",
         "proof.copy_source": "Copy source",
+        "proof.step_label": "Proof step: {step}",
+        "media.zoom": "Adjust image zoom",
+        "media.back_result": "Back to rendered result",
+        "media.view_latex_source": "View LaTeX source",
+        "computation.pending": "Computation resource is not built yet",
+        "computation.ready": "Computation resource is ready",
+        "computation.error": "Computation component error",
+        "expression.unknown": "unknown",
         "statement.label": "Theorem statement",
         "statement.proof": "Proof",
+        "statement.parameters": "Parameters",
+        "statement.conditions": "Conditions",
+        "statement.condition_list": "Conditions",
+        "statement.target": "TARGET",
+        "page.dependencies": "Dependencies",
+        "dependency.incoming": "Theorems used by the current theorem",
+        "dependency.outgoing": "Theorems using the current theorem",
+        "reference.field.title": "Title",
+        "reference.field.authors": "Authors",
+        "reference.field.description": "Description",
+        "reference.field.keywords": "Keywords",
+        "reference.field.year": "Year",
+        "reference.field.base_url": "Project URL",
+        "reference.field.license": "License",
+        "reference.project_index": "Project {index}",
+        "expression.where": "where",
         "proof.lines": "lines",
         "strategy.induction": "By induction,",
         "strategy.complete_induction": "By strong induction,",
@@ -281,11 +320,10 @@ TRANSLATIONS = {
         "page.project_index": "View complete project index",
         "page.project_home": "Package home",
         "language.switch": "Switch language",
-        "language.zh": "中文",
-        "language.en": "English",
         "display_options.label": "Display options",
         "display_options.wrappers": "Show technical details",
         "display_options.beta_reduce": "Automatic beta reduction",
+        "display_options.display_style": "Display-style formulas",
         "display_options.close": "Close",
         "display_options.group_switches": "Switches",
         "display_options.group_layout": "Layout",
@@ -329,17 +367,10 @@ TRANSLATIONS = {
         "expression.title.string": "String",
         "expression.title.projection": "Projection",
         "expression.title.application": "Application",
-        "expression.title.operator": "Operator",
-        "expression.title.relation": "Relation",
+        "expression.title.concept": "Concept",
         "expression.title.wrapper": "Wrapper",
         "expression.title.expression": "Expression",
         "expression.template.menu": "Choose template",
-        "expression.template.relation": "Relation template",
-        "expression.template.prefix": "Prefix template",
-        "expression.template.infix": "Infix template",
-        "expression.template.infixl": "Left-associative infix template",
-        "expression.template.infixr": "Right-associative infix template",
-        "expression.template.postfix": "Postfix template",
         "expression.template.unavailable": "This template cannot be displayed here",
         "expression.field.display": "Displayed name",
         "expression.field.literal": "Value",
@@ -375,12 +406,15 @@ def active_languages() -> tuple[str, ...]:
 
 
 def set_active_languages(languages) -> object:
-    langs = tuple(dict.fromkeys(str(lang) for lang in (languages or SUPPORTED_LANGUAGES) if lang))
-    return _ACTIVE_LANGUAGES.set(langs or SUPPORTED_LANGUAGES)
+    return _ACTIVE_LANGUAGES.set(tuple(languages))
 
 
 def reset_active_languages(token: object) -> None:
     _ACTIVE_LANGUAGES.reset(token)
+
+
+def active_default_language() -> str:
+    return active_languages()[0]
 
 
 def language_display_name(language: str) -> str:
@@ -391,27 +425,18 @@ def language_display_name(language: str) -> str:
 
 def normalize_language(language: str | None, supported=None) -> str:
     allowed = tuple(supported) if supported is not None else active_languages()
-    if isinstance(language, str) and (language in allowed or language in BUILTIN_LANGUAGES):
+    if isinstance(language, str) and language in allowed:
         return language
-    return DEFAULT_LANGUAGE if DEFAULT_LANGUAGE in allowed else (allowed[0] if allowed else DEFAULT_LANGUAGE)
+    return allowed[0]
 
 
 def language_fallbacks(language: str | None) -> tuple[str, ...]:
-    language = normalize_language(language)
-    candidates = [language, DEFAULT_LANGUAGE]
-    for item in SUPPORTED_LANGUAGES:
-        if item not in candidates:
-            candidates.append(item)
-    return tuple(dict.fromkeys(candidates))
+    return tuple(dict.fromkeys((normalize_language(language), active_default_language(), "en")))
 
 
-def select_translation(language: str, translations, component_language: str):
-    """The complete translation rendered for a language, or None to render the component's own value."""
-    if language in translations:
-        return translations[language]
-    if language == component_language:
-        return None
-    return translations.get("en")
+def select_translation(language: str, translations):
+    """The complete translation for a language, or None to render the component's own value."""
+    return translations.get(language)
 
 
 def tr(key: str, language: str | None = None, **values) -> str:
@@ -420,3 +445,12 @@ def tr(key: str, language: str | None = None, **values) -> str:
         if value is not None:
             return value.format(**values)
     return key
+
+
+def localized(key: str, **values) -> dict[str, str]:
+    """One UI string in every active language, for client-side switching."""
+    return {language: tr(key, language, **values) for language in active_languages()}
+
+
+def localized_attribute(values: dict[str, str]) -> str:
+    return html.escape(json.dumps(values, ensure_ascii=False, separators=(",", ":")), quote=True)

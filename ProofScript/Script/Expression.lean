@@ -113,4 +113,16 @@ def captureExpression (expr : Expr) : TacticM Expr := do
       let expr ← instantiateMVars expr
       annotateExpression expr
 
+/-- Elaborate a Lean term and capture it as a proof-script expression. -/
+def elabExpression (stx : Syntax) : Lean.Elab.Command.CommandElabM Expr :=
+  Elab.Command.runTermElabM fun _ => do
+    let expr ← Term.elabTermAndSynthesize stx none
+    let type ← Meta.inferType expr
+    let holder ← Meta.mkFreshExprMVar (some type)
+    let _ ← Tactic.run holder.mvarId! do
+      let captured ← captureExpression expr
+      (← getMainGoal).assign captured
+      replaceMainGoal []
+    instantiateMVars holder
+
 end ProofScript

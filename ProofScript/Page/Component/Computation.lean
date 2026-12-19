@@ -3,6 +3,7 @@ import ProofScript.Output.Path
 import ProofScript.Core.EncodingM
 import ProofScript.Core.ModuleExtensionEntries
 import ProofScript.Script.Expression
+import ProofScript.Page.Component.Basic
 
 open Lean System
 open Lean.Elab.Command (CommandElabM liftCoreM liftIO liftTermElabM)

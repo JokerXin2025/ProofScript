@@ -65,7 +65,7 @@ class VersoFragments:
                 text = resource.read_text(encoding="utf-8")
                 if _hash(text) != semantic["$resource"]["hash"]:
                     raise PS4HTMLError(f"Verso resource hash mismatch: {resource}")
-                for language in getattr(bundle, "languages", None) or ("zh", "en"):
+                for language in bundle.languages:
                     key = (page.module, index, language)
                     ident = _id("code", page.module, list(declaration), index, language)
                     expected[ident] = key

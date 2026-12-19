@@ -1,10 +1,13 @@
-import ProofScript.Page.Core
 import ProofScript.Page.I18n
 import ProofScript.Output.Path
+import ProofScript.Page.Component.Basic
 
 open Lean Elab Command
-open ProofScript
 
+
+#page elab {
+
+namespace ProofScript
 
 private structure SVGComponent where
   title? : Option String := none
@@ -27,3 +30,7 @@ page_component "svg" &"svg" : body:titledString
       let (env, _) := recordTextResource (← getEnv) "svg" "svg" "image/svg+xml" content
       setEnv env
       commitPageComponent (toJson value)
+
+end ProofScript
+
+}

@@ -21,7 +21,7 @@ lean_lib ProofScript
 lean_lib Test where
   roots := #[
     `Test.SharedDeclInfo,
-    `Test.«ECNU20260523-Problem22»,
+    -- `Test.«ECNU20260523-Problem22»,
     `Test.ClassicalFormula,
     `Test.PageComponent.Title,
     `Test.PageComponent.Figure,
@@ -37,6 +37,7 @@ lean_lib Test where
     `Test.PageStrategyGallery,
     `Test.PageBetaReduction,
     `Test.PageBodyOnlyLambda,
+    `Test.BodyOnlyLambdaNotation,
   ]
 
 lean_exe proofscriptModuleExport where
@@ -149,6 +150,12 @@ def moduleClosure (mods : Array Lake.Module) : FetchM (Array Lake.Module) := do
         result := result.push dep
   return result
 
+def mappedClosure (ws : Workspace) (sources : NameSet) (mods : Array Lake.Module) : FetchM (Array Lake.Module) :=
+  mods.mapM fun mod =>
+    if sources.contains mod.lib.pkg.keyName then do
+      return { lib := ← mappedLibrary ws mod.lib, name := mod.name }
+    else pure mod
+
 end ProofScriptPageBuild
 
 namespace ProofScriptPageBuild
@@ -197,7 +204,7 @@ def exportLibrary (lib : LeanLib) : FetchM (Job FilePath) := do
     let build := exportBuildRoot ws lib
     for owner in exportOwners do
       let compiled ← owner.leanArts.fetch
-      let closure ← moduleClosure #[owner]
+      let closure ← mappedClosure workspace sources (← moduleClosure #[owner])
       let manifest := json% {
          sourcePackages: $(ws.packages.filterMap fun pkg =>
            if sources.contains pkg.keyName then some pkg.baseName.toString else none),

@@ -10,7 +10,7 @@ Info 命令决定 ProofScript 页面上**怎样展示**已有的定理、证明�
 
 | 你想改变的内容 | 使用 | 写在哪里 |
 | --- | --- | --- |
-| 整个站点的标题、作者、默认界面语言 | `ps4html-config.toml` | Lake 项目根目录，与 `lakefile.toml` 或 `lakefile.lean` 同级 |
+| 整个站点的标题、作者、渲染语言列表 | `ps4html-config.toml` | Lake 项目根目录，与 `lakefile.toml` 或 `lakefile.lean` 同级 |
 | 一条定理在页面上的名称、标签 | `theorem_info` | Lean 文件中，定理声明之后 |
 | 某种证明步骤的文字、颜色、仪表盘 | `script_info` | Lean 文件中，脚本规则注册之后 |
 | 数学对象的名称、符号、表达式排版 | `decl_info` | Lean 文件中，声明之后；也可配置已导入的声明 |
@@ -28,8 +28,6 @@ theorem_info add_self {
   names := [{ lang := zh, value := "自身相加" }],
   tags := [{ lang := zh, value := "自然数" }]
 }
-
-decl_info infixl HAdd.hAdd "+" (mode := formula, precedence := 65)
 ```
 
 `names` 决定定理标题，`tags` 保存分类标签（目前尚无标签 UI）；最后一行让加法在表达式中显示为中缀 `+`。字段间用逗号隔开；语言写 `zh`、`en`，**不加引号**。名称碰到 Lean 关键字时可用 `«...»` 转义。
@@ -53,10 +51,10 @@ license = "CC-BY-4.0"
 base_url = "https://example.org/calculus/"
 
 [render]
-default_language = "zh"
+languages = ["zh", "en"]
 ```
 
-文件及各字段均可省略；标题默认使用 Lake package 名，界面语言默认为英语。`base_url` 是整个 `.PS4HTML/build/` 的公开部署根地址，而非某个页面的地址。可用 `ps4html config check` 在不构建 Lean 的情况下检查文件。所有字段的类型和地址规则见[站点配置契约](PS4HTML-Config-Contract-zh.md)。
+文件及各字段均可省略；标题默认使用 Lake package 名，语言列表默认为 `["en"]`。`base_url` 是整个 `.PS4HTML/build/` 的公开部署根地址，而非某个页面的地址。可用 `ps4html config check` 在不构建 Lean 的情况下检查文件。所有字段的类型和地址规则见[站点配置契约](PS4HTML-Config-Contract-zh.md)。
 
 ## 定理名称与标签：`theorem_info`
 
@@ -179,23 +177,30 @@ decl_info Nat {
 }
 ```
 
-如果要把声明渲染为符号，优先使用简写，无需从头写模板：
+如果要把声明渲染为符号，直接手写 `templates`；运算符与关系符没有专门的简写命令：
 
 ```lean
-decl_info relation Eq "="
-decl_info relation LE.le "\\le" (mode := formula)
-decl_info LE.le { calc_symbol := "≤" }
+decl_info Eq { calc_symbol := "=", templates := [
+  { label := "=", content := template%:45 ${ arg:46(0) " = " arg:46(1) }$ } ] }
 
-decl_info prefix Neg.neg "-" (mode := formula, precedence := 75)
-decl_info infixl HAdd.hAdd "+" (mode := formula, precedence := 65)
-decl_info postfix Nat.factorial "!" (mode := formula, precedence := 80)
+decl_info LE.le { calc_symbol := "≤", templates := [
+  { label := "\\le", content := template%:45 ${ arg:46(0) " \\le " arg:46(1) }$ } ] }
+
+decl_info Neg.neg { templates := [
+  { label := "-", content := template%:68 ${ "- " arg:69(0) }$ } ] }
+
+decl_info HAdd.hAdd { templates := [
+  { label := "+", content := template%:65 ${ arg:65(0) " + " arg:66(1) }$ } ] }
+
+decl_info Nat.factorial { templates := [
+  { label := "!", content := template%:105 ${ arg:106(0) " !" }$ } ] }
 ```
 
-此外还有 `infix` 和 `infixr`。`relation` 把声明归为关系，prefix/postfix/infix 系列归为运算符；其余声明默认是 `concept`。简写默认采用公式模式；要改成文本模式可写 `mode := text`。prefix/postfix 要求声明恰有一个显式参数，relation/infix 系列恰有两个。relation 固定优先级为 50，并用提供的符号覆盖 `calc_symbol`；其他简写不会修改 `calc_symbol`。例如 Lean 字符串 `"\\le"` 表示 TeX `\le`，calc 连接符在 formula 模式下会作为公式显示；若需要纯文本（例如显示 `≤` 而不经过 TeX），可设 `mode := text` 并使用文本字符。中缀允许空符号以省略乘号等，其余简写不允许空符号。
+空格需要写在模板字面量中，例如 `" = "`。括号由节点优先级与槽位数字决定；结合性也由槽位数值表达：左结合为左槽位 `p`、右槽位 `p + 1`，右结合为左槽位 `p + 1`、右槽位 `p`，非结合两侧都是 `p + 1`（见“优先级”一节）。关系符若要参与 calc 连接，需显式设置 `calc_symbol`：它是非空连接符，未设置时按语言选名称。连接符的渲染模式跟随所选模板的 `mode`，formula 模式下按公式显示，text 模式下按纯文本显示。
 
 ### 自定义表达式模板
 
-符号简写不够用时，给 `templates` 一个列表。`label` 是读者可选择的样式名；列表顺序即默认顺序，未经选择时使用第一个可用的 label：
+需要多个样式或多语言时，给 `templates` 一个列表。`label` 是读者可选择的样式名；列表顺序即默认顺序，未经选择时使用第一个可用的 label：
 
 ```lean
 def interval (a b : Nat) : Nat × Nat := (a, b)
@@ -211,25 +216,25 @@ decl_info interval {
 
 `template% { ... }` 是文本模板，`template% ${ ... }$` 是公式模板；示例中的 `arg(0)`、`arg(1)` 插入第一个和第二个**显式参数**。字符串片段原样输出，字符串外的空格和换行只为排版源码。文本模板内部用 `$ ... $` 暂时切换到公式模式，公式模板内也可反向切换；切换片段必须成对且非空，不能嵌套。目前字符串片段不接受美元符号。完整内容必须使用 `template%` 专属字面量，不能使用旧式字符串模板。
 
-每项模板都需要非空、可打印 ASCII 的 `label` 和非空 `content`；`lang` 可不写（表示语言无关），同一 `(label, lang)` 不能重复。`formula` 是普通 label，不是强制字段。`template%:70` 设置优先级（范围与 Lean parser 相同，为 0 到 `Lean.Parser.maxPrec`，当前最大值 1024，省略时为 60）；`template%:70 raw ${ ... }$` 将编号方式改为包含隐式、严格隐式和实例参数的**所有原始参数**；`template% raw 3 ${ ... }$` 额外吸收 `arg(0)` 到 `arg(3)`，要求 `3` 不小于模板引用的最大参数，所需参数数为 4，未引用的吸收参数被丢弃。参数模板不接受 `raw n`。模板对象中不再填写 `precedence`、`auto_arity` 或旧的 `isolated_args`。
+每项模板都需要非空、可打印 ASCII 的 `label` 和非空 `content`；`lang` 可不写（表示语言无关），同一 `(label, lang)` 不能重复。`formula` 是普通 label，不是强制字段。`template%:70` 设置节点优先级（1 到 125；公式模板必须写出，省略会报错；文本模板不能写 `:N`，写了会报错，其优先级固定为 100）；`template%:70 raw ${ ... }$` 将编号方式改为包含隐式、严格隐式和实例参数的**所有原始参数**；`template%:70 2 ${ ... }$` 保持显式参数编号，并额外吸收 `arg(0)` 到 `arg(2)`。`raw` 与吸收数字是两个独立的标记，可以组合为 `template% raw 3 ${ ... }$`（原始参数编号，并吸收 `arg(0)` 到 `arg(3)`）。吸收数字 `n` 指包含在内的最后一个下标，共消耗 `n + 1` 个参数，要求 `n` 不小于模板引用的最大参数，未引用的吸收参数被丢弃；`n` 可以大于原生参数数量。参数模板只接受 `raw`，不接受吸收数字。模板对象中不再填写 `precedence`、`auto_arity` 或旧的 `isolated_args`。
 
 | 片段 | 用途 |
 | --- | --- |
 | `arg(0)`、`arg(1)` | 插入本模板编号方式下的参数，可跳过或重复，不能越界 |
 | `binder(0, 1)` | 取参数 0 的第一层 lambda 绑定变量（层号从 1 开始） |
 | `body(0, 0)`、`body(0, 2)` | 取参数 0 的完整表达式，或去除前两层 lambda 后的正文（深度从 0 开始） |
-| `arg!(0)`、`body!(0, 1)` | 本次插入由模板自行处理括号，仍保留文本/公式模式转换；`binder` 始终不添加括号 |
-| `arg:70(0)`、`body:70(0, 1)` | 为单个插入位置指定父环境优先级；不能与 `!` 同时使用 |
+| `arg:0(0)`、`body:0(0, 1)` | 槽位为 0，该位置永不加括号；`binder` 始终不添加括号 |
+| `arg:N(0)`、`body:N(0, 1)` | 为该参数位置指定槽位优先级 N（0 到 125），省略时为节点优先级加一 |
 
 `binder` / `body` 还决定模板所要求的最少连续 lambda 层数；条件不符时尝试其他模板。字符串中的 `#0`、`@0` 不代表参数。
 
-**模板所需参数数**：由模板实际引用的最大 `arg` / `binder` / `body` 下标加一决定，与常量的全部参数数无关。应用时参数数不少于所需数即可匹配；多出的参数不影响匹配，按全局应用样式（`call` 或 `juxtaposed`）拼接在模板结果之后。例如模板只需两个参数、应用了三个参数时，`call` 样式渲染为“模板结果 `(c)`”，`juxtaposed` 样式渲染为“模板结果 `\,c`”（模板结果本身仍按其优先级决定是否加括号）。不引用任何参数的模板所需参数数为 `0`，可匹配任何应用。
+**模板所需参数数**：由模板实际引用的最大 `arg` / `binder` / `body` 下标加一，以及吸收数字给出的 `n + 1`，二者取较大者，与常量的全部参数数无关。应用时参数数不少于所需数即可匹配；多出的参数不影响匹配，按全局应用样式（`call` 或 `juxtaposed`）拼接在模板结果之后。非 raw 模板的多出参数只拼接显式参数，隐式参数不显示。例如模板只需两个参数、应用了三个参数时，`call` 样式渲染为“模板结果 `(c)`”，`juxtaposed` 样式渲染为“模板结果 `\,c`”（模板结果本身仍按其优先级决定是否加括号）。不引用任何参数且不写吸收数字的模板所需参数数为 `0`，可匹配任何应用。
 
 **选择顺序**：页面中每个常量有一个前移列表，记录读者最近切换过的模板序数。渲染时先按前移列表依次尝试，列表之外的 label 按声明顺序排在其后；同一 label 只出现一次。每个 label 依次试当前语言、无语言、英语，并检查对应版本的参数数与 lambda 结构。都不匹配时退回普通函数应用。前移列表通过 URL 在整个站点的页面之间携带，因此切换一次后，该常量在整个站点中都使用该模板。原生 theorem/lemma 不使用这些模板。
 
 只有声明**完整应用**、参数数目与原生声明相符并且模板可用时，普通常量才会使用模板；缺参、多参会回退普通应用并保留全部参数。参数个数只数声明类型最外层连续绑定，不展开返回类型的别名；零参数常量可以使用零参数模板。裸函数和回退应用的头部也会按当前语言选择 `names`。
 
-优先级决定嵌套表达式是否加括号，并与 Lean parser 使用同一数值标尺；已有的 20、50、65、70、90、100 等数值保持不变。同级仅同一原始常量、同一实际模板的 `$infixl` 或 `$infixr` 可按对应结合性省略括号，`$infix` 等仍保留括号。跨文本/公式也比较优先级。无需另写 `associativity` 字段。
+优先级决定嵌套表达式是否加括号。节点优先级取 1 到 125，与 Lean parser 无关；每个参数位置的槽位是 0 到 125 的整数。子节点优先级严格小于槽位时加括号，否则不加。结合性由槽位数值表达：左结合为左槽位 `p`、右槽位 `p + 1`，右结合为左槽位 `p + 1`、右槽位 `p`，非结合两侧都是 `p + 1`。文本模板的优先级固定为 100，槽位恒为 0；跨文本/公式同样比较优先级。详见 `docs/Precedence-System-zh.md`。
 
 ### wrapper、alias、变量和 calc
 
@@ -240,12 +245,13 @@ decl_info wrapper OfNat.ofNat 1
 decl_info wrapper Nat.cast 2
 
 -- 假定 MyEqual 已声明
-decl_info relation Eq "=" (mode := formula)
+decl_info Eq { calc_symbol := "=", templates := [
+  { label := "=", content := template%:45 ${ arg:46(0) " = " arg:46(1) }$ } ] }
 decl_info alias MyEqual → Eq
 -- 也可使用 ASCII 箭头：decl_info alias MyEqual -> Eq
 ```
 
-wrapper 显示指定的原始参数（索引从 0 开始，**包含隐式参数**），要求完整应用；alias 将展示转发到已有声明，不展开 Lean 定义，也不要求两端的原生参数布局一致。alias 可以指向尚未配置展示信息的声明，但不能指向不存在的声明或构成环。这两类声明不使用自身模板；对应活动字段 `wrapper_index`、`alias_target` 缺失或无效会报错。原生 theorem 仍按定理名称显示，不转发不活跃的 alias 配置。
+wrapper 显示指定的原始参数（索引从 0 开始，**包含隐式参数**），要求完整应用；alias 将展示转发到已有声明，不展开 Lean 定义。alias 只转发目标声明的非 raw 模板（`auto_arity` 为 true）：模板中的 `arg(k)` 指 alias 的第 k 个显式参数，按显式参数位置对应，不要求两端的隐式参数布局一致。模板引用的显式参数数超过 alias 的显式参数数时，该模板对 alias 不可用；吸收数字同样按 alias 的显式参数计数，超出部分对应 alias 之后的多出参数。raw 模板（即使带吸收数字）从不通过 alias 转发。alias 没有可用模板时按普通应用显示。alias 可以指向尚未配置展示信息的声明，但不能指向不存在的声明或构成环。这两类声明不使用自身模板；对应活动字段 `wrapper_index`、`alias_target` 缺失或无效会报错。原生 theorem 仍按定理名称显示，不转发不活跃的 alias 配置。
 
 `calc_symbol` 是 calc 块中的非空连接符；未设置时按语言选名称。其显示模式跟随最终目标被选中模板的 `mode`：formula 模式下按 TeX 公式渲染，text 模式下按纯文本转义显示。alias 使用最终目标的 `calc_symbol` 或名称，而不是自身的这两个字段。
 
@@ -254,20 +260,20 @@ wrapper 显示指定的原始参数（索引从 0 开始，**包含隐式参数*
 ```lean
 decl_info Nat {
   var_name := "n",
-  parameter_template := template% ${ self "\\in " type }$
+  parameter_template := template% ${ var "\\in " type }$
 }
 
 decl_info Fin {
   var_name := "k",
   parameter_template := [
-    default => template% ${ self "\\in " type }$
-    zh => template% { "小于 " $ arg(0) $ " 的自然数 " $ self $ }
-    en => template% { "natural number " $ self $ " less than " $ arg(0) $ }
+    default => template% ${ var "\\in " type }$
+    zh => template% { "小于 " $ arg(0) $ " 的自然数 " $ var $ }
+    en => template% { "natural number " $ var $ " less than " $ arg(0) $ }
   ]
 }
 ```
 
-其中 `self` 指参数本身，`type` 指完整类型，`arg(N)` 按该模板的参数编号方式（默认显式参数，`raw` 时为全部原始参数）引用类型实参；不支持 `:优先级`、`arg!`、`binder` 或 `body`，普通表达式模板 `templates` 中也不能使用 `self` 和 `type`。同一列表中每种语言（及无语言的 `default`）最多配置一条，渲染时按“当前语言 → `default`（无语言）→ `en`”回退。更多变量命名规则见 [Lean2TeX 说明](../tools/ps4html/Lean2TeX/README.md)。
+其中 `var` 指参数本身，`type` 指完整类型，`arg(N)` 按该模板的参数编号方式（默认显式参数，`raw` 时为全部原始参数）引用类型实参；不支持 `:优先级`、`arg:N(i)`、`binder` 或 `body`，普通表达式模板 `templates` 中也不能使用 `var` 和 `type`。同一列表中每种语言（及无语言的 `default`）最多配置一条，渲染时按“当前语言 → `default`（无语言）→ `en`”回退。更多变量命名规则见 [Lean2TeX 说明](../tools/ps4html/Lean2TeX/README.md)。
 
 ### 字段速查
 
@@ -275,7 +281,7 @@ decl_info Fin {
 | --- | --- |
 | `names` | `[]`；每种内置语言最多一个非空名称 |
 | `tags` | `[]`；允许同语言多个标签，目前不显示 UI |
-| `kind` | `concept`；还可为 `relation`、`operator`、`wrapper`、`«alias»`、`«theorem»`（最后一种仅适用于原生 theorem） |
+| `kind` | `basic`；还可为 `wrapper`、`«alias»`、`«theorem»`（最后一种仅适用于原生 theorem） |
 | `var_name` | `""`；匿名变量前缀 |
 | `templates` | `[]`；完整的表达式模板列表 |
 | `wrapper_index`、`alias_target` | `none`；相应 kind 的必要字段 |
@@ -292,7 +298,7 @@ decl_info names Nat + [{ lang := en, value := "Natural numbers" }]
 decl_info names Nat - [en]
 decl_info tags Nat + [{ lang := zh, value := "算术" }]
 decl_info tags Nat - [{ lang := zh, value := "算术" }]
-decl_info parameter_template Nat + [zh => template% { "自然数 " $ self $ }]
+decl_info parameter_template Nat + [zh => template% { "自然数 " $ var $ }]
 decl_info parameter_template Nat - [zh]
 
 script_info templates «exact» + [{ lang := en, tag := "Exact", content := "${value_before}" }]
@@ -306,7 +312,7 @@ decl_info templates Eq + [
 decl_info templates Eq - [("call", none)]
 ```
 
-`names -` 按语言删除；`tags -` 按 `(lang, value)` 删除一个匹配项；脚本模板按语言增删。`board +` 依次追加，`board -` 按完整二元组逐项删除最早的一处。声明模板按 `(label, lang)` 增删，新增项在列表末尾；已有身份、重复项或删除不存在的项会报错。符号简写生成的 `$relation`、`$prefix`、`$postfix`、`$infix`、`$infixl`、`$infixr` 是保留 label，不能用模板 `+` / `-` 操作；符号简写会把对应模板放在列表首位。手写保留运算符模板也必须符合其操作数布局。普通模板不能用 `+` 替换已有项，须整体重写根字段。
+`names -` 按语言删除；`tags -` 按 `(lang, value)` 删除一个匹配项；脚本模板按语言增删。`board +` 依次追加，`board -` 按完整二元组逐项删除最早的一处。声明模板按 `(label, lang)` 增删，新增项在列表末尾；已有身份、重复项或删除不存在的项会报错。普通模板不能用 `+` 替换已有项，须整体重写根字段。
 
 这些增删命令读取当前**完整可见列表**，再写回完整列表，并非跨模块按条目自动合并。独立模块各自改同一个列表仍可能冲突；有导入冲突时，先在下游显式赋值完整根字段来解决。
 
@@ -323,7 +329,7 @@ reset decl_info Nat
 reset script_info «exact»
 ```
 
-预览会检查并展示当前配置，但不会修改记录或页面请求；完整导出使用模块的最终状态。`reset` 清空该目标的展示字段与附加键，声明的 `kind` 回到 `concept`。定理的 Info 也存于声明配置中。
+预览会检查并展示当前配置，但不会修改记录或页面请求；完整导出使用模块的最终状态。`reset` 清空该目标的展示字段与附加键，声明的 `kind` 回到 `basic`。定理的 Info 也存于声明配置中。
 
 Info 随 Lean 模块的 import 关系传播：同模块后写可覆盖先写；依赖关系中下游可覆盖上游；互不依赖的模块写入**同一个普通根字段**，即便值相同也会在固化时报冲突。不同字段通常可合并，`extra` 按键合并。完整库导出还可能检查未被某页面引用的配置，因此错误不一定出现在正在查看的页面。不要靠调换 import 顺序解决冲突；在共同的下游模块明确写出最终字段值。
 

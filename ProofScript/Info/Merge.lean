@@ -154,7 +154,7 @@ def DeclMergeState.materialize (state : DeclMergeState) : Except String DeclInfo
       names := ← readField state.names "names" {}
       tags := ← readField state.tags "tags" {}
       var_name := ← readField state.varName "var_name" ""
-      kind := ← readField state.kind "kind" .concept
+      kind := ← readField state.kind "kind" .basic
       wrapper_index := ← readField state.wrapperIndex "wrapper_index" none
       alias_target := ← readField state.aliasTarget "alias_target" none
       templates := ← readField state.templates "templates" {}

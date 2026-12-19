@@ -17,8 +17,8 @@ def rule_calc(calc, proof, *, language):
     for i, (link_relation, link_rhs, proof_value) in enumerate(zip(relation, rhs, proofs)):
         if link_rhs is None or link_relation is None or proof_value is None:
             raise ValueError("calc chain entries cannot contain null values")
-        lhs_tex = html.escape(proof.tex(lhs)) if lhs is not None else ""
-        rhs_tex = html.escape(proof.tex(link_rhs)) if link_rhs is not None else ""
+        lhs_tex = html.escape(proof.tex(lhs, display="always")) if lhs is not None else ""
+        rhs_tex = html.escape(proof.tex(link_rhs, display="always")) if link_rhs is not None else ""
         calc_steps.append(
             render_cal_step(
                 tag = tr("strategy.calculation", language) if i == 0 else "",

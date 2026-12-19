@@ -1,5 +1,4 @@
 import Test.PageComponent.ProofText
-import Test.PageComponent.Title
 
 set_option pageBuild true
 

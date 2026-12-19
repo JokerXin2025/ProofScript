@@ -8,7 +8,7 @@
     --proof-text-font-tt: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
 }
 
-/* A standalone `#page elab` expression is a centred display formula. It shares the
+/* A standalone `#page expr` expression is a centred display formula. It shares the
    inline formula's font metrics so the two sizes match. */
 .proof-elab {
     display: flex;

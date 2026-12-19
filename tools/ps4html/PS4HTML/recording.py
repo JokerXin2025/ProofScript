@@ -40,17 +40,17 @@ def slot_value(step, key):
     raise ValueError(f"Missing recorded template field {key!r}")
 
 
-def render_value(value, proof, path=None):
+def render_value(value, proof, path=None, display=None):
     """Render a tagged recorder field, never interpreting opaque plain JSON as expressions."""
     if not isinstance(value, dict) or set(value) != {"kind", "value"}:
         raise ValueError("Invalid recorded value")
     kind, data = value["kind"], value["value"]
     if kind == "expr":
-        return proof.tex(proof.resolve(data, path=path + ("value",) if path else None))
+        return proof.tex(proof.resolve(data, path=path + ("value",) if path else None), display=display)
     if kind == "array":
         if not isinstance(data, list):
             raise ValueError("Invalid recorded array")
-        return ", ".join(render_value(item, proof, path + ("value", index) if path else None)
+        return ", ".join(render_value(item, proof, path + ("value", index) if path else None, display)
                          for index, item in enumerate(data)) if data else "[]"
     if kind == "plain":
         if isinstance(data, str):

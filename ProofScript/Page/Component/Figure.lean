@@ -1,8 +1,12 @@
 import ProofScript.Page.I18n
+import ProofScript.Page.Component.Basic
 
 open Lean Elab Command
-open ProofScript
 
+
+#page elab {
+
+namespace ProofScript
 
 private structure FigureComponent where
   title? : Option String := none
@@ -34,3 +38,5 @@ page_component "figure" &"figure" path:str : titleOpt?:componentTitleOpt
       title? := optionalComponentTitle titleOpt?.raw, path := left.path, extension := left.extension }
     when_page_build
       commitPageComponent (toJson value) (keepSource := false)
+
+}

@@ -11,10 +11,8 @@ open Lean.Parser
 namespace ProofScript
 
 inductive DeclKind where
-| «concept»
+| «basic»
 | «theorem»
-| «operator»
-| «relation»
 | «alias»
 | «wrapper»
 deriving BEq, ToJson, InfoCodec
@@ -210,7 +208,7 @@ private def decodeCompactEntry (stx : TSyntax `parameterTemplateEntry) : CoreM P
 
 instance : InfoCodec ParameterTemplates where
   decode stx := do
-    if stx.raw.isOfKind ``templateText || stx.raw.isOfKind ``templateFormula then
+    if stx.raw.isOfKind ``templateText || stx.raw.isOfKind ``templateTextPriority || stx.raw.isOfKind ``templateFormula then
       return { entries := #[⟨{}, ← InfoCodec.decode (α := ParameterTemplateContent) stx⟩] }
     if let some compact := findSyntaxOfKind stx.raw ``parameterTemplates then
       let items := compact[1].getSepArgs
@@ -218,7 +216,7 @@ instance : InfoCodec ParameterTemplates where
         decodeCompactEntry ⟨item⟩ }
     return { entries := ← InfoCodec.decode (α := Array ParameterTemplate) stx }
   annotate stx := do
-    if stx.raw.isOfKind ``templateText || stx.raw.isOfKind ``templateFormula then
+    if stx.raw.isOfKind ``templateText || stx.raw.isOfKind ``templateTextPriority || stx.raw.isOfKind ``templateFormula then
       InfoCodec.annotate (α := ParameterTemplateContent) stx
     else if let some compact := findSyntaxOfKind stx.raw ``parameterTemplates then
       compact[1].getSepArgs |>.forM fun raw => do
@@ -242,14 +240,14 @@ structure DeclInfo where
   tags : InternationalNames := {}
   /-- Variable-name prefix for this type; an empty string requests automatic naming. -/
   var_name : String := ""
-  kind : DeclKind := .concept
+  kind : DeclKind := .basic
   /-- Zero-based raw application index, including implicit parameters. -/
   wrapper_index : Option Nat := none
   alias_target : Option DeclarationRef := none
   templates : DefinitionTemplates := {}
   /-- Plain calc text; aliases consume the final target's value/name instead. -/
   calc_symbol : Option String := none
-  /-- Multilingual theorem parameter templates using `template%` with `self`, `type` and `arg(N)`. -/
+  /-- Multilingual theorem parameter templates using `template%` with `var`, `type` and `arg(N)`. -/
   parameter_template : ParameterTemplates := {}
   extra : ExtraFields := {}
 

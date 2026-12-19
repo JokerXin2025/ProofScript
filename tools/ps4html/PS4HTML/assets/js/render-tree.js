@@ -4,7 +4,7 @@
         zh: "${body}对一切 $${binder}\\in ${type}$ 成立",
         en: "${body} holds for every $${binder}\\in ${type}$",
     };
-    const maxPrecedence = 1024;
+    const maxPrecedence = 125;
     const visible = node => {
         while ((node.kind === "wrapper" || node.kind === "expression") && node.children.length) node = node.children[0];
         return node;
@@ -33,7 +33,7 @@
         return parts.length === 1 ? textToFormula(tex) : parts.map((part, i) =>
             part ? (i % 2 ? part : textToFormula(part)) : "").join("");
     }
-    const displayKinds = new Set(["concept", "relation", "operator"]);
+    const displayKinds = new Set(["basic"]);
     const languages = language => [...new Set([language, null, "en"])];
     const catalogIndexes = new WeakMap();
     const templateRequirements = new WeakMap();
@@ -59,10 +59,11 @@
             const index = new Map();
             for (const [ordinal, template] of catalog.templates.entries()) {
                 if (!Array.isArray(template.instructions) || !Array.isArray(template.argumentIndices)
-                        || !Number.isInteger(template.precedence) || template.precedence < 0 || template.precedence > maxPrecedence
+                        || !Number.isInteger(template.precedence) || template.precedence < 1 || template.precedence > maxPrecedence
                           || !["text", "formula"].includes(template.mode)
                           || template.ordinal !== ordinal
-                          || !Number.isInteger(template.requiredArguments) || template.requiredArguments < 0)
+                          || !Number.isInteger(template.requiredArguments) || template.requiredArguments < 0
+                          || !Array.isArray(template.hiddenArguments))
                     throw Error("invalid frozen template");
                 templateRequirements.set(template, binderRequirements(template.instructions));
                 const key = JSON.stringify([template.label, template.lang]);
@@ -132,18 +133,11 @@
         return [...new Set(catalog.templates.filter(template => template.available !== false
             && candidates.includes(template.lang ?? null)).map(template => template.label))];
     }
-    function childTex(child, parent, position) {
-        let parens = child.precedence < parent.precedence;
-        if (child.precedence === parent.precedence) {
-            const same = parent.identity != null && child.identity === parent.identity
-                && ["infix", "application"].includes(parent.fixity) && child.fixity === parent.fixity;
-            parens = !(same && ((parent.associativity === "left" && position === 0)
-                || (parent.associativity === "right" && position > 0)));
-        }
-        if (!parens) return switchMode(child.tex, child.mode, parent.mode);
-        if (child.mode === "formula") return switchMode(`\\left(${child.tex}\\right)`, child.mode, parent.mode);
-        const tex = switchMode(child.tex, child.mode, parent.mode);
-        return parent.mode === "formula" ? `\\left(${tex}\\right)` : `(${tex})`;
+    function childTex(child, mode, slot) {
+        if (child.precedence >= slot) return switchMode(child.tex, child.mode, mode);
+        if (child.mode === "formula") return switchMode(`\\left(${child.tex}\\right)`, child.mode, mode);
+        const tex = switchMode(child.tex, child.mode, mode);
+        return mode === "formula" ? `\\left(${tex}\\right)` : `(${tex})`;
     }
     function render(tree, catalog, selections, order, language, parentMode, fragments, names = {}) {
         let visits = 0, length = 0;
@@ -158,22 +152,22 @@
         const mixedRoot = rootNode.metadata.mixedRoot && parentMode === "text";
         const checkLength = size => { if (size > 1048576) throw Error("render output limit exceeded"); };
         const visit = () => { if (++visits > 32768) throw Error("render work limit exceeded"); };
-        const result = (tex, mode = "formula", fixity = "atom", precedence = maxPrecedence, associativity = "none", identity = null) => {
+        const result = (tex, mode = "formula", precedence = maxPrecedence) => {
             length += tex.length;
             if (length > 8388608) throw Error("render work limit exceeded");
             checkLength(tex.length);
-            return {tex, mode, fixity, precedence, associativity, identity};
+            return {tex, mode, precedence};
         };
         function renderApplication(items, style) {
-            const identity = JSON.stringify(["builtin:application", style, null]);
-            const parent = {mode: "formula", fixity: "application", precedence: 90, associativity: "left", identity};
-            if (!items.length) return result("\\operatorname{app}\\left(\\right)", "formula", "application", 90, "left", identity);
-            const head = childTex(items[0], parent, 0);
-            const args = items.slice(1).map(item => style === "juxtaposed"
-                ? childTex(item, parent, 1) : switchMode(item.tex, item.mode, "formula"));
+            const juxtaposed = style === "juxtaposed";
+            const precedence = juxtaposed ? 85 : 95;
+            if (!items.length) return result("\\operatorname{app}\\left(\\right)", "formula", 95);
+            const head = childTex(items[0], "formula", precedence);
+            const args = items.slice(1).map(item => juxtaposed
+                ? childTex(item, "formula", 86) : switchMode(item.tex, item.mode, "formula"));
             checkLength(head.length + args.reduce((sum, arg) => sum + arg.length + 2, 0));
-            return result(style === "juxtaposed" ? [head, ...args].join("\\,")
-                : `${head}\\left(${args.join(",")}\\right)`, "formula", "application", 90, "left", identity);
+            return result(juxtaposed ? [head, ...args].join("\\,")
+                : `${head}\\left(${args.join(",")}\\right)`, "formula", precedence);
         }
         function renderNode(node, depth = 0) {
             visit();
@@ -206,12 +200,7 @@
                     output = node.children.length ? renderApplication([head, ...node.children.map(child => renderNode(child, depth + 1))],
                         selections[builtinKey("application")] || catalog[builtinKey("application")]?.default || "call") : head;
                 } else {
-                    const identity = JSON.stringify([node.metadata.leanName || node.name, template.label, template.lang]);
-                    const layout = {mode: template.mode, precedence: template.precedence,
-                         fixity: ["$infix", "$infixl", "$infixr"].includes(template.label) ? "infix" : "custom",
-                         associativity: template.label === "$infixl" ? "left" : template.label === "$infixr" ? "right" : "none", identity};
                     const children = new Map();
-                    let position = 0;
                     function renderInstructions(instructions, mode, allowSwitch = true) {
                       const parts = [];
                       let size = 0;
@@ -228,11 +217,9 @@
                         }
                         else if (["argument", "binder", "body"].includes(instruction.kind)) {
                             if (instruction.mode !== mode ||
-                                (instruction.kind !== "binder" && typeof instruction.max_precedence !== "boolean") ||
-                                (instruction.kind !== "binder" && instruction.precedence !== null &&
-                                 (!Number.isInteger(instruction.precedence) || instruction.precedence < 0 || instruction.precedence > maxPrecedence)) ||
-                                (instruction.kind === "binder" && ("max_precedence" in instruction || "precedence" in instruction)))
-                                throw Error("invalid insertion mode or precedence flag");
+                                (instruction.kind !== "binder" && (!Number.isInteger(instruction.precedence) || instruction.precedence < 0 || instruction.precedence > maxPrecedence)) ||
+                                (instruction.kind === "binder" && "precedence" in instruction))
+                                throw Error("invalid insertion mode or slot precedence");
                             let child = node.children[template.argumentIndices[instruction.index]];
                             if (!child) throw Error("missing native argument");
                             if (instruction.kind === "binder" || instruction.kind === "body") {
@@ -248,11 +235,7 @@
                             // no TeX group may cross the atom's boundary.
                             value = child.metadata.htmlEligible && parentMode === "text" ? rendered.tex
                                 : instruction.kind === "binder" ? switchMode(rendered.tex, rendered.mode, instruction.mode)
-                                : instruction.max_precedence
-                                    ? switchMode(rendered.tex, rendered.mode, instruction.mode)
-                                    : childTex(rendered, {...layout, mode: instruction.mode,
-                                        precedence: instruction.precedence === null ? layout.precedence : instruction.precedence}, position);
-                            position++;
+                                : childTex(rendered, instruction.mode, instruction.precedence);
                         } else throw Error("invalid frozen instruction");
                         size += value.length;
                         checkLength(size);
@@ -260,9 +243,10 @@
                       }
                       return parts.join("");
                     }
-                    output = result(renderInstructions(template.instructions, template.mode), template.mode, layout.fixity, template.precedence,
-                        layout.associativity, identity);
-                    const extra = node.children.slice(template.requiredArguments);
+                    output = result(renderInstructions(template.instructions, template.mode), template.mode, template.precedence);
+                    const hidden = new Set(template.hiddenArguments);
+                    const extra = node.children.slice(template.requiredArguments)
+                        .filter((_, offset) => !hidden.has(template.requiredArguments + offset));
                     if (extra.length) {
                         output = renderApplication([output, ...extra.map(child => renderNode(child, depth + 1))],
                             selections[builtinKey("application")] || catalog[builtinKey("application")]?.default || "call");
@@ -277,11 +261,11 @@
                     ? result(literalAtom(node.name, builtinStyle || "plain", fragments
                         ? (literalFragments.has(node.occurrence) ? literalFragments.get(node.occurrence)
                             : (literalFragments.set(node.occurrence, fragmentFor(node.occurrence)), literalFragments.get(node.occurrence)))
-                        : "p0"), "text")
+                        : "p0"), "text", 100)
                     : result(node.metadata.literalKind === "literal.nat" ?
                     (node.metadata.styles?.[builtinStyle] || node.metadata.styles?.decimal || node.name) :
                         node.metadata.literalKind === "literal.str" ? escapeText(node.name) : node.name,
-                    node.metadata.literalKind === "literal.str" ? "text" : "formula");
+                    node.metadata.literalKind === "literal.str" ? "text" : "formula", node.metadata.literalKind === "literal.str" ? 100 : maxPrecedence);
             } else if (node.kind === "sort") {
                 output = result(node.metadata.styles?.[builtinStyle] || node.metadata.styles?.prop ||
                     node.metadata.styles?.compact || (node.name === "Prop" ? "\\mathbb{P}" : "\\operatorname{Type}"));
@@ -316,8 +300,8 @@
                         return i && fragments
                             ? `\\htmlData{ps-expr-fragment=${fragmentFor(chain[i].occurrence)}}{${clause}}` : clause;
                     }).reverse();
-                    output = result(`${switchMode(body.tex, body.mode, "formula")},\\ \\text{${language === "zh" ? "其中" : "where"}}\\ ${clauses.join(",\\ ")}`,
-                        "formula", "binder", 20);
+                    output = result(`${switchMode(body.tex, body.mode, "formula")},\\ \\text{${window.PS4HTMLI18n.expression("where", language)}}\\ ${clauses.join(",\\ ")}`,
+                        "formula", 15);
                 } else if (node.kind === "let" && builtinStyle === "stacked") {
                     const declarations = entries.map(({binder, value}) =>
                         `\\operatorname{let}\\ ${binder.tex} := ${switchMode(value.tex, value.mode, "formula")}`);
@@ -331,7 +315,7 @@
                         body.tex = `\\htmlData{ps-expr-fragment=${fragmentFor(node.occurrence)}}{\\operatorname{in}\\ ${switchMode(body.tex, body.mode, "formula")}}`;
                     } else body.tex = `\\operatorname{in}\\ ${switchMode(body.tex, body.mode, "formula")}`;
                     output = result(`\\begin{aligned}${declarations.join("\\\\")}\\\\${body.tex}\\end{aligned}`,
-                        "formula", "binder", 20);
+                        "formula", 15);
                 } else {
                     for (let i = chain.length - 1; i >= 0; i--) {
                         const {binder, type, value} = entries[i];
@@ -339,20 +323,20 @@
                             const name = builtinStyle === "typed" ? `(${binder.tex}:${switchMode(type.tex, type.mode, "formula")})` : binder.tex;
                             body = result(builtinStyle === "fun"
                                 ? `\\operatorname{fun}\\ ${name} \\Rightarrow ${switchMode(body.tex, body.mode, "formula")}`
-                                : `${name} \\mapsto ${switchMode(body.tex, body.mode, "formula")}`, "formula", "binder", 20);
+                                : `${name} \\mapsto ${switchMode(body.tex, body.mode, "formula")}`, "formula", 15);
                         } else if (node.kind === "let") {
-                            body = result(`\\operatorname{let}\\ ${binder.tex} := ${switchMode(value.tex, value.mode, "formula")}\\ \\operatorname{in}\\ ${switchMode(body.tex, body.mode, "formula")}`, "formula", "binder", 20);
+                            body = result(`\\operatorname{let}\\ ${binder.tex} := ${switchMode(value.tex, value.mode, "formula")}\\ \\operatorname{in}\\ ${switchMode(body.tex, body.mode, "formula")}`, "formula", 15);
                         } else if (arrow) {
-                            const parent = {mode: "formula", fixity: "infix", precedence: 30, associativity: "right",
-                                identity: JSON.stringify(["builtin:forall.arrow", builtinStyle, null])};
-                            body = result(`${childTex(type, parent, 0)}${builtinStyle === "arrow" ? "\\to" : "\\implies"} ${childTex(body, parent, 1)}`, "formula", "infix", 30, "right", parent.identity);
+                            const arrowPrecedence = builtinStyle === "arrow" ? 55 : 25;
+                            const arrowLeft = arrowPrecedence + 1;
+                            body = result(`${childTex(type, "formula", arrowLeft)}${builtinStyle === "arrow" ? "\\to" : "\\implies"} ${childTex(body, "formula", arrowPrecedence)}`, "formula", arrowPrecedence);
                         } else if (builtinStyle === "symbol") {
-                            body = result(`\\forall ${binder.tex}\\in ${switchMode(type.tex, type.mode, "formula")},\\ ${switchMode(body.tex, body.mode, "formula")}`, "formula", "binder", 20);
+                            body = result(`\\forall ${binder.tex}\\in ${switchMode(type.tex, type.mode, "formula")},\\ ${switchMode(body.tex, body.mode, "formula")}`, "formula", 15);
                         } else {
                             const phrase = forallPhrases[language] || forallPhrases.en;
                             body = result(phrase.replace(/\$\{(body|binder|type)\}/g, (_, key) => ({
                                 body: switchMode(body.tex, body.mode, "text"), binder: binder.tex, type: type.tex,
-                            })[key]), "text", "binder", 20);
+                            })[key]), "text", 15);
                         }
                         if (i && fragments) {
                             const id = fragmentFor(chain[i].occurrence);
@@ -366,8 +350,8 @@
                 }
             } else if (node.kind === "projection") {
                 const source = renderNode(node.children[0], depth + 1);
-                const tex = childTex(source, {mode: "formula", precedence: 90, fixity: "postfix"}, 0);
-                output = result(`${tex}.\\operatorname{${escapeText(node.name)}}`, "formula", "postfix", 90);
+                const tex = childTex(source, "formula", 110);
+                output = result(`${tex}.\\operatorname{${escapeText(node.name)}}`, "formula", 110);
             } else {
                 throw Error(`unsupported dynamic node ${node.kind}`);
             }

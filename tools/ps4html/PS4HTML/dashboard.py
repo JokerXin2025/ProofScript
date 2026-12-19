@@ -188,7 +188,7 @@ def _goal(step, proof, before):
                 f'{proof.text("dashboard.completed")}')
     else:
         text = '<span class="proof-dashboard-goal-mark">⊢</span>' + render_value(
-            goal, proof, proof._structural_step + (goal_key,))
+            goal, proof, proof._structural_step + (goal_key,), display="always")
     return f'<div class="proof-dashboard-goal" role="cell">{text}</div>'
 
 
@@ -224,7 +224,7 @@ def render_dashboard(step, board, proof):
         fields = []
         for item in board:
             key = item["value"]
-            value = (render_value(step[key], proof, proof._structural_step + (key,))
+            value = (render_value(step[key], proof, proof._structural_step + (key,), display="option")
                      if key in step else proof.text("dashboard.unrecorded"))
             fields.append(f'<div class="proof-dashboard-field"><span>{html.escape(item["name"])}</span><span>{value}</span></div>')
         result += '<div class="proof-dashboard-board">' + "".join(fields) + '</div>'

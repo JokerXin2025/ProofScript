@@ -11,11 +11,11 @@ from itertools import count
 from Lean2TeX import Expr2TeX
 from Lean2TeX.configuration import EffectiveConfiguration
 from PS4HTML.highlight import code_label_markup
-from PS4HTML.i18n import SUPPORTED_LANGUAGES, TRANSLATIONS, active_languages, language_display_name, normalize_language, tr
+from PS4HTML.i18n import TRANSLATIONS, active_languages, language_display_name, localized, localized_attribute, normalize_language, tr
 from PS4HTML.recording import BRANCHES_FIELD, RULE_ID_FIELD, proof_steps
 from PS4HTML.schema import Expression
 
-_CURRENT_LANGUAGE = ContextVar("ps4html_language", default="zh")
+_CURRENT_LANGUAGE = ContextVar("ps4html_language", default="en")
 _DASHBOARD_IDS = count(1)
 
 PASS = 0
@@ -43,8 +43,9 @@ def indent_markup(markup: str, prefix: str) -> str:
     )
 
 
-def render_step(tag, content, sort = "", style = "", dashboard = ""):
+def render_step(tag, content, sort = "", style = "", dashboard = "", language = "en"):
     dashboard_id = f"ps-proof-dashboard-{next(_DASHBOARD_IDS)}" if dashboard else ""
+    step_label = tr("proof.step_label", language, step=html.unescape(re.sub(r"<[^>]*>", "", tag)))
     return TEMPLATE_STEP.substitute(
         tag = tag,
         content = content,
@@ -53,7 +54,7 @@ def render_step(tag, content, sort = "", style = "", dashboard = ""):
         dashboard_class = " has-dashboard" if dashboard else "",
         header_open = (f'<div class="proof-step-header" role="button" tabindex="0" '
                        f'aria-expanded="false" aria-controls="{dashboard_id}" '
-                       f'aria-label="证明步骤：{html.escape(html.unescape(re.sub(r"<[^>]*>", "", tag)), quote=True)}">'
+                       f'aria-label="{html.escape(step_label, quote=True)}">'
                        if dashboard else ""),
         header_close = '</div>' if dashboard else "",
         dashboard = (f'<div class="proof-dashboard-reveal" id="{dashboard_id}" aria-hidden="true" inert>'
@@ -156,7 +157,7 @@ def render_page(title, contents, index_href, navigation = "", default_language="
         navigation = indent_markup(navigation, "        "),
         contents = indent_markup(contents, "    "),
         default_language = default_language,
-        html_language = "zh-CN" if language == "zh" else html.escape(language, quote=True),
+        html_language = html.escape(language, quote=True),
         project_base_url = html.escape(project_base_url, quote=True),
         package_base_url = html.escape((asset_root or project_base_url + "assets/").removesuffix("assets/"), quote=True),
         project_id = html.escape(project_id, quote=True),
@@ -174,58 +175,53 @@ def render_page(title, contents, index_href, navigation = "", default_language="
     )
 
 
-def _search_label(key, language, *, tag="span", attributes=""):
-    return (f'<{tag}{attributes} data-search-zh="{html.escape(tr(key, "zh"), quote=True)}" '
-            f'data-search-en="{html.escape(tr(key, "en"), quote=True)}">'
+def _localized_text(key, language, *, tag="span", attributes=""):
+    return (f'<{tag}{attributes} data-i18n="{localized_attribute(localized(key))}">'
             f'{html.escape(tr(key, language))}</{tag}>')
 
 
 def _render_declaration_search_dialog(language, enabled):
-    title = _search_label("search.title", language, tag="h2", attributes=' id="declaration-search-title"')
-    close = _search_label("search.close", language, tag="span")
-    placeholder_zh = html.escape(tr("search.placeholder", "zh"), quote=True)
-    placeholder_en = html.escape(tr("search.placeholder", "en"), quote=True)
+    title = _localized_text("search.title", language, tag="h2", attributes=' id="declaration-search-title"')
+    close = _localized_text("search.close", language)
     disabled = "" if enabled else " disabled"
+    messages = {
+        "searchTitle": localized("search.title"),
+        "searchClose": localized("search.close"),
+        "searchLoading": localized("search.loading"),
+        "searchError": localized("search.error"),
+        "searchEmpty": localized("search.no_results"),
+        "searchCount": localized("search.result_count", count="{count}"),
+        "searchTags": localized("search.tags"),
+    }
     return f'''<dialog id="declaration-search-dialog" class="declaration-search-dialog" aria-labelledby="declaration-search-title"
-  data-search-enabled="{"true" if enabled else "false"}"
-  data-search-title-zh="{html.escape(tr("search.title", "zh"), quote=True)}" data-search-title-en="{html.escape(tr("search.title", "en"), quote=True)}"
-  data-search-close-zh="{html.escape(tr("search.close", "zh"), quote=True)}" data-search-close-en="{html.escape(tr("search.close", "en"), quote=True)}"
-  data-search-loading-zh="{html.escape(tr("search.loading", "zh"), quote=True)}" data-search-loading-en="{html.escape(tr("search.loading", "en"), quote=True)}"
-  data-search-error-zh="{html.escape(tr("search.error", "zh"), quote=True)}" data-search-error-en="{html.escape(tr("search.error", "en"), quote=True)}"
-  data-search-empty-zh="{html.escape(tr("search.no_results", "zh"), quote=True)}" data-search-empty-en="{html.escape(tr("search.no_results", "en"), quote=True)}"
-  data-search-count-zh="{html.escape(tr("search.result_count", "zh", count="{count}"), quote=True)}" data-search-count-en="{html.escape(tr("search.result_count", "en", count="{count}"), quote=True)}"
-  data-search-tags-zh="{html.escape(tr("search.tags", "zh"), quote=True)}" data-search-tags-en="{html.escape(tr("search.tags", "en"), quote=True)}">
+  data-search-enabled="{"true" if enabled else "false"}" data-messages="{localized_attribute(messages)}">
   <div class="declaration-search-heading">
     {title}
     <button type="button" class="declaration-search-close" data-declaration-search-close aria-label="{html.escape(tr("search.close", language), quote=True)}" title="{html.escape(tr("search.close", language), quote=True)}"><i class="codicon codicon-close" aria-hidden="true"></i><span class="declaration-search-close-label">{close}</span></button>
   </div>
   <form class="declaration-search-form">
-    <input type="search" id="declaration-search-input" data-declaration-search-input aria-label="{html.escape(tr("search.placeholder", language), quote=True)}" placeholder="{placeholder_zh if language == "zh" else placeholder_en}" data-search-placeholder-zh="{placeholder_zh}" data-search-placeholder-en="{placeholder_en}" autocomplete="off"{disabled}>
+    <input type="search" id="declaration-search-input" data-declaration-search-input aria-label="{html.escape(tr("search.placeholder", language), quote=True)}" placeholder="{html.escape(tr("search.placeholder", language), quote=True)}" data-i18n-placeholder="{localized_attribute(localized("search.placeholder"))}" autocomplete="off"{disabled}>
   </form>
   <div class="declaration-search-status" role="status" aria-live="polite" data-declaration-search-status></div>
   <div class="declaration-search-results" data-declaration-search-results></div>
 </dialog>'''
 
 
-def _share_label(key, language, *, tag="span", attributes=""):
-    return (f'<{tag}{attributes} data-share-zh="{html.escape(tr(key, "zh"), quote=True)}" '
-            f'data-share-en="{html.escape(tr(key, "en"), quote=True)}">'
-            f'{html.escape(tr(key, language))}</{tag}>')
-
-
 def _render_share_dialog(language):
-    title = _share_label("share.title", language, tag="h2", attributes=' id="share-dialog-title"')
-    description = _share_label("share.description", language, tag="p", attributes=' id="share-dialog-description" class="share-dialog-description"')
-    local = _share_label("share.local", language)
-    public = _share_label("share.public", language)
-    local_hint = _share_label("share.local_unavailable", language, attributes=' class="share-unavailable" data-share-hint="local" hidden')
-    public_hint = _share_label("share.public_unavailable", language, attributes=' class="share-unavailable" data-share-hint="public" hidden')
-    return f'''<dialog class="share-dialog" aria-labelledby="share-dialog-title" aria-describedby="share-dialog-description"
-  data-local-unavailable-zh="{html.escape(tr('share.local_unavailable', 'zh'), quote=True)}" data-local-unavailable-en="{html.escape(tr('share.local_unavailable', 'en'), quote=True)}"
-  data-public-unavailable-zh="{html.escape(tr('share.public_unavailable', 'zh'), quote=True)}" data-public-unavailable-en="{html.escape(tr('share.public_unavailable', 'en'), quote=True)}"
-  data-copied-zh="{html.escape(tr('share.copied', 'zh'), quote=True)}" data-copied-en="{html.escape(tr('share.copied', 'en'), quote=True)}"
-  data-failed-zh="{html.escape(tr('share.failed', 'zh'), quote=True)}" data-failed-en="{html.escape(tr('share.failed', 'en'), quote=True)}"
-  data-close-zh="{html.escape(tr('share.close', 'zh'), quote=True)}" data-close-en="{html.escape(tr('share.close', 'en'), quote=True)}">
+    title = _localized_text("share.title", language, tag="h2", attributes=' id="share-dialog-title"')
+    description = _localized_text("share.description", language, tag="p", attributes=' id="share-dialog-description" class="share-dialog-description"')
+    local = _localized_text("share.local", language)
+    public = _localized_text("share.public", language)
+    local_hint = _localized_text("share.local_unavailable", language, attributes=' class="share-unavailable" data-share-hint="local" hidden')
+    public_hint = _localized_text("share.public_unavailable", language, attributes=' class="share-unavailable" data-share-hint="public" hidden')
+    messages = {
+        "localUnavailable": localized("share.local_unavailable"),
+        "publicUnavailable": localized("share.public_unavailable"),
+        "copied": localized("share.copied"),
+        "failed": localized("share.failed"),
+        "close": localized("share.close"),
+    }
+    return f'''<dialog class="share-dialog" aria-labelledby="share-dialog-title" aria-describedby="share-dialog-description" data-messages="{localized_attribute(messages)}">
   <div class="share-dialog-heading">
     {title}
     <button class="share-dialog-close" type="button" data-share-close aria-label="{html.escape(tr('share.close', language), quote=True)}" title="{html.escape(tr('share.close', language), quote=True)}"><i class="codicon codicon-close" aria-hidden="true"></i></button>
@@ -235,7 +231,7 @@ def _render_share_dialog(language):
     <div><button type="button" data-share-copy="local"><i class="codicon codicon-desktop-download" aria-hidden="true"></i>{local}</button>{local_hint}</div>
     <div><button type="button" data-share-copy="public"><i class="codicon codicon-vm-connect" aria-hidden="true"></i>{public}</button>{public_hint}</div>
   </div>
-  <p class="share-dialog-status" role="status" aria-live="polite" data-share-zh="" data-share-en=""></p>
+  <p class="share-dialog-status" role="status" aria-live="polite"></p>
 </dialog>'''
 
 
@@ -244,40 +240,35 @@ DISPLAY_OPTION_COLORS = ("#2563eb", "#0ea5e9", "#14b8a6", "#22c55e", "#eab308", 
 DISPLAY_LABEL_ATTRIBUTES = ' class="display-option-label"'
 
 
-def _display_text(key, language, *, tag="span", attributes=""):
-    return (f'<{tag}{attributes} data-display-option-text="{html.escape(key, quote=True)}" '
-            f'data-label-zh="{html.escape(tr(key, "zh"), quote=True)}" data-label-en="{html.escape(tr(key, "en"), quote=True)}">'
-            f'{html.escape(tr(key, language))}</{tag}>')
-
-
 def _render_display_options_dialog(language):
-    title = _display_text("display_options.label", language, tag="h2", attributes=' id="display-options-title"')
+    title = _localized_text("display_options.label", language, tag="h2", attributes=' id="display-options-title"')
     close = html.escape(tr("display_options.close", language), quote=True)
-    switch_title = _display_text("display_options.group_switches", language, tag="h3", attributes=' class="display-options-group-title"')
-    placeholder_title = _display_text("display_options.group_placeholders", language, tag="h3", attributes=' class="display-options-group-title"')
-    note = _display_text("display_options.placeholder_note", language, tag="p", attributes=' class="display-options-note"')
-    switches = (("wrappers", "display_options.wrappers"), ("betaReduce", "display_options.beta_reduce"))
+    switch_title = _localized_text("display_options.group_switches", language, tag="h3", attributes=' class="display-options-group-title"')
+    placeholder_title = _localized_text("display_options.group_placeholders", language, tag="h3", attributes=' class="display-options-group-title"')
+    note = _localized_text("display_options.placeholder_note", language, tag="p", attributes=' class="display-options-note"')
+    switches = (("wrappers", "display_options.wrappers"), ("betaReduce", "display_options.beta_reduce"),
+                ("displayStyle", "display_options.display_style"))
     switch_rows = "".join(
         f'<button class="display-option-switch" type="button" role="switch" aria-checked="false" data-display-option="{option}">'
-        f'{_display_text(key, language, attributes=DISPLAY_LABEL_ATTRIBUTES)}'
+        f'{_localized_text(key, language, attributes=DISPLAY_LABEL_ATTRIBUTES)}'
         '<span class="display-option-track" aria-hidden="true"><span class="display-option-thumb"></span></span></button>'
         for option, key in switches
     )
-    badge = _display_text("display_options.placeholder_badge", language, attributes=' class="display-option-badge"')
+    badge = _localized_text("display_options.placeholder_badge", language, attributes=' class="display-option-badge"')
 
     def placeholder_label(key):
-        return f'<div class="display-option-label-group">{_display_text(key, language, attributes=DISPLAY_LABEL_ATTRIBUTES)}{badge}</div>'
+        return f'<div class="display-option-label-group">{_localized_text(key, language, attributes=DISPLAY_LABEL_ATTRIBUTES)}{badge}</div>'
 
     def placeholder_row(key, control):
         return f'<div class="display-option-row">{placeholder_label(key)}{control}</div>'
 
-    layout_title = _display_text("display_options.group_layout", language, tag="h3", attributes=' class="display-options-group-title"')
+    layout_title = _localized_text("display_options.group_layout", language, tag="h3", attributes=' class="display-options-group-title"')
     indent_label = html.escape(tr("display_options.proof_indent", language), quote=True)
     indent_control = (f'<span class="display-option-control">'
                       f'<input class="display-option-range" type="range" min="15" max="30" value="20" step="1" aria-label="{indent_label}" data-display-indent>'
                       '<output class="display-option-output">20</output></span>')
     indent_row = (f'<div class="display-option-row">'
-                  f'{_display_text("display_options.proof_indent", language, attributes=DISPLAY_LABEL_ATTRIBUTES)}{indent_control}</div>')
+                  f'{_localized_text("display_options.proof_indent", language, attributes=DISPLAY_LABEL_ATTRIBUTES)}{indent_control}</div>')
     number_label = html.escape(tr("display_options.number", language), quote=True)
     color_label = html.escape(tr("display_options.color", language), quote=True)
     number_control = (f'<input class="display-option-number" type="number" min="1" max="99" step="1" value="12" '
@@ -560,10 +551,10 @@ class ProofEngine:
         self.renderer.language_panel = self.language
         self.diagnostics = []
 
-    def tex(self, node):
+    def tex(self, node, display=None):
         """Render only an expression occurrence admitted by the owner manifest."""
         if isinstance(node, Expression):
-            result = self.renderer.render(node, language=self.language)
+            result = self.renderer.render(node, language=self.language, display=display)
             self.diagnostics.extend(self.renderer.diagnostics_dict())
             return result
         if isinstance(node, (dict, list)):

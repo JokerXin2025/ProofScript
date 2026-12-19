@@ -3,6 +3,7 @@
 import html
 import re
 
+from PS4HTML.display_style import delimited_html
 from PS4HTML.engine import render_step, render_strategy, render_details
 from PS4HTML.dashboard import CONTEXT_FIELDS, validate_dashboard, render_dashboard
 from PS4HTML.Rules.calc import rule_calc
@@ -232,7 +233,7 @@ def _template(text, step, proof, branch_index=None):
     result = []
     last = 0
     for match in SLOT.finditer(text):
-        result.append(html.escape(text[last:match.start()]))
+        result.append(delimited_html(text[last:match.start()]))
         key = match.group(1)
         if branch_index is not None and key in ("index", "index'"):
             number = branch_index + (key == "index'")
@@ -241,9 +242,10 @@ def _template(text, step, proof, branch_index=None):
             result.append(proof.renderer.render_display(node, language=proof.language))
             proof.diagnostics.extend(proof.renderer.diagnostics_dict())
         else:
-            result.append(render_value(slot_value(step, key), proof, proof._structural_step + (key,)))
+            result.append(render_value(slot_value(step, key), proof, proof._structural_step + (key,),
+                                       display="option"))
         last = match.end()
-    result.append(html.escape(text[last:]))
+    result.append(delimited_html(text[last:]))
     return "".join(result)
 
 
@@ -265,7 +267,7 @@ def _introducer(entry, step, proof, branch_index=None):
         return ""
     tag = _template(entry["tag"], step, proof, branch_index)
     content = _template(entry["content"], step, proof, branch_index)
-    return render_step(tag, content, sort="introducer")
+    return render_step(tag, content, sort="introducer", language=proof.language)
 
 
 def render_rule(rule, step, proof, path, index):
@@ -290,7 +292,7 @@ def render_rule(rule, step, proof, path, index):
     if rule["kind"] != "strategy":
         content = _template(entry["content"], step, proof)
         dashboard = render_dashboard(step, fields.get("board", []), proof) if rule["kind"] == "tactic" else ""
-        return render_step(title, content, style=style, dashboard=dashboard)
+        return render_step(title, content, style=style, dashboard=dashboard, language=proof.language)
     children = [_introducer(entry.get("introducer"), step, proof)]
     if "case" in entry:
         case = entry["case"]

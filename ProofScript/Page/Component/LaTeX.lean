@@ -1,10 +1,14 @@
 import ProofScript.Page.Core
 import ProofScript.Output.Path
 import ProofScript.Page.I18n
+import ProofScript.Page.Component.Basic
 
 open Lean
-open ProofScript
 
+
+#page elab {
+
+namespace ProofScript
 
 private structure LatexSource where
   lang : String := "latex"
@@ -89,3 +93,5 @@ page_component "latex" &"latex" : body:titledString
       let (env, _) := recordTextResource (← getEnv) "svg" "svg" "image/svg+xml" content
       setEnv env
       commitPageComponent (toJson value) (keepSource := false)
+
+}

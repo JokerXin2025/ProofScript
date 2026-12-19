@@ -66,15 +66,27 @@ where
 private def constraint (field message : String) : String :=
   infoFieldError field message
 
-/-- Lower structured fragments; no template string is scanned or reparsed. -/
+/-- Node precedence in 1–125. Text templates are fixed at 100; formula templates must declare one. -/
+def DefinitionTemplate.ownPrecedence (template : DefinitionTemplate) : Except String Nat :=
+  if template.mode == .text then .ok 100
+  else match template.content.precedence with
+    | some value => .ok value
+    | none => .error "formula templates require an explicit precedence in 1–125"
+
+/-- Lower structured fragments; no template string is scanned or reparsed.
+    Each slot is resolved here: text slots are 0, and formula slots default to one above
+    the node's own precedence, capped at 125. -/
 def compileDefinitionInstructions (template : DefinitionTemplate) :
     Except String (Array DefinitionTemplateInstruction) := do
+  let own ← template.ownPrecedence
+  let slot := fun (mode : DisplayMode) (precedence : Option Nat) =>
+    if mode == .text then 0 else precedence.getD (min 125 (own + 1))
   let compileAtom := fun mode part => (do
     match part with
       | .literal text => pure (.literal text)
-      | .argument index max precedence => pure (.argument index mode max precedence)
+      | .argument index precedence => pure (.argument index mode (slot mode precedence))
       | .binder index layer => pure (.binder index layer mode)
-      | .body index depth max precedence => pure (.body index depth mode max precedence)
+      | .body index depth precedence => pure (.body index depth mode (slot mode precedence))
     : Except String DefinitionTemplateInstruction)
   let mut instructions : Array DefinitionTemplateInstruction := #[]
   for part in template.content.parts do
@@ -90,38 +102,11 @@ def compileDefinitionInstructions (template : DefinitionTemplate) :
     | _, _ => instructions := instructions.push instruction
   return instructions
 
-/-- Reserved operator labels describe a single prefix/infix/postfix layout.
-    Binder guards remain allowed; binder selectors and extra surrounding structure do not. -/
-private def validateSymbolLayout (template : DefinitionTemplate)
-    (instructions : Array DefinitionTemplateInstruction) : Except String Unit := do
-  unless #["$prefix", "$infix", "$infixl", "$infixr", "$postfix"].contains template.label do return
-  let mut operands : Array Nat := #[]
-  let mut runs : Array String := #[""]
-  for instruction in DefinitionTemplateInstruction.flatten instructions do
-    match instruction with
-    | .literal content =>
-      let content := if template.mode == .text then content.replace "$" "" else content
-      runs := runs.set! (runs.size - 1) (runs.back! ++ content)
-    | .argument index .. =>
-      operands := operands.push index
-      runs := runs.push ""
-    | .binder .. | .body .. =>
-      throw <| constraint "content" s!"{template.label} cannot contain binder selectors"
-    | .modeSwitch .. => throw <| constraint "content" "nested mode switch"
-  let blank := fun (text : String) => text.trimAscii.toString.isEmpty
-  let valid := match template.label with
-    | "$prefix" => operands.size == 1 && !blank runs[0]! && blank runs[1]!
-    | "$postfix" => operands.size == 1 && blank runs[0]! && !blank runs[1]!
-    | "$infix" | "$infixl" | "$infixr" => operands.size == 2 && operands[0]! != operands[1]! &&
-        blank runs[0]! && blank runs[2]!
-    | _ => false
-  unless valid do
-    throw <| constraint "content" s!"invalid {template.label} layout: expected distinct operands and one symbol run"
-
 def freezeDefinitionTemplate (facts : DefinitionArgumentFacts) (template : DefinitionTemplate)
     (active : Bool := true) : Except String Json := do
   let indices := if template.content.auto_arity then facts.explicit_indices else Array.range facts.arity
   let instructions ← compileDefinitionInstructions template
+  let own ← template.ownPrecedence
   if active then
     let mut required := 0
     for instruction in DefinitionTemplateInstruction.flatten instructions do
@@ -133,14 +118,13 @@ def freezeDefinitionTemplate (facts : DefinitionArgumentFacts) (template : Defin
       | .literal _ | .modeSwitch .. => pure ()
     let absorbed := template.content.absorbed_arguments
     if absorbed > 0 && required > absorbed then
-      throw <| constraint "content" "raw argument count must cover every referenced argument"
-    validateSymbolLayout template instructions
+      throw <| constraint "content" "absorb count must cover every referenced argument"
   return json% {
     label: $(template.label), lang: $(template.lang), mode: $(template.mode),
     content: $(template.content.display),
     auto_arity: $(template.content.auto_arity),
     absorbed_arguments: $(template.content.absorbed_arguments),
-    precedence: $(template.content.precedence.getD 60),
+    precedence: $own,
     argument_indices: $indices, instructions: $instructions }
 
 def compileParameterInstructions (template : ParameterTemplate) :
@@ -148,8 +132,8 @@ def compileParameterInstructions (template : ParameterTemplate) :
   let compileAtom := fun mode part => (do
     match part with
       | .literal text => pure (.literal text)
-      | .selfVar => pure (.selfVar mode)
-      | .selfType => pure (.selfType mode)
+      | .varRef => pure (.varRef mode)
+      | .typeRef => pure (.typeRef mode)
       | .argument index => pure (.argument index mode)
     : Except String ParameterTemplateInstruction)
   let mut instructions : Array ParameterTemplateInstruction := #[]
@@ -176,7 +160,7 @@ def freezeParameterTemplate (facts : DefinitionArgumentFacts) (template : Parame
       | .argument index .. =>
         if index >= indices.size then
           throw <| constraint "content" "parameter_template references a missing type argument"
-      | .literal _ | .selfVar _ | .selfType _ | .modeSwitch .. => pure ()
+      | .literal _ | .varRef _ | .typeRef _ | .modeSwitch .. => pure ()
   return json% {
     lang: $(template.lang), mode: $(template.mode),
     content: $(template.content.display),

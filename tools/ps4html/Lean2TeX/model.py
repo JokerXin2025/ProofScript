@@ -58,7 +58,6 @@ class TemplateInstruction:
     index: int = 0
     depth: int = 0
     mode: str = "formula"
-    max_precedence: bool = False
     precedence: int | None = None
     instructions: tuple["TemplateInstruction", ...] = ()
 
@@ -70,7 +69,6 @@ class TemplateInstruction:
                     "instructions": [item.as_dict() for item in self.instructions]}
         result = {"kind": self.kind, "index": self.index, "mode": self.mode}
         if self.kind in ("argument", "body"):
-            result["max_precedence"] = self.max_precedence
             result["precedence"] = self.precedence
         if self.kind in ("binder", "body"):
             result["depth"] = self.depth
@@ -92,14 +90,12 @@ class DisplayTemplate:
     binder_requirements: dict[int, int]
     ordinal: int
     required_arguments: int
+    absorbed_arguments: int
+    hidden_arguments: tuple[int, ...]
 
     @property
     def identity(self) -> tuple[str, str | None]:
         return self.label, self.language
-
-    @property
-    def effective_associativity(self) -> str:
-        return {"$infixl": "left", "$infixr": "right"}.get(self.label, "none")
 
 
 @dataclass(frozen=True)

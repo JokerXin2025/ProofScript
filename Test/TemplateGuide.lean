@@ -9,19 +9,21 @@ import Mathlib
 ProofScript 的展示，不改变 Lean 的定义、记号、化简和证明行为。
 -/
 
+
 /-!
 ## 1. 最小配置：一个没有参数的数学对象
 
 `template% ${ ... }$` 的外层模式是公式；`template% { ... }` 的外层模式是文本。
 下例将自然数类型显示为 ℕ，不需要任何参数选择器。
 
-`:100` 是整个模板的展示优先级，原子式数学符号通常适合最高优先级 100。
+`:125` 是整个模板的节点优先级，取值范围为 1 到 125。原子式数学符号适合最高优先级 125，
+它永远不会被加括号。
 普通 Lean 字符串中的反斜线需要转义，所以 LaTeX 的 `\mathbb` 写成 `"\\mathbb"`。
 -/
 
 decl_info templates Nat + [{
   label := "formula", content :=
-  template%:100 ${ "\\mathbb{N}" }$
+  template%:125 ${ "\\mathbb{N}" }$
 }]
 
 
@@ -43,7 +45,7 @@ decl_info templates Nat + [{
 
 decl_info templates Eq + [{
   label := "formula", content :=
-  template%:50 ${ arg(0) " = " arg(1) }$
+  template%:45 ${ arg(0) " = " arg(1) }$
 }, {
   label := "reverse", lang := zh, content :=
   template% { $ arg(1) $ "等于" $ arg(0) $ }
@@ -57,7 +59,7 @@ decl_info templates Eq + [{
 ## 3. 文本、公式及局部模式切换
 
 外层文本模板中的 `$ ... $` 临时切换到公式；
-外层公式模板中的 `$ ... $`临时切换到文本。
+外层公式模板中的 `$ ... $` 临时切换到文本。
 切换结束后回到外层模式。切换片段必须非空、成对闭合，不能嵌套。
 
 `Set.Icc a b` 表示闭区间 `{x | a ≤ x ∧ x ≤ b}`，其显式参数就是两个端点。
@@ -68,7 +70,7 @@ decl_info templates Eq + [{
 
 decl_info templates Set.Icc + [{
   label := "formula", content :=
-  template%:100 ${ "[" arg!(0) ", " arg!(1) "]" }$
+  template%:120 ${ "[" arg:0(0) ", " arg:0(1) "]" }$
 }, {
   label := "description", lang := zh, content :=
   template% { "从" $ arg(0) $ "到" $ arg(1) $ "的闭区间" }
@@ -81,54 +83,50 @@ decl_info templates Set.Icc + [{
 /-!
 ## 4. 优先级与自动括号
 
-`template%` 后可选的 `:数字` 用于表示模版优先级；`arg` 和 `body` 后也可写 `:数字`，表示该插入位置自己的父环境优先级。
-优先级是 0 到 `Lean.Parser.maxPrec` 的自然数字面量（当前最大值为 1024）；此字段未提供时默认采用 60。
-这个数字与 Lean parser 使用同一优先级标尺。
+公式模板的 `template%` 后必须写 `:数字` 表示节点优先级，取值为 1 到 125；未写会报错。
+文本模板（`template% { ... }`）没有优先级：其节点优先级固定为 100，所有槽位固定为 0；写 `template%:N { ... }` 会报错。
+因此文本嵌入文本、公式嵌入文本永不加括号；文本嵌入槽位优先级大于 100 的公式时加括号。
 
-数值越大，绑定越紧。常见选择为：关系 50，加法 65，乘法 70，幂 80，
-函数调用 90 等数值可以继续沿用；这些数值与 Lean parser 的优先级共用同一标尺。
-子表达式优先级较低时需要括号；普通模板在同级时也保守保留括号。参数位置未写优先级时继承模版优先级。
-因此，自定义 label 下的 `arg(0) "+" arg(1)` 不会自动获得左结合性。
-如需设定左右结合性，可将 `label` 设定为 `"$infixl"` 或 `"$infixr"`。
+每个参数位置都有一个槽位优先级，写作 `arg:N(i)`。括号判定只有一条规则：
+子节点的节点优先级严格小于所在槽位的优先级时加括号。
+未写槽位数字的 `arg(i)` 取 `节点优先级 + 1`，即同级子节点一律加括号。
 
-`(a + b) * c` 中的加法比乘法优先级低，展示时将保留必要分组。
+结合性不需要单独声明，由槽位数值表达：
+- 左结合：左槽位与节点优先级相同，右槽位加 1；
+- 右结合：左槽位加 1，右槽位与节点优先级相同；
+- 非结合：两侧都加 1。
+
+这些规则体现在手写的槽位数字上。例如左结合的加法写作 `template%:65 ${ arg:65(0) " + " arg:66(1) }$`：节点优先级为 65，左槽位为 65，右槽位为 66。
 -/
-
-decl_info templates HAdd.hAdd + [{
-  label := "formula", content :=
-  template%:65 ${ arg(0) " + " arg(1) }$
-}]
 
 decl_info templates HMul.hMul + [{
   label := "formula", content :=
-  template%:70 ${ arg(0) " \\cdot " arg(1) }$
+  template%:75 ${ arg:75(0) " \\cdot " arg:70(1) }$
 }]
 
 
 /-!
-## 5. `arg!`：子表达式强制最高优先级
+## 5. `arg:0(i)`：永不加括号的槽位
 
-变体 `arg!` 表示在插入该子表达式时跳过自动括号判断，并不等价于最大优先级。也可以使用 `arg:70(0)` 为单个位置指定父环境优先级；数值标注与 `!` 不能同时使用。
+槽位数字 0 表示该位置永不加括号，适合分式的分子与分母、根号内部，以及已经分组的下标或指数。
+旧的 `arg!` 语法已删除，统一写作 `arg:0(i)`。
 
-适合使用 `!` 变体的位置包括：分式的分子、分母，根号内部，以及已经分组的指数。
-例如 `(a + b) / (c + d)` 的分子和分母已由 `\\frac{...}{...}` 包住，
-如果模版中已经包含括号，应使用 `!` 变体来避免被重复添加括号。
-
+例如 `(a + b) / (c + d)` 的分子和分母已由 `\frac{...}{...}` 包住，应使用 `arg:0`。
 -/
 
 decl_info templates HDiv.hDiv + [{
   label := "fraction", content :=
-  template%:70 ${ r"\frac{" arg!(0) "}{" arg!(1) "}" }$
+  template%:90 ${ r"\frac{" arg:0(0) "}{" arg:0(1) "}" }$
 }]
 
 decl_info templates HPow.hPow + [{
   label := "power", content :=
-  template%:80 ${ "{" arg(0) "}^{" arg!(1) "}" }$
+  template%:105 ${ arg:106(0) "^{" arg:0(1) "}" }$
 }]
 
 decl_info templates Real.sqrt + [{
   label := "root", content :=
-  template%:100 ${ r"\sqrt{" arg!(0) "}" }$
+  template%:92 ${ r"\sqrt{" arg:0(0) "}" }$
 }]
 
 
@@ -146,22 +144,26 @@ decl_info templates Real.sqrt + [{
 `typed` 用下标标出所属类型。例如自然数对的类型是 `ℕ × ℕ`。
 写 raw 模板前，可以用 `#check @Prod.mk` 查看参数顺序；实例参数也必须计数。
 
-`raw n` 额外声明吸收的参数范围：从 arg(0) 到 arg(n) 的全部参数都由该模板消耗，即使模板没有显示它们。
-不写 n 时，所需参数数为模板引用的最大参数加一。写了 n 时，所需参数数为 n + 1，且 n 不能小于模板引用的最大参数，否则冻结时报错；n 可以大于原生参数数量。
-应用参数不足 n + 1 时模板不匹配，回退为普通应用；多出的参数仍按全局应用样式拼接。被吸收但未引用的参数直接丢弃。
-下面的 `second` 吸收前三个参数，只显示第二个分量。
+`raw` 与吸收数字是两个独立的标记，可以分别书写，也可以组合：
+
+    template%:120 raw ${ ... }$     只切换为原始参数编号，不吸收
+    template%:120 2 ${ ... }$       显式参数编号，吸收 arg(0) 到 arg(2)
+    template% raw 3 ${ ... }$       原始参数编号，吸收 arg(0) 到 arg(3)
+
+吸收数字 n 指包含在内的最后一个下标：从 arg(0) 到 arg(n) 的 n + 1 个参数都由该模板消耗，即使模板没有显示它们。
+下面的 `second` 吸收全部四个原始参数（含两个类型参数），只显示第二个分量。
 -/
 
-decl_info templates Prod.mk + [{
+decl_info Prod.mk { templates := [{
   label := "pair", content :=
-  template%:100 ${ "(" arg!(0) ", " arg!(1) ")" }$
+  template%:120 ${ "(" arg:0(0) ", " arg:0(1) ")" }$
 }, {
   label := "typed", content :=
-  template%:100 raw ${ "(" arg!(2) ", " arg!(3) ")_{" arg!(0) r"\times " arg!(1) "}" }$
+  template%:120 raw ${ "(" arg:0(2) ", " arg:0(3) ")_{" arg:0(0) r"\times " arg:0(1) "}" }$
 }, {
   label := "second", content :=
-  template%:100 raw 3 ${ "\\operatorname{snd}(" arg(3) ")" }$
-}]
+  template%:120 raw 3 ${ "\\operatorname{snd}(" arg:0(3) ")" }$
+}] }
 
 
 /-!
@@ -180,31 +182,33 @@ decl_info templates Prod.mk + [{
 模板要求的最少 lambda 层数，由该参数全部 binder/body 引用的最大深度决定。
 语法接受一个层号，不等于应用时的参数一定具备这些 lambda 层；层数不足时渲染器将回退其他模版。
 
+`body(m, n)` 同样可以指定槽位：`body:N(m, n)`。大型算子的正文通常取 70，使 `\sum a_i b_i` 不加括号，
+而 `\sum (a_i + b_i)` 加括号。
+
 ### 7.1 有限求和
 
 `Finset.sum` 的显式参数 0 是有限集合，参数 1 是求和函数。
 对 `Finset.sum s (fun i => i + 1)`，可用 `binder(1, 1)` 取 i，
-用 `body(1, 1)` 取 `i + 1`。下标已经分组，因此使用 `arg!`；
-求和正文保留普通 `body`，让它按优先级处理括号。
+用 `body:70(1, 1)` 取 `i + 1`。下标已经分组，因此使用 `arg:0`。
 -/
 
-decl_info templates Finset.sum + [{
+decl_info Finset.sum { templates := [{
   label := "sum", content :=
-  template%:60 ${ r"\sum_{" binder(1, 1) r"\in " arg!(0) "} " body(1, 1) }$
+  template%:70 ${ r"\sum_{" binder(1, 1) r"\in " arg:0(0) "} " body:70(1, 1) }$
 }, {
   label := "call", content :=
-  template%:90 ${ r"\operatorname{sum}(" arg!(0) ", " arg!(1) ")" }$
-}]
+  template%:95 ${ r"\operatorname{sum}(" arg:0(0) ", " arg:0(1) ")" }$
+}] }
 
 /-!
 ### 7.2 集合描述式
 
 `setOf (fun x => P x)` 的唯一显式参数是谓词。
 模板可把 lambda 展开成 `{x | P x}`；整个集合表达式由花括号包围。
-这里 `body!` 对已处于集合定界符内部的谓词关闭额外括号。
+这里 `body:0(0, 1)` 对已处于集合定界符内部的谓词关闭额外括号。
 -/
 
-decl_info templates setOf + [{
+decl_info setOf { templates := [{
   label := "set-builder", content :=
-  template%:100 ${ r"\{" binder(0, 1) r"\mid " body!(0, 1) r"\}" }$
-}]
+  template%:120 ${ r"\{" binder(0, 1) r"\mid " body:0(0, 1) r"\}" }$
+}] }

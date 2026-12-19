@@ -39,7 +39,7 @@ def render_computation(value, source=None, language="en"):
     execution = value.get("execution") if isinstance(value.get("execution"), dict) else {}
     status = execution.get("status")
     title = value.get("title") if isinstance(value.get("title"), str) else ""
-    status_text = "计算资源尚未完成构建" if status == "pending" else "计算资源已就绪" if status == "ready" else "计算组件错误"
+    status_text = tr("computation.pending" if status == "pending" else "computation.ready" if status == "ready" else "computation.error", language)
     payload = value.get("payload")
     fallback = payload.get("fallback") if isinstance(payload, dict) else None
     if isinstance(fallback, dict):

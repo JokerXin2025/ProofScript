@@ -1,6 +1,6 @@
 # 标题组件
 
-`ProofScript.Page.Component.Title` 使用 `page_component` 定义独立的页面标题，`import ProofScript`
+使用 `page_component` 定义独立的页面标题，`import ProofScript`
 也会导入此模块。标题直接使用 `{...}`（或 `#{...}#`）ProofText 段内 DSL 语法：
 
 ```lean

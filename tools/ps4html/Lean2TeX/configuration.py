@@ -6,7 +6,6 @@ from dataclasses import dataclass, field
 
 from .macros import (
     DISPLAY_KINDS,
-    OBSOLETE_FIELDS,
     MacroRegistry,
     macro_from_data,
     native_binders,
@@ -34,10 +33,9 @@ def interpret(values: dict) -> EffectiveConfiguration:
     declaration_names = {}
     theorem_names = {}
     declaration_info = {}
+    binders: dict[str, tuple[str, ...]] = {}
     for (category, target), fields in values.items():
         if category == "decl":
-            if OBSOLETE_FIELDS.intersection(fields):
-                raise ValueError(f"L2T008: obsolete declaration fields for {target}")
             validate_names(fields, target)
             if "calc_symbol" not in fields or (fields["calc_symbol"] is not None and
                     (not isinstance(fields["calc_symbol"], str) or not fields["calc_symbol"])):
@@ -46,6 +44,7 @@ def interpret(values: dict) -> EffectiveConfiguration:
             declaration_names[target] = fields["names"]
             theorem_names[target] = fields["names"], fields.get("name_last_component")
             infos = native_binders(fields)
+            binders[target] = infos
             if fields["kind"] == "theorem":
                 registry.theorems.add(target)
             variable_prefixes[target] = fields["var_name"]
@@ -68,5 +67,6 @@ def interpret(values: dict) -> EffectiveConfiguration:
                 registry.add(macro_from_data({**fields, "name": target}))
             else:
                 raise ValueError(f"L2T008: invalid declaration kind {kind}")
+    registry.forward_aliases(binders)
     return EffectiveConfiguration(registry, variable_prefixes, parameter_templates,
                                   declaration_names, theorem_names, declaration_info)

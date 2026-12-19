@@ -6,6 +6,8 @@ import hashlib
 import re
 from dataclasses import dataclass, replace
 
+from PS4HTML.i18n import tr
+
 from .macros import DISPLAY_KINDS, MacroRegistry, choose_template
 from .builtin_styles import STYLE_BY_KEY, target_for_node
 from .numerals import numeral_styles
@@ -37,19 +39,7 @@ _FORALL_PHRASES = {
 class _Rendered:
     tex: str
     mode: str = "formula"
-    fixity: str = "atom"
-    precedence: int = 1024
-    associativity: str = "none"
-    identity: tuple[str, str, str | None] | None = None
-
-
-@dataclass(frozen=True)
-class _Layout:
-    mode: str
-    precedence: int
-    fixity: str = "custom"
-    associativity: str = "none"
-    identity: tuple[str, str, str | None] | None = None
+    precedence: int = 125
 
 
 class LayoutRenderer:
@@ -69,7 +59,7 @@ class LayoutRenderer:
         self,
         node: DisplayNode,
         parent_mode: str = "text",
-        language: str = "zh",
+        language: str = "en",
         interactions=None,
         fragments=None,
         selections: dict[RenderTarget, str] | None = None,
@@ -159,7 +149,7 @@ class LayoutRenderer:
             return _Rendered(tex)
         if kind == "metavariable":
             return _Rendered(r"\textcolor{gray}{?}" if self._builtin_style(node, requested) == "question"
-                             else r"\operatorname{未知}")
+                             else rf"\operatorname{{{tr('expression.unknown', self.language)}}}")
         if kind in ("const", "theorem"):
             name = node.metadata.get("leanName", node.macro_name)
             names = self.theorem_names if kind == "theorem" else self.declaration_names
@@ -169,7 +159,7 @@ class LayoutRenderer:
             return _Rendered(self._constant(select_name(entries, self.language, canonical,
                                                         theorem=kind == "theorem", lean_last_component=last)))
         # A built-in display kind must not accidentally use a same-named declaration.
-        macro = self.registry.get(node.macro_name) if node.metadata.get("headConst") and kind in DISPLAY_KINDS else None
+        macro = self.registry.get(node.metadata.get("leanName", node.macro_name)) if node.metadata.get("headConst") and kind in DISPLAY_KINDS else None
         if macro is not None:
             template = choose_template(macro, node, self.language)
             if template is not None:
@@ -188,8 +178,8 @@ class LayoutRenderer:
                     if fragment is None:
                         fragment = self.interactions.new_fragment(self.fragments[id(node)])
                         self.literal_fragments[id(node)] = fragment
-                    return _Rendered(atom(node.macro_name, self._builtin_style(node, requested), fragment), mode="text")
-                return _Rendered(self._escape_text(node.macro_name), mode="text")
+                    return _Rendered(atom(node.macro_name, self._builtin_style(node, requested), fragment), mode="text", precedence=100)
+                return _Rendered(self._escape_text(node.macro_name), mode="text", precedence=100)
             if node.metadata.get("literalKind") == "literal.nat":
                 return _Rendered(numeral_styles(node.macro_name)[self._builtin_style(node, requested)])
             return _Rendered(node.macro_name)
@@ -209,10 +199,10 @@ class LayoutRenderer:
             return self._render_chain(node, requested)
         if kind == "projection":
             source = self._render(node.children[0], requested)
-            source_tex = self._child_tex(source, _Layout("formula", 90, "postfix"), 0)
-            return _Rendered(f"{source_tex}.\\operatorname{{{self._escape_text(node.macro_name)}}}", precedence=90, fixity="postfix")
+            source_tex = self._child_tex(source, "formula", 110)
+            return _Rendered(f"{source_tex}.\\operatorname{{{self._escape_text(node.macro_name)}}}", precedence=110)
         self.diagnostics.append(RenderDiagnostic("warning", "L2T010", f"unknown display node {node.macro_name}"))
-        return _Rendered(f"\\texttt{{[unknown: {self._escape_text(node.macro_name)}]}}", mode="text")
+        return _Rendered(f"\\texttt{{[unknown: {self._escape_text(node.macro_name)}]}}", mode="text", precedence=100)
 
     def _tag(self, node: DisplayNode, rendered: _Rendered) -> _Rendered:
         fragment = self.interactions.new_fragment(self.fragments[id(node)])
@@ -235,25 +225,23 @@ class LayoutRenderer:
         return "".join(chunks)
 
     def _render_application(self, rendered: list[_Rendered], style: str) -> _Rendered:
-        identity = ("builtin:application", style, None)
-        layout = _Layout("formula", 90, "application", "left", identity)
         if not rendered:
-            return _Rendered(r"\operatorname{app}\left(\right)", precedence=90,
-                             fixity="application", identity=identity)
-        head = self._child_tex(rendered[0], layout, 0)
+            return _Rendered(r"\operatorname{app}\left(\right)", precedence=95)
         if style == "juxtaposed":
-            args = [self._child_tex(item, layout, 1) for item in rendered[1:]]
+            head = self._child_tex(rendered[0], "formula", 85)
+            args = [self._child_tex(item, "formula", 86) for item in rendered[1:]]
             tex = self._bounded_join([head, *args], r"\,", self.MAX_OUTPUT_CHARACTERS, "TeX output")
-        else:
-            # The call's delimiters already isolate each argument.
-            args = self._bounded_join([self._switch_mode(item.tex, item.mode, "formula")
-                                       for item in rendered[1:]], ",", self.MAX_OUTPUT_CHARACTERS, "TeX output")
-            tex = f"{head}\\left({args}\\right)"
-        return _Rendered(tex, precedence=90, fixity="application", associativity="left", identity=identity)
+            return _Rendered(tex, precedence=85)
+        head = self._child_tex(rendered[0], "formula", 95)
+        # The call's delimiters already isolate each argument.
+        args = self._bounded_join([self._switch_mode(item.tex, item.mode, "formula")
+                                   for item in rendered[1:]], ",", self.MAX_OUTPUT_CHARACTERS, "TeX output")
+        return _Rendered(f"{head}\\left({args}\\right)", precedence=95)
 
     def _render_constant_call(self, node, template: DisplayTemplate, requested) -> _Rendered:
         head = self._render_macro(node, template, requested)
-        extra = node.children[template.required_arguments:]
+        extra = [child for index, child in enumerate(node.children)
+                 if index >= template.required_arguments and index not in template.hidden_arguments]
         if not extra:
             return head
         style = self.selections.get(RenderTarget("builtin", "application"), "call")
@@ -261,14 +249,9 @@ class LayoutRenderer:
 
     def _render_macro(self, node, template: DisplayTemplate, requested) -> _Rendered:
         self._check_length(len(template.content), self.MAX_OUTPUT_CHARACTERS, "macro template")
-        identity = (node.metadata.get("leanName", node.macro_name), *template.identity)
-        fixity = "infix" if template.label in ("$infix", "$infixl", "$infixr") else "custom"
-        layout = _Layout(template.mode, template.precedence, fixity,
-                         template.effective_associativity, identity)
         # Cache by semantic node, not selector text: repeating/reordering a raw
         # argument or selecting its binders must preserve the same identities.
         children: dict[int, _Rendered] = {}
-        position = 0
 
         def render_instructions(instructions, mode):
             parts = []
@@ -281,7 +264,6 @@ class LayoutRenderer:
             return "".join(parts)
 
         def render_instruction(instruction, mode):
-            nonlocal position
             self._visit()
             if instruction.kind == "literal":
                 value = instruction.content
@@ -299,41 +281,27 @@ class LayoutRenderer:
                 if id(child) not in children:
                     children[id(child)] = self._render(child, requested)
                 rendered = children[id(child)]
-                insertion = replace(layout, mode=instruction.mode)
                 if id(child) in self.html_literals:
                     # The page boundary splits this atom out of the formula.
                     # A surrounding \\text group would straddle that split.
                     value = rendered.tex
-                elif instruction.max_precedence:
-                    value = self._switch_mode(rendered.tex, rendered.mode, instruction.mode)
                 elif instruction.kind == "binder":
                     value = self._switch_mode(rendered.tex, rendered.mode, instruction.mode)
                 else:
-                    if instruction.precedence is not None:
-                        insertion = replace(insertion, precedence=instruction.precedence)
-                    value = self._child_tex(rendered, insertion, position)
-                position += 1
+                    value = self._child_tex(rendered, instruction.mode, instruction.precedence)
             return value
-        return _Rendered(render_instructions(template.instructions, template.mode), template.mode, fixity, template.precedence,
-                         template.effective_associativity, identity)
+        return _Rendered(render_instructions(template.instructions, template.mode), template.mode,
+                         template.precedence)
 
-    def _child_tex(self, child: _Rendered, parent: _Layout, position: int) -> str:
-        parenthesize = child.precedence < parent.precedence
-        if child.precedence == parent.precedence:
-            # Only the same actual infix template (or built-in associative
-            # layout) may omit equal-priority parentheses. Alias identity is
-            # deliberately the original constant, not its resolved target.
-            same = (parent.identity is not None and child.identity == parent.identity and
-                    parent.fixity in ("infix", "application") and child.fixity == parent.fixity)
-            parenthesize = not (same and ((parent.associativity == "left" and position == 0) or
-                                         (parent.associativity == "right" and position > 0)))
-        if not parenthesize:
-            return self._switch_mode(child.tex, child.mode, parent.mode)
+    def _child_tex(self, child: _Rendered, mode: str, slot: int) -> str:
+        # Brackets appear only when the child binds more loosely than its slot.
+        if child.precedence >= slot:
+            return self._switch_mode(child.tex, child.mode, mode)
         if child.mode == "formula":
             # A formula child in text receives brackets inside its $...$ run.
-            return self._switch_mode(f"\\left({child.tex}\\right)", child.mode, parent.mode)
-        tex = self._switch_mode(child.tex, child.mode, parent.mode)
-        if parent.mode == "formula":
+            return self._switch_mode(f"\\left({child.tex}\\right)", child.mode, mode)
+        tex = self._switch_mode(child.tex, child.mode, mode)
+        if mode == "formula":
             # A text child in formula is converted before adding math brackets.
             return f"\\left({tex}\\right)"
         return f"({tex})"
@@ -379,9 +347,9 @@ class LayoutRenderer:
                     fragment = self.interactions.new_fragment(self.fragments[id(chain[index])])
                     clause = f"\\htmlData{{ps-expr-fragment={fragment}}}{{{clause}}}"
                 clauses.append(clause)
-            word = "其中" if self.language == "zh" else "where"
+            word = tr("expression.where", self.language)
             return _Rendered(f"{self._switch_mode(body.tex, body.mode, 'formula')},\\ \\text{{{word}}}\\ " +
-                             r",\ ".join(clauses), precedence=20, fixity="binder")
+                             r",\ ".join(clauses), precedence=15)
         if kind == "let" and style == "stacked":
             declarations = [f"\\operatorname{{let}}\\ {binder.tex} := {self._switch_mode(value.tex, value.mode, 'formula')}"
                             for binder, _, value in entries]
@@ -404,10 +372,10 @@ class LayoutRenderer:
                     declarations[index] = f"\\htmlData{{ps-expr-fragment={middle}}}{{{declarations[index]}}}"
                 body = _Rendered(f"\\htmlData{{ps-expr-fragment={last}}}{{\\operatorname{{in}}\\ {self._switch_mode(body.tex, body.mode, 'formula')}}}")
                 return _Rendered(r"\begin{aligned}" + r"\\".join(declarations) + r"\\" + body.tex +
-                                 r"\end{aligned}", precedence=20, fixity="binder")
+                                 r"\end{aligned}", precedence=15)
             return _Rendered(r"\begin{aligned}" + r"\\".join(declarations) +
                              r"\\\operatorname{in}\ " + self._switch_mode(body.tex, body.mode, "formula") +
-                             r"\end{aligned}", precedence=20, fixity="binder")
+                             r"\end{aligned}", precedence=15)
         for index in range(len(chain) - 1, -1, -1):
             binder, type_node, value = entries[index]
             if kind == "lambda":
@@ -416,29 +384,29 @@ class LayoutRenderer:
                     name = f"({name}:{self._switch_mode(type_node.tex, type_node.mode, 'formula')})"
                 if style == "fun":
                     body = _Rendered(f"\\operatorname{{fun}}\\ {name} \\Rightarrow {self._switch_mode(body.tex, body.mode, 'formula')}",
-                                     precedence=20, fixity="binder")
+                                     precedence=15)
                 else:
                     body = _Rendered(f"{name} \\mapsto {self._switch_mode(body.tex, body.mode, 'formula')}",
-                                     precedence=20, fixity="binder")
+                                     precedence=15)
             elif kind == "let":
                 name = binder.tex
                 body = _Rendered(f"\\operatorname{{let}}\\ {name} := {self._switch_mode(value.tex, value.mode, 'formula')}"
                                  f"\\ \\operatorname{{in}}\\ {self._switch_mode(body.tex, body.mode, 'formula')}",
-                                 precedence=20, fixity="binder")
+                                 precedence=15)
             elif arrow:
                 symbol = r"\to" if style == "arrow" else r"\implies"
-                layout = _Layout("formula", 30, "infix", "right", ("builtin:forall.arrow", style, None))
-                body = _Rendered(f"{self._child_tex(type_node, layout, 0)}{symbol} {self._child_tex(body, layout, 1)}",
-                                 "formula", "infix", 30, "right", layout.identity)
+                precedence, left = (55, 56) if style == "arrow" else (25, 26)
+                body = _Rendered(f"{self._child_tex(type_node, 'formula', left)}{symbol} "
+                                 f"{self._child_tex(body, 'formula', precedence)}", "formula", precedence)
             elif style == "symbol":
                 body = _Rendered(f"\\forall {binder.tex}\\in {self._switch_mode(type_node.tex, type_node.mode, 'formula')},\\ "
                                  f"{self._switch_mode(body.tex, body.mode, 'formula')}",
-                                 precedence=20, fixity="binder")
+                                 precedence=15)
             else:
                 phrase = _FORALL_PHRASES.get(self.language, _FORALL_PHRASES["en"])
                 body = _Rendered(self._format_phrase(phrase,
                     body=self._switch_mode(body.tex, body.mode, "text"), binder=binder.tex, type=type_node.tex),
-                    "text", "binder", 20)
+                    "text", 15)
             if index:
                 inner = chain[index]
                 if self.interactions is not None and id(inner) in self.fragments:

@@ -105,10 +105,6 @@ instance : InputField ScriptField where
   | "board" => .board
   | key => .extra key
 
-private def builtinDefinitionLabels := #[
-  "$relation", "$prefix", "$infix", "$infixl", "$infixr", "$postfix"
-]
-
 /-- The variant binds the target kind to its edit type; resets clear the whole target. -/
 inductive TypedInfoChange where
 | decl (target : Name) (edits : Array DeclEdit)
@@ -152,24 +148,21 @@ def validate : TypedInfoChange → Except String Unit
        let atTemplate := fun error => infoFieldError "templates" (infoIndexError index error)
        unless isNonemptyBasicAscii template.label do
          throw <| atTemplate (infoFieldError "label" "label must be a nonempty printable ASCII string")
-       if template.label.startsWith "$" && !builtinDefinitionLabels.contains template.label then
-         throw <| atTemplate (infoFieldError "label" "unknown reserved template label")
        if template.lang.value.any (·.code.isEmpty) then
          throw <| atTemplate (infoFieldError "lang" "lang must not be empty")
-       if template.label.startsWith "$" && template.lang.value.isSome then
-         throw <| atTemplate (infoFieldError "lang" "reserved templates must not specify lang")
        if template.content.display.isEmpty then
          throw <| atTemplate (infoFieldError "content" "must not be empty")
-       if template.content.precedence.any (· > Lean.Parser.maxPrec) then
-         throw <| atTemplate (infoFieldError "precedence" "precedence exceeds Lean's parser maximum")
+       if template.content.precedence.any (fun value => value == 0 || value > 125) then
+         throw <| atTemplate (infoFieldError "precedence" "precedence must be between 1 and 125")
        for part in template.content.atoms do
          match part with
          | .literal _ => pure ()
-         | .argument .. => pure ()
+         | .argument _ precedence | .body _ _ precedence =>
+           if precedence.any (· > 125) then
+             throw <| atTemplate (infoFieldError "content" "slot precedence exceeds 125")
          | .binder _ layer =>
            if layer == 0 then
              throw <| atTemplate (infoFieldError "content" "binder layers start at 1")
-         | .body .. => pure ()
        let key := template.key
        if keys.contains key then
          throw <| infoFieldError "templates"

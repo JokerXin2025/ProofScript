@@ -27,7 +27,7 @@ ps4html clean                                      # 清理 .ProofScript/ 和 .P
 
 也可使用 `python3 -m PS4HTML` 调用 Python CLI；`-c` 是 `--cache` 的短选项。包级入口为 `.PS4HTML/build/index.html`，各库站点位于同级的 `.PS4HTML/build/<库名>/`，页面资源统一位于 `.PS4HTML/build/assets/`。
 
-PS4HTML 从 Lake 项目根目录读取可选的 `ps4html-config.toml`；所有库共用 `[site]` 元数据和 `[render]` 选项，未提供时使用默认值（界面语言为英语）。渲染入口和 `config check` 共用校验逻辑；配置格式、字段及部署 URL 的含义见[配置契约](../../docs/PS4HTML-Config-Contract-zh.md)。项目元数据不再写入 ProofScript 的 Info 导出物。
+PS4HTML 从 Lake 项目根目录读取可选的 `ps4html-config.toml`；所有库共用 `[site]` 元数据和 `[render]` 语言列表，未提供时只渲染英语。渲染入口和 `config check` 共用校验逻辑；配置格式、字段及部署 URL 的含义见[配置契约](../../docs/PS4HTML-Config-Contract-zh.md)。项目元数据不再写入 ProofScript 的 Info 导出物。
 
 普通 `lake build` 和 IDE 默认不记录页面数据。页面目标设置 `pageBuild = true`，在 `.lake/proofscript/<包名>/<库名>/` 中维护独立、可缓存的编译产物。关闭 `pageBuild` 时 Info 字段仍检查合法性，但 Info 写入和组件不记录；重新开启不会补录跳过的部分。页面模块可在任何合法命令位置添加组件；后置的 Info 更新在该模块导出时生效。
 

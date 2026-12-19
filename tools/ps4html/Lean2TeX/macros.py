@@ -2,28 +2,60 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 from .model import DisplayTemplate, Macro, ParameterTemplate, TemplateInstruction, Unwrap, visible_node
 
 
-MAX_PRECEDENCE = 1024
+MAX_PRECEDENCE = 125
 
 
-DISPLAY_KINDS = frozenset({"concept", "relation", "operator"})
-BUILTIN_LABELS = frozenset({"$relation", "$prefix", "$infix", "$infixl", "$infixr", "$postfix"})
+DISPLAY_KINDS = frozenset({"basic"})
 MODES = frozenset({"formula", "text"})
 BINDER_INFOS = frozenset({"explicit", "implicit", "strictImplicit", "instance"})
-OBSOLETE_FIELDS = frozenset({"concept_info", "relation_info", "operator_info", "wrapper_info", "alias_info"})
 
 
 class MacroRegistry:
     def __init__(self):
         self.macros: dict[str, Macro] = {}
         self.aliases: dict[str, str] = {}
+        self.forwarded: dict[str, Macro] = {}
         self.unwraps: dict[str, Unwrap] = {}
         self.theorems: set[str] = set()
 
     def get(self, name: str) -> Macro | None:
+        """Templates for an application headed by `name`; an alias uses its forwarded view."""
+        if name in self.aliases:
+            return self.forwarded.get(name)
+        return self.macros.get(name)
+
+    def target(self, name: str) -> Macro | None:
+        """Full templates of the final target, used for kind and calc connector selection."""
         return self.macros.get(self.resolve_alias(name))
+
+    def forward_aliases(self, binders: dict[str, tuple[str, ...]]) -> None:
+        """Forward the target's non-raw templates onto each alias's explicit arguments.
+
+        Template slot k is the alias's k-th explicit argument, so a template is kept only
+        when every slot it reads exists. Raw templates are never forwarded.
+        """
+        self.forwarded = {}
+        for alias in self.aliases:
+            macro = self.target(alias)
+            if macro is None:
+                continue
+            infos = binders[alias]
+            explicit = tuple(index for index, info in enumerate(infos) if info == "explicit")
+            hidden = tuple(index for index, info in enumerate(infos) if info != "explicit")
+            templates = []
+            for template in macro.templates:
+                slots = _referenced_slots(template.instructions)
+                if template.auto_arity and all(slot < len(explicit) for slot in slots):
+                    required = _required_arguments(explicit, len(infos), slots, template.absorbed_arguments)
+                    templates.append(replace(template, argument_indices=explicit,
+                                             required_arguments=required, hidden_arguments=hidden,
+                                             ordinal=len(templates)))
+            self.forwarded[alias] = Macro(macro.name, macro.kind, len(explicit), tuple(templates))
 
     def resolve_alias(self, name: str) -> str:
         return self.alias_chain(name)[-1]
@@ -114,7 +146,7 @@ def macro_from_data(entry: dict) -> Macro:
     name = entry.get("name")
     kind = entry.get("kind")
     if (not isinstance(name, str) or not name or not isinstance(kind, str) or kind not in DISPLAY_KINDS or
-            OBSOLETE_FIELDS.intersection(entry) or "argument_indices" in entry):
+            "argument_indices" in entry):
         raise ValueError(f"L2T008: invalid frozen declaration {name}")
     infos = native_binders(entry)
     raw_templates = entry.get("templates")
@@ -139,11 +171,10 @@ def _parse_template(name: str, raw: dict, infos: tuple[str, ...], ordinal: int) 
         raise ValueError(f"L2T008: incomplete or unknown frozen template fields for {name}")
     label, language, mode = raw["label"], raw["lang"], raw["mode"]
     if (not isinstance(label, str) or not label or any(ord(char) < 32 or ord(char) > 126 for char in label) or
-            (label.startswith("$") and (label not in BUILTIN_LABELS or language is not None)) or
             (language is not None and (not isinstance(language, str) or not language)) or
             not isinstance(mode, str) or mode not in MODES or not isinstance(raw["content"], str) or not raw["content"] or
             type(raw["auto_arity"]) is not bool or type(raw["precedence"]) is not int or
-             not 0 <= raw["precedence"] <= MAX_PRECEDENCE or
+             not 1 <= raw["precedence"] <= MAX_PRECEDENCE or
             type(raw["absorbed_arguments"]) is not int or raw["absorbed_arguments"] < 0):
         raise ValueError(f"L2T008: invalid frozen template for {name}")
     indices = raw["argument_indices"]
@@ -164,10 +195,22 @@ def _parse_template(name: str, raw: dict, infos: tuple[str, ...], ordinal: int) 
 
     collect(instructions)
     referenced = _referenced_slots(instructions)
-    required = max(raw["absorbed_arguments"], max((indices[slot] + 1 for slot in referenced), default=0))
+    absorbed = raw["absorbed_arguments"]
+    required = _required_arguments(indices, len(infos), referenced, absorbed)
+    hidden = tuple(index for index, info in enumerate(infos) if info != "explicit") if raw["auto_arity"] else ()
     return DisplayTemplate(label, mode, raw["content"], language, raw["precedence"],
                            raw["auto_arity"], tuple(indices), instructions, requirements,
-                           ordinal, required)
+                           ordinal, required, absorbed, hidden)
+
+
+def _raw_index(indices, arity: int, slot: int) -> int:
+    """Native position of a template slot; slots past the declared telescope are overapplied arguments."""
+    return indices[slot] if slot < len(indices) else arity + slot - len(indices)
+
+
+def _required_arguments(indices, arity: int, slots, absorbed: int) -> int:
+    absorbed_end = _raw_index(indices, arity, absorbed - 1) + 1 if absorbed else 0
+    return max(absorbed_end, max((indices[slot] + 1 for slot in slots), default=0))
 
 
 def _referenced_slots(instructions) -> set[int]:
@@ -181,6 +224,10 @@ def _referenced_slots(instructions) -> set[int]:
     return slots
 
 
+def _slot(value) -> bool:
+    return type(value) is int and 0 <= value <= MAX_PRECEDENCE
+
+
 def _parse_instruction(name, raw, arity, mode, allow_switch=True) -> TemplateInstruction:
     if isinstance(raw, dict):
         kind = raw.get("kind")
@@ -192,45 +239,16 @@ def _parse_instruction(name, raw, arity, mode, allow_switch=True) -> TemplateIns
             return TemplateInstruction(kind, mode=raw["mode"], instructions=tuple(
                 _parse_instruction(name, item, arity, raw["mode"], False)
                 for item in raw["instructions"]))
-        # The instruction wire format gained an optional per-occurrence
-        # precedence override.  Completed exports are deliberately read-only,
-        # so accept the previous shape and normalize it instead of making a
-        # user rebuild every already-published library just to render it.
-        common = {"kind", "index", "mode"}
-        if (kind in ("argument", "binder", "body") and
-                type(raw.get("index")) is int and 0 <= raw["index"] < arity and
-                raw.get("mode") == mode):
-            if kind == "argument":
-                fields = common | {"max_precedence", "precedence"}
-                legacy_fields = common | {"max_precedence"}
-                if set(raw) in (fields, legacy_fields) and type(raw["max_precedence"]) is bool:
-                    precedence = raw.get("precedence")
-                    if (set(raw) == legacy_fields or precedence is None or
-                            type(precedence) is int and 0 <= precedence <= MAX_PRECEDENCE):
-                        return TemplateInstruction(
-                            kind, index=raw["index"], mode=raw["mode"],
-                            max_precedence=raw["max_precedence"],
-                            precedence=None if set(raw) == legacy_fields else precedence)
-            elif kind == "binder":
-                fields = common | {"depth"}
-                legacy_fields = fields | {"max_precedence"}
-                if (set(raw) in (fields, legacy_fields) and type(raw["depth"]) is int and
-                        raw["depth"] >= 1 and
-                        (set(raw) == fields or type(raw["max_precedence"]) is bool)):
-                    return TemplateInstruction(kind, index=raw["index"], depth=raw["depth"],
-                                               mode=raw["mode"])
-            else:
-                fields = common | {"depth", "max_precedence", "precedence"}
-                legacy_fields = common | {"depth", "max_precedence"}
-                if (set(raw) in (fields, legacy_fields) and type(raw["depth"]) is int and
-                        raw["depth"] >= 0 and type(raw["max_precedence"]) is bool):
-                    precedence = raw.get("precedence")
-                    if (set(raw) == legacy_fields or precedence is None or
-                            type(precedence) is int and 0 <= precedence <= MAX_PRECEDENCE):
-                        return TemplateInstruction(
-                            kind, index=raw["index"], depth=raw["depth"], mode=raw["mode"],
-                            max_precedence=raw["max_precedence"],
-                            precedence=None if set(raw) == legacy_fields else precedence)
+        if (type(raw.get("index")) is int and 0 <= raw["index"] < arity and raw.get("mode") == mode):
+            if kind == "argument" and set(raw) == {"kind", "index", "mode", "precedence"} and _slot(raw["precedence"]):
+                return TemplateInstruction(kind, index=raw["index"], mode=mode, precedence=raw["precedence"])
+            if (kind == "body" and set(raw) == {"kind", "index", "depth", "mode", "precedence"}
+                    and type(raw.get("depth")) is int and raw["depth"] >= 0 and _slot(raw["precedence"])):
+                return TemplateInstruction(kind, index=raw["index"], depth=raw["depth"], mode=mode,
+                                           precedence=raw["precedence"])
+            if (kind == "binder" and set(raw) == {"kind", "index", "depth", "mode"}
+                    and type(raw.get("depth")) is int and raw["depth"] >= 1):
+                return TemplateInstruction(kind, index=raw["index"], depth=raw["depth"], mode=mode)
     raise ValueError(f"L2T004: invalid frozen template instruction for {name}")
 
 
@@ -247,7 +265,7 @@ def parse_parameter_templates(name: str, raw_templates, infos: tuple[str, ...]) 
 
 
 def select_parameter_template(templates: tuple[ParameterTemplate, ...],
-                              language: str = "zh") -> ParameterTemplate | None:
+                              language: str = "en") -> ParameterTemplate | None:
     by_language = {template.language: template for template in templates}
     for candidate in _languages(language):
         template = by_language.get(candidate)
@@ -288,7 +306,7 @@ def _parse_parameter_instruction(name: str, raw, arity: int, mode: str,
             return TemplateInstruction(kind, mode=raw["mode"], instructions=tuple(
                 _parse_parameter_instruction(name, item, arity, raw["mode"], False)
                 for item in raw["instructions"]))
-        if kind in ("self", "type") and set(raw) == {"kind", "mode"} and raw.get("mode") == mode:
+        if kind in ("var", "type") and set(raw) == {"kind", "mode"} and raw.get("mode") == mode:
             return TemplateInstruction(kind, mode=mode)
         if (kind == "argument" and set(raw) == {"kind", "index", "mode"} and
                 type(raw.get("index")) is int and 0 <= raw["index"] < arity and
